@@ -260,6 +260,14 @@ function merchantShip() {
     ['cod', 'الدفع عند الاستلام'],
   ];
   const ok = d.shipment_type && (d.shipment_type !== 'أخرى' || d.custom_type.trim()) && d.size && Number(d.weight_kg) > 0;
+  const missing = [];
+  if (!d.shipment_type) missing.push('نوع الشحنة');
+  else if (d.shipment_type === 'أخرى' && !d.custom_type.trim()) missing.push('نوع الشحنة المخصص');
+  if (!d.size) missing.push('الحجم');
+  if (!(Number(d.weight_kg) > 0)) missing.push('الوزن');
+  const missingHtml = missing.length
+    ? `<button class="missing-hint" id="missingHint" data-first="${missing[0]}">ناقص: ${missing.join(' · ')} — اضغط للانتقال لأول حقل</button>`
+    : '';
 
   return shell(
     `<div class="steps"><span class="step-dot on"></span><span class="step-dot"></span><span class="step-dot"></span></div>
@@ -334,6 +342,7 @@ function merchantShip() {
          .join('')}</div>` : ''}
      </div>
 
+     ${missingHtml}
      <button class="btn" id="toAddr" ${ok ? '' : 'disabled'}>التالي: العناوين</button>
      <div style="height:6px"></div>`,
     'create'
@@ -344,6 +353,14 @@ function merchantAddr() {
   const d = S.merchant.draft;
   const customers = S.data.customers.slice(0, 3);
   const ok = d.customer && d.drop.name && d.drop.phone && d.drop.address;
+  const missing2 = [];
+  if (!d.customer && !d.drop.name) missing2.push('اسم المستلم');
+  if (!d.customer && !d.drop.phone) missing2.push('هاتف المستلم');
+  if (!d.customer && !d.drop.address) missing2.push('عنوان التسليم');
+  if (!d.customer && missing2.length === 0) missing2.push('اختيار المستلم');
+  const missingHtml2 = !ok && missing2.length
+    ? `<button class="missing-hint" id="missingHint2" data-first="${missing2[0]}">ناقص: ${missing2.join(' · ')} — اضغط للانتقال لأول حقل</button>`
+    : '';
 
   return shell(
     `<div class="steps"><span class="step-dot on"></span><span class="step-dot on"></span><span class="step-dot"></span></div>
@@ -396,6 +413,7 @@ function merchantAddr() {
       </div>`
      }
 
+     ${missingHtml2}
      <button class="btn" id="toReview" ${ok ? '' : 'disabled'}>التالي: مراجعة الأوردر</button>
      <div style="height:6px"></div>`,
     'create'
@@ -600,6 +618,34 @@ function merchantDetail() {
 
 function bindMerchant(root) {
   bindShared(root, 'merchant');
+  const focusFirstMissing = (label) => {
+    const map = {
+      'نوع الشحنة': '[data-type]',
+      'نوع الشحنة المخصص': '#customType',
+      الحجم: '[data-size]',
+      الوزن: '#weight',
+      'اسم المستلم': '#newName',
+      'هاتف المستلم': '#newPhone',
+      'عنوان التسليم': '#newAddr',
+      'اختيار المستلم': '[data-customer]',
+    };
+    const sel = map[label] || '[data-type]';
+    const el = root.querySelector(sel);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('field-flash');
+    setTimeout(() => el.classList.remove('field-flash'), 1800);
+    try {
+      el.focus({ preventScroll: true });
+    } catch (e) {
+      if (el.focus) el.focus();
+    }
+  };
+  ['#missingHint', '#missingHint2'].forEach((id) => {
+    const n = root.querySelector(id);
+    if (n) n.addEventListener('click', () => focusFirstMissing(n.dataset.first));
+  });
+
   root.querySelectorAll('[data-open]').forEach((n) =>
     n.addEventListener('click', async () => {
       S.merchant.orderId = Number(n.dataset.open);
