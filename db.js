@@ -243,6 +243,16 @@ CREATE TABLE IF NOT EXISTS meta (
   value TEXT NOT NULL
 );
 
+-- إلغاءات الأطراف (قرار ٩٩): إلغاء المندوب بعد القبول بيتسجل، ٣ مرات في الأسبوع = إيقاف ٤٨ ساعة
+CREATE TABLE IF NOT EXISTS cancels (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL,
+  user_id INTEGER,
+  role TEXT NOT NULL,
+  note TEXT,
+  at TEXT NOT NULL
+);
+
 -- تذاكر الدعم (قرار ٥٧/٥٨/٥٩/١١٩): «مش قادر أوصل» بيفتح تذكرة، والدعم بيحسمها من التطبيق
 CREATE TABLE IF NOT EXISTS tickets (
   id INTEGER PRIMARY KEY,
@@ -274,6 +284,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   if (!cols.includes('call_attempts')) db.exec('ALTER TABLE orders ADD COLUMN call_attempts INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('no_code_near')) db.exec('ALTER TABLE orders ADD COLUMN no_code_near INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('pickup_photo')) db.exec('ALTER TABLE orders ADD COLUMN pickup_photo TEXT');
+  if (!cols.includes('priority')) db.exec('ALTER TABLE orders ADD COLUMN priority INTEGER NOT NULL DEFAULT 0');
 }
 for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
   const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);

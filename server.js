@@ -121,6 +121,8 @@ function getOrder(id) {
   order.events = db.prepare(`SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC`).all(id);
   order.last_location = db.prepare(`SELECT at, lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(id) || null;
   // زرار «مش قادر أوصل» (قرار ٥٤/٥٥) — العدّاد نفسه مش بيتبعت للمندوب، الحالة بس
+  // عدد العروض المفتوحة — بيظهر على كارت الأوردر المتاح (قرار ١٠٨)
+  order.offers_count = db.prepare(`SELECT COUNT(*) AS n FROM offers WHERE order_id = ? AND status = 'pending'`).get(id).n;
   const gate = unreachableGate(order);
   order.unreachable_ok = gate.ok;
   order.unreachable_hint = gate.ok ? null : gate.reason;
@@ -541,7 +543,7 @@ function bootstrap(user) {
     .map((o) => getOrder(o.id));
 
   const available = db
-    .prepare(`SELECT * FROM orders WHERE status IN ('published', 'offers') ORDER BY id DESC`)
+    .prepare(`SELECT * FROM orders WHERE status IN ('published', 'offers') ORDER BY priority DESC, id DESC`)
     .all()
     .map((o) => getOrder(o.id));
 
@@ -1618,6 +1620,59 @@ async function handleApi(req, res, url) {
         `الأوردر ${order.number}: المندوب كتب «${text}». الدعم بيتأكد من العميل بالمكالمة.`
       );
       return sendJson(res, 200, { order: getOrder(id) });
+    }
+
+    if (action === 'cancel') {
+      // قرار ٩٥: التاجر يلغي مجانًا وبلا حدود قبل قبول أي عرض
+      // قرار ٩٩: المندوب يلغي بعد القبول = تسجيل إلغاء + إعادة نشر بأولوية + إيقاف ٤٨ ساعة عند ٣ إلغاءات في الأسبوع
+      const me = auth.currentUser(req);
+      if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+      const reason = String(b.reason || '').trim();
+      if (!reason) return sendJson(res, 400, { error: 'سبب الإلغاء إجباري' });
+      if (me.role === 'merchant') {
+        if (!['published', 'offers'].includes(order.status)) {
+          return sendJson(res, 409, { error: 'الإلغاء المجاني قبل قبول عرض بس — بعد القبول كلّم الدعم' });
+        }
+        db.prepare(`UPDATE orders SET status = 'cancelled', closed_at = ? WHERE id = ?`).run(nowIso(), id);
+        db.prepare(`UPDATE offers SET status = 'withdrawn', decided_at = ? WHERE order_id = ? AND status = 'pending'`).run(nowIso(), id);
+        db.prepare(`INSERT INTO cancels (order_id, user_id, role, note, at) VALUES (?, ?, 'merchant', ?, ?)`).run(id, me.id, reason, nowIso());
+        logEvent(id, 'cancelled', 'merchant', `التاجر ألغى الأوردر قبل القبول — السبب: ${reason}`);
+        return sendJson(res, 200, { order: getOrder(id) });
+      }
+      if (me.role === 'courier') {
+        if (order.status !== 'assigned') {
+          return sendJson(res, 409, { error: 'الإلغاء للمندوب متاح بعد القبول وقبل الاستلام بس' });
+        }
+        const c = auth.courierOf(me.id);
+        if (!c || c.id !== order.courier_id) return sendJson(res, 403, { error: 'الأوردر ده مش ليك' });
+        db.prepare(
+          `UPDATE orders SET status = 'published', courier_id = NULL, agreed_price = NULL, accepted_at = NULL, priority = priority + 1 WHERE id = ?`
+        ).run(id);
+        db.prepare(`INSERT INTO cancels (order_id, user_id, role, note, at) VALUES (?, ?, 'courier', ?, ?)`).run(id, me.id, reason, nowIso());
+        const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+        const count = db
+          .prepare(`SELECT COUNT(*) AS n FROM cancels WHERE user_id = ? AND role = 'courier' AND at >= ?`)
+          .get(me.id, since).n;
+        logEvent(id, 'cancelled_by_courier', 'courier', `المندوب ألغى بعد القبول — السبب: ${reason} — الأوردر رجع للسوق بأولوية (إلغاء ${count} في آخر ٧ أيام)`);
+        notifications.notify(
+          notifications.merchantUserId(order),
+          id,
+          'news',
+          'المندوب ألغى الأوردر',
+          `الأوردر ${order.number} رجع للسوق بأولوية بعد إلغاء المندوب. السبب: ${reason}`
+        );
+        if (count >= 3) {
+          const until = new Date(Date.now() + 48 * 3600 * 1000).toISOString();
+          db.prepare(`UPDATE users SET penalty_type = 'suspend', penalty_reason = ?, penalty_until = ? WHERE id = ?`).run(
+            `٣ إلغاءات بعد القبول في ٧ أيام (آخرها الأوردر ${order.number})`,
+            until,
+            me.id
+          );
+          logEvent(id, 'penalty', 'system', 'المندوب اتوقف ٤٨ ساعة — ٣ إلغاءات بعد القبول في أسبوع');
+        }
+        return sendJson(res, 200, { order: getOrder(id), cancels_7d: count });
+      }
+      return sendJson(res, 403, { error: 'مش مسموح' });
     }
 
     if (action === 'arrived') {

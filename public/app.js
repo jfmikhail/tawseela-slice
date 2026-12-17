@@ -779,6 +779,19 @@ function merchantDetail() {
        <div class="timeline">${timeline}</div>
      </div>
 
+     ${
+       ['published', 'offers'].includes(o.status)
+         ? `<div class="card">
+              <div class="card-head"><span class="card-title">إلغاء الأوردر</span><span class="chip gray">مجاني قبل القبول</span></div>
+              <button class="btn ghost small" style="width:100%" id="mCancelOpen">إلغاء الأوردر</button>
+              <div id="mCancelBox" hidden style="margin-top:8px">
+                <textarea id="mCancelReason" maxlength="200" placeholder="اكتب سبب الإلغاء…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit"></textarea>
+                <button class="btn small" style="width:100%;margin-top:6px" id="mCancelGo">تأكيد الإلغاء</button>
+              </div>
+              <div class="notice" style="margin-top:6px">قبل قبول أي عرض الإلغاء مجاني وبلا حدود (قرار ٩٥).</div>
+            </div>`
+         : ''
+     }
      <button class="btn ghost" id="backList">رجوع لطلباتي</button>
      <div style="height:6px"></div>`,
     'list'
@@ -996,6 +1009,28 @@ function bindMerchant(root) {
       S.merchant.draft = newDraft();
       S.merchant.view = 'ship';
       renderMerchant();
+    });
+  const mco = root.querySelector('#mCancelOpen');
+  if (mco)
+    mco.addEventListener('click', () => {
+      const box = root.querySelector('#mCancelBox');
+      if (box) box.hidden = false;
+    });
+  const mcg = root.querySelector('#mCancelGo');
+  if (mcg)
+    mcg.addEventListener('click', async () => {
+      const o = merchantCurrentOrder();
+      const reason = (root.querySelector('#mCancelReason') || {}).value || '';
+      if (!reason.trim()) return toast('سبب الإلغاء إجباري', true);
+      try {
+        await api(`/api/orders/${o.id}/cancel`, { reason });
+        await refresh();
+        S.merchant.view = 'list';
+        renderMerchant();
+        toast('الأوردر اتلغى');
+      } catch (e) {
+        toast(e.message, true);
+      }
     });
   const bl = root.querySelector('#backList');
   if (bl)
@@ -1408,6 +1443,20 @@ function offerWindowEnd(o) {
   return end.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
 }
 
+// قرار ١٠٨: الوقت المتبقي من نافذة العروض (مش تاريخ النهاية)
+function offerWindowLeft(o) {
+  if (!o || !o.created_at) return '—';
+  const end = new Date(o.created_at).getTime() + 7 * 24 * 60 * 60 * 1000;
+  const ms = end - Date.now();
+  if (ms <= 0) return 'انتهت';
+  const mins = Math.floor(ms / 60000);
+  if (mins < 60) return `باقي ${ar(mins)} دقيقة`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `باقي ${ar(hours)} ساعة`;
+  const days = Math.floor(hours / 24);
+  return `باقي ${ar(days)} يوم`;
+}
+
 function shortType(o) {
   const t = shipmentLabel(o);
   return t.length > 18 ? t.slice(0, 18) + '…' : t;
@@ -1431,7 +1480,7 @@ function courierCard(o, withButton) {
     <div class="kv"><span>السعر</span><b>${money(o.suggested_price)}</b></div>
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
     <div class="kv"><span>الطرد</span><b>${ar(o.weight_kg)} كجم · ${o.size || '—'}</b></div>
-    ${['published', 'offers'].includes(o.status) ? `<div class="kv"><span>مفتوح للعروض لحد</span><b>${offerWindowEnd(o)}</b></div>` : ''}
+    ${['published', 'offers'].includes(o.status) ? `<div class="kv"><span>نافذة العروض</span><b>${offerWindowLeft(o)} · ${ar(o.offers_count || 0)} عرض</b></div>` : ''}
     ${routeSketch(o)}
     ${
       o.pickup_lat != null && o.drop_lat != null
@@ -2270,6 +2319,15 @@ function courierTrip() {
          <button class="btn ghost small" id="askSupportPickup" style="margin-top:6px">اطلب تأكيد الدعم للاستلام</button>
        </div>
        <button class="btn" style="margin-top:10px" id="confirmPickup">تأكيد الاستلام</button>
+       <div style="border-top:1px dashed #f0e9dd;margin-top:10px;padding-top:10px">
+         <div class="card-label" style="margin-bottom:5px">إلغاء بعد القبول (قرار ٩٩)</div>
+         <button class="btn ghost small" style="width:100%" id="cCancelOpen">إلغاء الأوردر</button>
+         <div id="cCancelBox" hidden style="margin-top:8px">
+           <textarea id="cCancelReason" maxlength="200" placeholder="اكتب سبب الإلغاء…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit"></textarea>
+           <button class="btn small" style="width:100%;margin-top:6px" id="cCancelGo">تأكيد الإلغاء</button>
+         </div>
+         <div class="notice" style="margin-top:6px">الإلغاء بعد القبول بيتسجل، والأوردر بيرجع للسوق بأولوية. ٣ إلغاءات في الأسبوع = إيقاف ٤٨ ساعة.</div>
+       </div>
      </div>
      <div style="height:6px"></div>`,
     'mine'
@@ -2702,6 +2760,28 @@ function bindCourier(root) {
       }
     })
   );
+  const cco = root.querySelector('#cCancelOpen');
+  if (cco)
+    cco.addEventListener('click', () => {
+      const box = root.querySelector('#cCancelBox');
+      if (box) box.hidden = false;
+    });
+  const ccg = root.querySelector('#cCancelGo');
+  if (ccg)
+    ccg.addEventListener('click', async () => {
+      const o = currentTrip();
+      const reason = (root.querySelector('#cCancelReason') || {}).value || '';
+      if (!reason.trim()) return toast('سبب الإلغاء إجباري', true);
+      try {
+        const r = await api(`/api/orders/${o.id}/cancel`, { reason });
+        await refresh();
+        S.courier.view = 'available';
+        renderCourier();
+        toast(r.cancels_7d >= 3 ? 'اتلغى — واتوقف حسابك ٤٨ ساعة (٣ إلغاءات)' : 'الأوردر اتلغى ورجع للسوق');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
   const cp = root.querySelector('#confirmPickup');
   if (cp)
     cp.addEventListener('click', async () => {

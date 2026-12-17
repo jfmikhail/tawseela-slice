@@ -181,7 +181,10 @@ async function handle(req, res, url, readBody, sendJson) {
       return sendJson(res, 403, { error: 'حسابك محظور — كلّم الدعم' });
     }
     if (pen && pen.penalty_type === 'suspend') {
-      const until = pen.penalty_until ? pen.penalty_until.slice(0, 10) : '';
+      // التاريخ بيتعرض عربي-هندي زي باقي التطبيق
+      const until = pen.penalty_until
+        ? new Date(pen.penalty_until).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' })
+        : '';
       return sendJson(res, 403, { error: `حسابك موقوف لحد ${until} — مابتعملش عروض جديدة` });
     }
     const id = Number(p.split('/')[3]);
