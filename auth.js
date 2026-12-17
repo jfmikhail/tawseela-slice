@@ -214,6 +214,20 @@ async function handle(req, res, url, readBody, sendJson) {
     if (!b.id_front || !b.id_back || !b.selfie || !b.license || !b.vehicle_license) {
       return sendJson(res, 400, { error: 'كل المستندات الخمسة مطلوبة' });
     }
+    // قرار ١٨٤: إعادة التقديم بعد ٤٨ ساعة من الرفض
+    const lastRej = db
+      .prepare(`SELECT * FROM courier_docs WHERE courier_id = ? AND status = 'rejected' ORDER BY reviewed_at DESC LIMIT 1`)
+      .get(c.id);
+    if (lastRej && lastRej.reviewed_at) {
+      const hrs = (Date.now() - new Date(lastRej.reviewed_at).getTime()) / 3600000;
+      if (hrs < 48) {
+        const left = Math.ceil(48 - hrs);
+        return sendJson(res, 400, {
+          error: `إعادة التقديم بعد ٤٨ ساعة من الرفض — فاضل ${left} ساعة`,
+          retry_in_hours: left,
+        });
+      }
+    }
     const row = db
       .prepare(`INSERT INTO courier_docs (courier_id, id_front, id_back, selfie, license, vehicle_license, status, submitted_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`)
       .run(
@@ -230,18 +244,100 @@ async function handle(req, res, url, readBody, sendJson) {
     return sendJson(res, 201, { ok: true, doc_id: Number(row.lastInsertRowid) });
   }
 
+  if (p === '/api/merchant/docs' && req.method === 'GET') {
+    // قرار ١٧٩: توثيق التاجر اختياري من صف في حسابه
+    const u = currentUser(req);
+    if (!u || u.role !== 'merchant') return sendJson(res, 401, { error: 'لازم تدخل كتاجر' });
+    const m = merchantOf(u.id);
+    if (!m) return sendJson(res, 404, { error: 'ملف التاجر مش موجود' });
+    const doc = db
+      .prepare(`SELECT * FROM merchant_docs WHERE merchant_id = ? ORDER BY submitted_at DESC LIMIT 1`)
+      .get(m.id);
+    return sendJson(res, 200, { doc: doc || null, verified: !!m.verified });
+  }
+
+  if (p === '/api/merchant/docs' && req.method === 'POST') {
+    const u = currentUser(req);
+    if (!u || u.role !== 'merchant') return sendJson(res, 401, { error: 'لازم تدخل كتاجر' });
+    const m = merchantOf(u.id);
+    if (!m) return sendJson(res, 404, { error: 'ملف التاجر مش موجود' });
+    const b = await readBody(req);
+    if (!String(b.shop_name || '').trim()) return sendJson(res, 400, { error: 'اسم المحل مطلوب' });
+    if (!b.national_id || !b.national_id_back || !b.selfie) {
+      return sendJson(res, 400, { error: 'وش وضهر البطاقة والصورة الشخصية مطلوبين' });
+    }
+    const pend = db
+      .prepare(`SELECT id FROM merchant_docs WHERE merchant_id = ? AND status = 'pending'`)
+      .get(m.id);
+    if (pend) return sendJson(res, 400, { error: 'فيه طلب توثيق مستني المراجعة بالفعل' });
+    const row = db
+      .prepare(`INSERT INTO merchant_docs (merchant_id, shop_name, phone, national_id, national_id_back, selfie, status, submitted_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`)
+      .run(
+        m.id,
+        String(b.shop_name).trim(),
+        u.phone,
+        saveDataUrl(b.national_id, 'mnid'),
+        saveDataUrl(b.national_id_back, 'mnidback'),
+        saveDataUrl(b.selfie, 'mselfie'),
+        nowIso()
+      );
+    return sendJson(res, 201, { ok: true, doc_id: Number(row.lastInsertRowid) });
+  }
+
   if (p === '/api/support/docs' && req.method === 'GET') {
+    // قرار ١٨٤: الأقدم أولًا + مدة انتظار على كل صف
     const rows = db
       .prepare(
         `SELECT d.*, c.name AS courier_name, c.phone AS courier_phone FROM courier_docs d JOIN couriers c ON c.id = d.courier_id WHERE d.status = 'pending' ORDER BY d.submitted_at ASC`
       )
-      .all();
-    return sendJson(res, 200, { queue: rows });
+      .all()
+      .map((r) => ({
+        ...r,
+        waiting_hours: r.submitted_at
+          ? Math.max(0, Math.round((Date.now() - new Date(r.submitted_at).getTime()) / 3600000))
+          : 0,
+        kind: 'courier',
+      }));
+    // قرار ١٨٦: مراجعة توثيق التاجر على نفس الطابور
+    const merchantRows = db
+      .prepare(`SELECT * FROM merchant_docs WHERE status = 'pending' ORDER BY submitted_at ASC`)
+      .all()
+      .map((r) => ({
+        ...r,
+        courier_name: r.shop_name || 'تاجر',
+        courier_phone: r.phone || '',
+        waiting_hours: r.submitted_at
+          ? Math.max(0, Math.round((Date.now() - new Date(r.submitted_at).getTime()) / 3600000))
+          : 0,
+        kind: 'merchant',
+      }));
+    const queue = [...rows, ...merchantRows].sort(
+      (a, b) => new Date(a.submitted_at || 0) - new Date(b.submitted_at || 0)
+    );
+    return sendJson(res, 200, { queue });
   }
 
   if (p.startsWith('/api/support/docs/') && req.method === 'POST') {
     const id = Number(p.split('/').pop());
     const b = await readBody(req);
+    // قرار ١٨٦: توثيق التاجر بيتقرر من نفس شاشة A5
+    if (b.kind === 'merchant') {
+      const md = db.prepare(`SELECT * FROM merchant_docs WHERE id = ?`).get(id);
+      if (!md) return sendJson(res, 404, { error: 'الطلب مش موجود' });
+      if (b.decision === 'approve') {
+        db.prepare(`UPDATE merchant_docs SET status = 'approved', reviewed_at = ? WHERE id = ?`).run(nowIso(), id);
+        db.prepare(`UPDATE merchants SET verified = 1 WHERE id = ?`).run(md.merchant_id);
+        return sendJson(res, 200, { ok: true, status: 'approved' });
+      }
+      if (!String(b.reason || '').trim()) return sendJson(res, 400, { error: 'سبب الرفض إجباري' });
+      db.prepare(`UPDATE merchant_docs SET status = 'rejected', reason = ?, reviewed_at = ? WHERE id = ?`).run(
+        String(b.reason).trim(),
+        nowIso(),
+        id
+      );
+      db.prepare(`UPDATE merchants SET verified = 0 WHERE id = ?`).run(md.merchant_id);
+      return sendJson(res, 200, { ok: true, status: 'rejected' });
+    }
     const doc = db.prepare(`SELECT * FROM courier_docs WHERE id = ?`).get(id);
     if (!doc) return sendJson(res, 404, { error: 'الطلب مش موجود' });
     if (b.decision === 'approve') {

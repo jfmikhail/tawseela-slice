@@ -3,7 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { db, DB_PATH } = require('./db');
+const { db, DB_PATH, seedDemo } = require('./db');
 const auth = require('./auth');
 const offers = require('./offers');
 
@@ -236,15 +236,20 @@ function bellSeenAt(userId) {
   return (row && row.bell_seen_at) || '';
 }
 
-function bootstrap() {
-  const merchant = db.prepare(`SELECT * FROM merchants WHERE id = 1`).get();
-  const courier = db.prepare(`SELECT * FROM couriers WHERE id = 1`).get();
-  const customers = db.prepare(`SELECT * FROM customers WHERE merchant_id = 1 ORDER BY id`).all();
-  const addresses = db.prepare(`SELECT * FROM pickup_addresses WHERE merchant_id = 1 ORDER BY is_default DESC, id`).all();
+function bootstrap(user) {
+  // كل واحد بيشوف بياناته هو — مكنش كده، وكان التاني بيشوف أوردرات الأول
+  const myMerchant = (user && user.role === 'merchant' && auth.merchantOf(user.id)) || db.prepare(`SELECT * FROM merchants WHERE id = 1`).get();
+  const myCourier = (user && user.role === 'courier' && auth.courierOf(user.id)) || db.prepare(`SELECT * FROM couriers WHERE id = 1`).get();
+  const merchantId = myMerchant ? myMerchant.id : 1;
+  const courierId = myCourier ? myCourier.id : 1;
+  const merchant = myMerchant;
+  const courier = myCourier;
+  const customers = db.prepare(`SELECT * FROM customers WHERE merchant_id = ? ORDER BY id`).all(merchantId);
+  const addresses = db.prepare(`SELECT * FROM pickup_addresses WHERE merchant_id = ? ORDER BY is_default DESC, id`).all(merchantId);
 
   const merchantOrders = db
-    .prepare(`SELECT * FROM orders WHERE merchant_id = 1 ORDER BY id DESC`)
-    .all()
+    .prepare(`SELECT * FROM orders WHERE merchant_id = ? ORDER BY id DESC`)
+    .all(merchantId)
     .map((o) => getOrder(o.id));
 
   const available = db
@@ -253,8 +258,8 @@ function bootstrap() {
     .map((o) => getOrder(o.id));
 
   const courierOrders = db
-    .prepare(`SELECT * FROM orders WHERE courier_id = 1 ORDER BY id DESC`)
-    .all()
+    .prepare(`SELECT * FROM orders WHERE courier_id = ? ORDER BY id DESC`)
+    .all(courierId)
     .map((o) => getOrder(o.id));
 
   const supportQueue = db
@@ -271,10 +276,10 @@ function bootstrap() {
       `SELECT f.*, o.number AS order_number, o.status AS order_status, o.pickup_name, o.drop_address,
               o.suggested_price, o.agreed_price
          FROM offers f JOIN orders o ON o.id = f.order_id
-        WHERE f.courier_id = 1 AND f.side = 'courier'
+        WHERE f.courier_id = ? AND f.side = 'courier'
         ORDER BY f.id DESC`
     )
-    .all();
+    .all(courierId);
   const liveOrders = db
     .prepare(
       `SELECT * FROM orders WHERE status IN ('published','offers','assigned','on_way','pending_support','returning')
@@ -447,9 +452,9 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/reset') {
-    db.exec('DELETE FROM order_events; DELETE FROM orders;');
-    db.prepare("UPDATE meta SET value = '226' WHERE key = 'seq'").run();
-    return sendJson(res, 200, { ok: true });
+    // إعادة ضبط البيانات التجريبية = مسح + زرع الطقم الكامل (مش مسح وبس)
+    const info = seedDemo(db);
+    return sendJson(res, 200, { ok: true, ...info });
   }
 
   if (req.method === 'POST' && /^\/api\/orders\/\d+\/location$/.test(url.pathname)) {
@@ -668,7 +673,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
-    return sendJson(res, 200, bootstrap());
+    return sendJson(res, 200, bootstrap(auth.currentUser(req)));
   }
 
   if (req.method === 'POST' && url.pathname === '/api/orders') {
@@ -688,9 +693,11 @@ async function handleApi(req, res, url) {
     const price = b.price_override ? Number(b.price_override) : suggestedPrice(km);
     const number = nextOrderNumber();
 
+    const meOrder = auth.currentUser(req);
+    const myM = (meOrder && meOrder.role === 'merchant' && auth.merchantOf(meOrder.id)) || null;
     const cols = {
       number,
-      merchant_id: 1,
+      merchant_id: myM ? myM.id : 1,
       status: 'published',
       shipment_type: b.shipment_type,
       custom_type: b.custom_type || null,
@@ -949,7 +956,7 @@ function serveStatic(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   try {
-    if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/courier/') || url.pathname.startsWith('/api/support/docs')) {
+    if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/courier/') || url.pathname.startsWith('/api/merchant/docs') || url.pathname.startsWith('/api/support/docs')) {
       const out = await auth.handle(req, res, url, readBody, sendJson);
       if (out !== null) return out;
     }

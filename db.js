@@ -285,6 +285,19 @@ if (!seeded) {
   db.prepare(`INSERT INTO meta (key, value) VALUES ('seeded', ?)`).run(now);
 }
 
+db.prepare(`CREATE TABLE IF NOT EXISTS merchant_docs (
+  id INTEGER PRIMARY KEY,
+  merchant_id INTEGER NOT NULL,
+  shop_name TEXT,
+  phone TEXT,
+  national_id TEXT,
+  selfie TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  reason TEXT,
+  submitted_at TEXT NOT NULL,
+  reviewed_at TEXT
+)`).run();
+
 const userSeeded = db.prepare(`SELECT COUNT(*) AS n FROM users`).get().n > 0;
 if (!userSeeded) {
 // حسابات الدخول التجريبية (باسورد 123456) — التاجر والمندوب اللي في الشريحة الأولى
@@ -298,6 +311,15 @@ db.prepare(`UPDATE couriers SET user_id = 2 WHERE id = 1`).run();
 db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, work_area, status, created_at) VALUES (3, 'courier', ?, '01007776666', ?, ?, 'active', ?)`)
   .run('أحمد فؤاد', DEMO_HASH, 'الجيزة', now2);
 db.prepare(`UPDATE couriers SET user_id = 3 WHERE id = 2`).run();
+// مندوب تالت لسه مستني توثيق — بيظهر في طابور A4 من غير ما يقفل حساب مندوب شغّال
+db.prepare(`INSERT INTO couriers (id, name, phone, rating, trips, vehicle, verified) VALUES (3, ?, ?, ?, ?, ?, 0)`)
+  .run('خالد مصطفى', '01005554444', 0, 0, 'موتوسيكل');
+db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, work_area, status, created_at) VALUES (4, 'courier', ?, '01005554444', ?, ?, 'pending_docs', ?)`)
+  .run('خالد مصطفى', DEMO_HASH, 'المعادي', now2);
+db.prepare(`UPDATE couriers SET user_id = 4 WHERE id = 3`).run();
+db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (4, 'ar', 1, 1, 1, 1)`).run();
+db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (4, 'courier', 0, 0)`).run();
+
 db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (3, 'ar', 1, 1, 1, 1)`).run();
 db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (3, 'courier', 1200, 0)`).run();
 
@@ -309,4 +331,22 @@ db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (3, 'cou
   db.prepare(`UPDATE couriers SET user_id = 2 WHERE id = 1`).run();
 }
 
-module.exports = { db, DB_PATH };
+{
+  const cols = db.prepare('PRAGMA table_info(merchant_docs)').all().map((c) => c.name);
+  if (!cols.includes('national_id_back')) db.exec('ALTER TABLE merchant_docs ADD COLUMN national_id_back TEXT');
+}
+
+// ---------------------------------------------------------------------------
+// البيانات التجريبية الكاملة (أوردرات بكل الحالات + مستندات + إشعارات)
+// بتتزرع أول تشغيل، أو لو الجدول فاضي، أو لما حد يضغط «إعادة ضبط البيانات التجريبية».
+// ---------------------------------------------------------------------------
+const { seedDemo } = require('./seed');
+{
+  const orderCount = db.prepare(`SELECT COUNT(*) AS n FROM orders`).get().n;
+  if (orderCount === 0) {
+    const info = seedDemo(db);
+    console.log(`  البيانات التجريبية اتزرعت: ${info.orders} أوردر`);
+  }
+}
+
+module.exports = { db, DB_PATH, seedDemo };

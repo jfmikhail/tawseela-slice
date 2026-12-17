@@ -97,6 +97,7 @@ async function loadWallet() {
 async function openAccount(role) {
   await loadWallet();
   await loadSettings();
+  if (role === 'merchant') await loadMerchantDoc();
   if (role === 'merchant') {
     S.merchant.view = 'account';
     renderMerchant();
@@ -185,12 +186,14 @@ function renderMerchant() {
   else if (v === 'detail') html = merchantDetail();
   else if (v === 'wallet') html = merchantWallet();
   else if (v === 'account') html = accountScreen('merchant');
+  else if (v === 'verify') html = merchantVerify();
   else if (v === 'chat') html = chatScreen('merchant');
   else if (v === 'notifications') html = notificationsView('merchant');
   else if (v === 'faq') html = staticPage('merchant', 'faq');
   else if (v === 'terms') html = staticPage('merchant', 'terms');
   root.innerHTML = html;
   bindMerchant(root);
+  if (v === 'verify') bindVerify(root);
   if (v === 'detail') startOfferTicker();
   else stopOfferTicker();
   if (v === 'detail' && S.merchant.orderId) watchDetail('merchant', S.merchant.orderId);
@@ -1486,6 +1489,104 @@ function profileCard(role) {
     </div>`;
 }
 
+async function loadMerchantDoc() {
+  try {
+    const r = await api('/api/merchant/docs');
+    S.merchant.doc = r.doc || null;
+  } catch (e) {
+    S.merchant.doc = null;
+  }
+}
+
+// قرار ١٧٩: توثيق التاجر اختياري من صف في حسابه — ومش بيقفل نشر الأوردر (قرار ٨٦)
+function merchantVerifyCard() {
+  const d = S.merchant.doc;
+  const label = !d ? 'مش موثّق' : d.status === 'approved' ? 'موثّق' : d.status === 'pending' ? 'قيد المراجعة' : 'مرفوض';
+  return `<div class="card">
+      <div class="card-head"><span class="card-title">توثيق الحساب</span><span class="chip">${label}</span></div>
+      <span class="hint">التوثيق اختياري — مش بيقفل نشر أوردر ولا أول أوردر. اللي يوثّق بياخد شارة موثّق في حسابه.</span>
+      ${d && d.status === 'rejected' && d.reason ? `<div class="kv"><span>سبب الرفض</span><b>${d.reason}</b></div>` : ''}
+      <button class="btn ghost small" style="margin-top:8px" data-goto="verify">${
+        !d || d.status === 'rejected' ? 'وثّق حسابي' : 'عرض طلب التوثيق'
+      }</button>
+    </div>`;
+}
+
+function merchantVerify() {
+  const d = S.merchant.doc;
+  const dr = S.merchant.docDraft || (S.merchant.docDraft = { shop_name: '', national_id: '', national_id_back: '', selfie: '' });
+  const statusLine =
+    d && d.status === 'pending'
+      ? `<div class="card"><div class="card-head"><span class="card-title">طلبك قيد المراجعة</span><span class="chip">من ${(d.submitted_at || '').slice(0, 10)}</span></div>
+         <span class="hint">الدعم أو الإدارة بيراجعوا الطلب خلال ساعات الدعم، والنتيجة بتظهر هنا.</span></div>`
+      : '';
+  const inner = `
+    <h2 class="page-title">توثيق الحساب</h2>
+    <p class="page-sub">اختياري — بياخد شارة موثّق بس، ومش شرط لنشر الأوردر.</p>
+    ${statusLine}
+    <div class="card">
+      <div class="field"><label>اسم المحل</label><input id="vshop" value="${d && d.status === 'pending' ? (d.shop_name || '') : dr.shop_name}" placeholder="اسم المحل زي ما هو في السجل" /></div>
+      <div class="field"><label>البطاقة — وش</label><input id="vnid" type="file" accept="image/*" /></div>
+      <div class="field"><label>البطاقة — ضهر</label><input id="vnidback" type="file" accept="image/*" /></div>
+      <div class="field"><label>سيلفي</label><input id="vselfie" type="file" accept="image/*" /></div>
+      <span class="hint">الصور بتتحفظ مع الطلب وتظهر للدعم والإدارة بس.</span>
+    </div>
+    <button class="btn" id="sendVerify" disabled>ابعت طلب التوثيق</button>
+    <div style="height:6px"></div>
+    <button class="btn ghost" data-goto="account">رجوع</button>`;
+  return shell(inner, 'account');
+}
+
+function bindVerify(root) {
+  const dr = S.merchant.docDraft || (S.merchant.docDraft = { shop_name: '', national_id: '', national_id_back: '', selfie: '' });
+  const shop = root.querySelector('#vshop');
+  const btn = root.querySelector('#sendVerify');
+  const sync = () => {
+    if (btn) btn.disabled = !(String(dr.shop_name || '').trim() && dr.national_id && dr.national_id_back && dr.selfie);
+  };
+  if (shop)
+    shop.addEventListener('input', () => {
+      dr.shop_name = shop.value;
+      sync();
+    });
+  const pick = (id, key) => {
+    const inp = root.querySelector('#' + id);
+    if (!inp) return;
+    inp.addEventListener('change', () => {
+      const f = inp.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        dr[key] = r.result;
+        sync();
+      };
+      r.readAsDataURL(f);
+    });
+  };
+  pick('vnid', 'national_id');
+  pick('vnidback', 'national_id_back');
+  pick('vselfie', 'selfie');
+  sync();
+  if (btn)
+    btn.addEventListener('click', async () => {
+      try {
+        await api('/api/merchant/docs', {
+          shop_name: dr.shop_name,
+          national_id: dr.national_id,
+          national_id_back: dr.national_id_back,
+          selfie: dr.selfie,
+        });
+        toast('طلب التوثيق اتبعت — مستني المراجعة');
+        S.merchant.docDraft = { shop_name: '', national_id: '', national_id_back: '', selfie: '' };
+        await loadMerchantDoc();
+        S.merchant.view = 'account';
+        renderMerchant();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+}
+
 function accountScreen(role) {
   const w = S.data.wallet ? (role === 'merchant' ? S.data.wallet.merchant : S.data.wallet.courier) : null;
   const st = S.settings || {};
@@ -1499,6 +1600,8 @@ function accountScreen(role) {
       ${w && Number(w.locked) > 0 ? `<div class="kv"><span>محجوز لضمانات شغّالة</span><b>${money(w.locked)}</b></div>` : ''}
       <button class="btn ghost small" style="margin-top:8px" data-goto="wallet">عرض المحفظة</button>
     </div>
+
+    ${role === 'merchant' ? merchantVerifyCard() : ''}
 
     ${profileCard(role)}
 
@@ -1700,6 +1803,7 @@ function bindShared(root, role) {
       const v = n.dataset.goto;
       if (v === 'wallet') await loadWallet();
       if (v === 'account') await loadSettings();
+      if (v === 'verify') await loadMerchantDoc();
       setView(v);
       rerender();
     })
@@ -2418,7 +2522,7 @@ function bindCourier(root) {
 }
 
 // ---------------------------------------------------------------- support
-let supportTab = 'confirm';
+let supportTab = 'overview';
 
 function renderSupport() {
   const root = el('supportScreen');
@@ -2431,6 +2535,7 @@ function renderSupport() {
     </div>`;
   if (supportTab === 'overview') return renderSupportOverview(root, tabs);
   if (supportTab === 'live') return renderSupportLive(root, tabs);
+  if (supportTab === 'docs' && docsOpen) return renderSupportDocDetail(root, tabs);
   if (supportTab === 'docs') return renderSupportDocs(root, tabs);
   if (supportTab === 'disputes') return renderSupportDisputes(root, tabs);
   const q = S.data.supportQueue;
@@ -2465,6 +2570,7 @@ function renderSupport() {
   root.querySelectorAll('[data-stab]').forEach((n) =>
     n.addEventListener('click', () => {
       supportTab = n.dataset.stab;
+      docsOpen = null;
       if (supportTab === 'docs') loadDocs();
       else renderSupport();
     })
@@ -2576,7 +2682,7 @@ document.getElementById('resetBtn').addEventListener('click', async () => {
   S.merchant.draft = null;
   S.courier.view = 'available';
   await refresh();
-  toast('البيانات التجريبية اتصفّرت');
+  toast('البيانات التجريبية اتصفّرت واتزرعت من جديد');
 });
 
 api('/api/auth/me')
@@ -2598,6 +2704,8 @@ api('/api/auth/me')
 
 // ---------------------------------------------------------------- توثيق المناديب (دور الدعم)
 let docsQueue = null;
+let docsOpen = null;
+let docsKind = 'all';
 
 async function loadDocs() {
   try {
@@ -2613,6 +2721,7 @@ function bindSupportTabs(root) {
   root.querySelectorAll('[data-stab]').forEach((n) =>
     n.addEventListener('click', () => {
       supportTab = n.dataset.stab;
+      docsOpen = null;
       if (supportTab === 'docs') loadDocs();
       else renderSupport();
     })
@@ -2632,7 +2741,7 @@ function adminShell(inner, tabs) {
 function renderSupportOverview(root, tabs) {
   const v = S.data.adminOverview || {};
   const block = (label, value, hint) =>
-    `<div class="card tight"><div class="card-label">${label}</div><div style="font-size:19px;font-weight:900">${value}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+    `<div class="card tight" style="padding:10px 12px"><div class="card-label" style="margin-bottom:2px">${label}</div><div style="font-size:24px;font-weight:900;line-height:1.1">${value}</div></div>`;
   root.innerHTML = adminShell(
     `<h2 class="page-title">نظرة عامة</h2>
      <p class="page-sub">أرقام تشغيلية — من غير رسوم (قرار ٩٢).</p>
@@ -2692,28 +2801,55 @@ function cancelActor(o) {
   return map[ev.actor] || ev.actor;
 }
 
+const DOC_LABELS = {
+  id_front: 'البطاقة — وش',
+  id_back: 'البطاقة — ضهر',
+  selfie: 'صورة شخصية',
+  license: 'رخصة القيادة',
+  vehicle_license: 'رخصة المركبة',
+  national_id: 'البطاقة — وش',
+  national_id_back: 'البطاقة — ضهر',
+};
+
+function docImages(d) {
+  const keys = d.kind === 'merchant' ? ['national_id', 'national_id_back', 'selfie'] : ['id_front', 'id_back', 'selfie', 'license', 'vehicle_license'];
+  return keys.filter((k) => d[k]);
+}
+
+// مدة الانتظار بأرقام لاتينية: ٥ العربي شبه ٠ على الشاشة
+function waitingText(h) {
+  const n = Number(h) || 0;
+  return n > 0 ? `${n} ساعة` : 'أقل من ساعة';
+}
+
+function docStatusChip(d) {
+  if (d.status === 'approved') return '<span class="chip green">اتقبل</span>';
+  if (d.status === 'rejected') return '<span class="chip red">اترفض</span>';
+  return '<span class="chip">بانتظار المراجعة خلال ساعات الدعم</span>';
+}
+
+// A4 — طابور التوثيق: الأقدم أولًا + مدة انتظار + فلتر للدور (قرار ١٨٤/١٨٦)
 function renderSupportDocs(root, tabs) {
-  const rows = (docsQueue || [])
+  const all = docsQueue || [];
+  const rows = all
+    .filter((d) => docsKind === 'all' || d.kind === docsKind)
     .map(
-      (d) => `<div class="card">
-      <div class="card-head"><b style="font-size:12px">${d.courier_name}</b><span class="chip red">بانتظار المراجعة خلال ساعات الدعم</span></div>
-      <div class="kv"><span>الهاتف</span><b dir="ltr">${d.courier_phone}</b></div>
-      <div class="chip-grid" style="margin-top:6px">
-        ${['id_front','id_back','selfie','license','vehicle_license']
-          .filter((k) => d[k])
-          .map((k) => `<img src="${d[k]}" style="height:44px;border-radius:7px" />`)
-          .join('')}
-      </div>
-      <div style="display:flex;gap:6px;margin-top:9px">
-        <button class="btn small" data-approve="${d.id}">قبول</button>
-        <button class="btn ghost small" data-reject-open="${d.id}">رفض</button>
-      </div>
-      <div id="rej-${d.id}" hidden style="margin-top:8px">
-        <div class="field"><input id="rejtext-${d.id}" placeholder="سبب الرفض (إجباري)" /></div>
-        <button class="btn small" style="margin-top:6px" data-reject="${d.id}">تأكيد الرفض</button>
-      </div>
+      (d) => `<div class="card" data-open-doc="${d.kind}-${d.id}" style="cursor:pointer">
+      <div class="card-head"><b style="font-size:13px">${d.kind === 'merchant' ? d.shop_name || 'تاجر' : d.courier_name}</b>${docStatusChip(d)}</div>
+      <div class="kv"><span>النوع</span><b>${d.kind === 'merchant' ? 'توثيق تاجر (اختياري)' : 'توثيق مندوب'}</b></div>
+      <div class="kv"><span>مستني</span><b>${waitingText(d.waiting_hours)}</b></div>
+      <div class="kv"><span>الهاتف</span><b dir="ltr">${d.courier_phone || d.phone || ''}</b></div>
+      <button class="btn ghost small" style="margin-top:8px" data-open-btn="${d.kind}-${d.id}">فتح الملف والقرار</button>
     </div>`
     )
+    .join('');
+
+  const filters = [
+    ['all', 'الكل'],
+    ['courier', 'مناديب'],
+    ['merchant', 'تجار'],
+  ]
+    .map(([k, l]) => `<button class="chip-btn ${docsKind === k ? 'on' : ''}" data-dkind="${k}">${l}</button>`)
     .join('');
 
   root.innerHTML = `
@@ -2724,23 +2860,117 @@ function renderSupportDocs(root, tabs) {
     </header>
     <div class="body">
       ${tabs}
-      <h2 class="page-title">توثيق المناديب</h2>
-      <p class="page-sub">${docsQueue && docsQueue.length ? `${ar(docsQueue.length)} طلب بانتظار المراجعة` : 'مفيش طلبات توثيق'}</p>
+      <h2 class="page-title">توثيق المناديب والتجار</h2>
+      <p class="page-sub">${
+        all.length ? `${ar(all.length)} طلب بانتظار المراجعة · الأقدم أولًا` : 'مفيش طلبات توثيق'
+      }</p>
+      <div class="chip-grid" style="margin-bottom:10px">${filters}</div>
       ${rows || `<div class="empty">${ICON.empty}<div>مفيش طلبات توثيق دلوقتي.</div></div>`}
     </div>`;
 
   root.querySelectorAll('[data-stab]').forEach((n) =>
     n.addEventListener('click', () => {
       supportTab = n.dataset.stab;
+      docsOpen = null;
       if (supportTab === 'docs') loadDocs();
       else renderSupport();
     })
   );
+  root.querySelectorAll('[data-dkind]').forEach((n) =>
+    n.addEventListener('click', () => {
+      docsKind = n.dataset.dkind;
+      renderSupportDocs(root, tabs);
+    })
+  );
+  // المفتاح بالنوع + الرقم: جدول المناديب وجدول التجار كل واحد بيبدأ من ١
+  const open = (key) => {
+    const [kind, id] = String(key).split('-');
+    docsOpen = (docsQueue || []).find((d) => d.kind === kind && String(d.id) === String(id)) || null;
+    renderSupport();
+  };
+  root.querySelectorAll('[data-open-btn]').forEach((n) =>
+    n.addEventListener('click', (e) => {
+      e.stopPropagation();
+      open(n.dataset.openBtn);
+    })
+  );
+  root.querySelectorAll('[data-open-doc]').forEach((n) =>
+    n.addEventListener('click', () => open(n.dataset.openDoc))
+  );
+}
+
+// A5 — ملف التوثيق والقرار (قرار ١٨٤/١٨٦ + إعادة تقديم بعد ٤٨ ساعة)
+function renderSupportDocDetail(root, tabs) {
+  const d = docsOpen;
+  if (!d) return renderSupportDocs(root, tabs);
+  const imgs = docImages(d)
+    .map(
+      (k) => `<div class="kv"><span>${DOC_LABELS[k] || k}</span></div>
+      <img src="${d[k]}" style="width:100%;max-height:170px;object-fit:cover;border-radius:9px;margin:2px 0 9px" />`
+    )
+    .join('');
+  const isMerchant = d.kind === 'merchant';
+
+  root.innerHTML = `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">دعم</span>
+    </header>
+    <div class="body">
+      ${tabs}
+      <h2 class="page-title">ملف التوثيق</h2>
+      <p class="page-sub">${isMerchant ? 'توثيق تاجر اختياري' : 'توثيق مندوب'} · ${docStatusChip(d)}</p>
+      <div class="card">
+        <div class="kv"><span>الاسم</span><b>${isMerchant ? d.shop_name || 'تاجر' : d.courier_name}</b></div>
+        <div class="kv"><span>الهاتف</span><b dir="ltr">${d.courier_phone || d.phone || ''}</b></div>
+        <div class="kv"><span>مستني</span><b>${waitingText(d.waiting_hours)}</b></div>
+        <div class="kv"><span>اتقدم في</span><b dir="ltr">${(d.submitted_at || '').slice(0, 16).replace('T', ' ')}</b></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">القرار</span></div>
+        <button class="btn" data-approve="${d.id}">قبول التوثيق</button>
+        <button class="btn ghost" style="margin-top:6px" data-reject-open="${d.id}">رفض</button>
+        <div id="rej-${d.id}" hidden style="margin-top:8px">
+          <div class="field"><input id="rejtext-${d.id}" placeholder="سبب الرفض (إجباري)" /></div>
+          <span class="hint">${
+            isMerchant ? 'سبب الرفض بيظهر للتاجر في حسابه.' : 'سبب الرفض بيظهر للمندوب، ويقدر يرفع تاني بعد ٤٨ ساعة.'
+          }</span>
+          <button class="btn small" style="margin-top:6px" data-reject="${d.id}">تأكيد الرفض</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">المستندات</span><span class="chip">${docImages(d).length} صورة</span></div>
+        ${imgs || '<span class="hint">مفيش صور مرفوعة.</span>'}
+      </div>
+      <button class="btn ghost" id="backDocs">رجوع للطابور</button>
+    </div>`;
+
+  root.querySelectorAll('[data-stab]').forEach((n) =>
+    n.addEventListener('click', () => {
+      supportTab = n.dataset.stab;
+      docsOpen = null;
+      if (supportTab === 'docs') loadDocs();
+      else renderSupport();
+    })
+  );
+  const back = root.querySelector('#backDocs');
+  if (back)
+    back.addEventListener('click', () => {
+      docsOpen = null;
+      loadDocs();
+    });
   root.querySelectorAll('[data-approve]').forEach((n) =>
     n.addEventListener('click', async () => {
-      await api(`/api/support/docs/${n.dataset.approve}`, { decision: 'approve' });
-      toast('التوثيق اتقبل');
-      loadDocs();
+      try {
+        await api(`/api/support/docs/${n.dataset.approve}`, { decision: 'approve', kind: d.kind });
+        toast(isMerchant ? 'توثيق التاجر اتقبل' : 'توثيق المندوب اتقبل');
+        docsOpen = null;
+        docsKind = 'all';
+        loadDocs();
+      } catch (e) {
+        toast(e.message, true);
+      }
     })
   );
   root.querySelectorAll('[data-reject-open]').forEach((n) =>
@@ -2753,9 +2983,15 @@ function renderSupportDocs(root, tabs) {
     n.addEventListener('click', async () => {
       const reason = (root.querySelector('#rejtext-' + n.dataset.reject) || {}).value || '';
       if (!reason.trim()) return toast('سبب الرفض إجباري', true);
-      await api(`/api/support/docs/${n.dataset.reject}`, { decision: 'reject', reason });
-      toast('التوثيق اترفض');
-      loadDocs();
+      try {
+        await api(`/api/support/docs/${n.dataset.reject}`, { decision: 'reject', reason, kind: d.kind });
+        toast('التوثيق اترفض');
+        docsOpen = null;
+        docsKind = 'all';
+        loadDocs();
+      } catch (e) {
+        toast(e.message, true);
+      }
     })
   );
 }
@@ -2908,6 +3144,7 @@ function renderSupportDisputes(root, tabs) {
   root.querySelectorAll('[data-stab]').forEach((n) =>
     n.addEventListener('click', () => {
       supportTab = n.dataset.stab;
+      docsOpen = null;
       if (supportTab === 'docs') loadDocs();
       else renderSupport();
     })
