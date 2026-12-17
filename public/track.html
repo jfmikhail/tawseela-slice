@@ -66,7 +66,7 @@ let DATA = null;
 function ratingBlock(to, label, existing) {
   if (existing) {
     return `<div class="card">
-      <div class="kv"><span>تقييمك لـ${label}</span><b>${ar(existing.stars)} ★</b></div>
+      <div class="kv"><span>تقييمك لـ${label}</span><b dir="ltr">${existing.stars} ★</b></div>
       <p class="sub">شكرًا — تقييمك اتسجل.</p>
     </div>`;
   }
@@ -86,7 +86,7 @@ function render() {
   const d = DATA, o = d.order, c = d.courier;
   const done = o.status === 'completed';
   const st = d.rating_state || {};
-  const courierRating = d.rating && d.rating.count ? `${ar(d.rating.avg)} ★ <span style="color:var(--muted);font-size:10.5px">(${ar(d.rating.count)} تقييم)</span>` : 'لسه مفيش تقييمات';
+  const courierRating = d.rating && d.rating.count ? `<span dir="ltr">${d.rating.avg} ★</span> <span style="color:var(--muted);font-size:10.5px">(${ar(d.rating.count)} تقييم)</span>` : 'لسه مفيش تقييمات';
   document.getElementById('app').innerHTML = `
     <div class="card">
       <h1>${o.number}</h1>

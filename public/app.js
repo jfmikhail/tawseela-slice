@@ -871,7 +871,7 @@ function merchantStars() {
   const p = S.data.profiles && S.data.profiles.merchant;
   const avg = p && p.combined ? p.combined.avg : null;
   if (!avg) return '<span class="chip">لسه مفيش تقييمات</span>';
-  return `<span class="star-inline">★ ${ar(avg)}</span>`;
+  return `<span class="star-inline" dir="ltr">${starNum(avg)} ★</span>`;
 }
 
 function shortType(o) {
@@ -979,7 +979,7 @@ function toggleChip(key, on) {
 
 function avgLine(a, label) {
   if (!a || !a.count) return `<div class="kv"><span>${label}</span><b>لسه مفيش</b></div>`;
-  return `<div class="kv"><span>${label}</span><b>${ar(a.avg)} ★ · ${ar(a.count)} تقييم</b></div>`;
+  return `<div class="kv"><span>${label}</span><b><span dir="ltr">${starNum(a.avg)} ★</span> · ${ar(a.count)} تقييم</b></div>`;
 }
 
 function profileCard(role) {
@@ -987,7 +987,7 @@ function profileCard(role) {
   if (!p) return '';
   const partyLabel = role === 'courier' ? 'تقييم التجار' : 'تقييم المناديب';
   return `<div class="card">
-      <div class="card-head"><span class="card-title">تقييماتي</span><span class="chip">${p.combined.count ? ar(p.combined.avg) + ' ★' : '—'}</span></div>
+      <div class="card-head"><span class="card-title">تقييماتي</span><span class="chip" dir="ltr">${p.combined.count ? starNum(p.combined.avg) + ' ★' : '—'}</span></div>
       ${avgLine(p.from_party, partyLabel)}
       ${avgLine(p.from_customers, 'تقييم العملاء')}
       ${avgLine(p.combined, 'التقييم المجمع')}
@@ -1071,6 +1071,9 @@ function staticPage(role, kind) {
   return role === 'merchant' ? shell(inner, 'account') : courierShell(inner, 'account');
 }
 
+// أرقام التقييم بتتعرض باللاتيني: الرقم ٥ في خط Cairo بيتشابه مع ٠
+const starNum = (v) => (v === null || v === undefined || v === '' ? '—' : String(v));
+
 function ratingStarsRow(n) {
   return [1, 2, 3, 4, 5]
     .map((i) => `<button class="star-btn ${i <= n ? 'on' : ''}" data-star="${i}">★</button>`)
@@ -1094,11 +1097,11 @@ function ratingCard(state, role) {
   if (state.mine) {
     const tags = parseTags(state.mine.tags);
     return `<div class="card">
-      <div class="card-head"><span class="card-title">تقييمك لـ${toLabel}</span><span class="chip green">${ar(state.mine.stars)} ★</span></div>
+      <div class="card-head"><span class="card-title">تقييمك لـ${toLabel}</span><span class="chip green" dir="ltr">${starNum(state.mine.stars)} ★</span></div>
       ${tags.length ? `<div class="chip-grid" style="margin-top:6px">${tags.map((t) => `<span class="chip">${t}</span>`).join('')}</div>` : ''}
       ${state.mine.comment ? `<div class="hint" style="margin-top:6px">«${state.mine.comment}»</div>` : ''}
       <div class="kv" style="margin-top:6px"><span>تقييم ${toLabel} ليك</span><b>${
-        state.theirs ? ar(state.theirs.stars) + ' ★' : state.theirs_pending ? 'مخفي لحد ما تكتب تقييمك' : 'لسه مقيّمش'
+        state.theirs ? '<span dir="ltr">' + starNum(state.theirs.stars) + ' ★</span>' : state.theirs_pending ? 'مخفي لحد ما تكتب تقييمك' : 'لسه مقيّمش'
       }</b></div>
     </div>`;
   }
