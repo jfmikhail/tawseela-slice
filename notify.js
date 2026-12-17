@@ -18,6 +18,8 @@ const PREF = {
   dispute: 'settlements',
   settlement: 'settlements',
   news: 'news',
+  rating: 'offers',
+  rating_reminder: 'offers',
 };
 
 function prefsOf(userId) {

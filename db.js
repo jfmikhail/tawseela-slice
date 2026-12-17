@@ -186,6 +186,18 @@ CREATE TABLE IF NOT EXISTS disputes (
   resolved_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS ratings (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL,
+  from_role TEXT NOT NULL,
+  to_role TEXT NOT NULL,
+  stars INTEGER NOT NULL,
+  tags TEXT,
+  comment TEXT,
+  created_at TEXT NOT NULL,
+  revealed_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL,

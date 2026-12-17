@@ -73,6 +73,7 @@ function tx(walletId, orderId, type, amount, direction, note) {
 }
 
 const notifications = require('./notify');
+const ratings = require('./ratings');
 
 function newCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
@@ -170,7 +171,25 @@ function bootstrap() {
   const openDisputes = db
     .prepare(`SELECT d.*, o.number FROM disputes d JOIN orders o ON o.id = d.order_id WHERE d.status = 'open' ORDER BY d.id DESC`)
     .all();
-  return { merchant, courier, customers, addresses, merchantOrders, available, courierOrders, supportQueue, pendingReturns, openDisputes };
+  const profiles = { merchant: ratings.profileOf('merchant'), courier: ratings.profileOf('courier') };
+  const withRatings = (list, role) =>
+    list.map((o) => {
+      const fresh = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(o.id);
+      return { ...o, rating_state: fresh && fresh.closed_at ? ratings.orderState(fresh, role) : null };
+    });
+  return {
+    merchant,
+    courier,
+    customers,
+    addresses,
+    merchantOrders: withRatings(merchantOrders, 'merchant'),
+    available,
+    courierOrders: withRatings(courierOrders, 'courier'),
+    supportQueue,
+    pendingReturns,
+    openDisputes,
+    profiles,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -204,6 +223,7 @@ async function handleApi(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/notifications') {
     const me = auth.currentUser(req);
     if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    ratings.remind(me.id, me.role === 'courier' ? 'courier' : 'merchant');
     const items = db
       .prepare(`SELECT * FROM notifications WHERE user_id = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 100`)
       .all(me.id);
@@ -317,7 +337,12 @@ async function handleApi(req, res, url) {
         cod_amount: order.cod_amount, delivery_code: order.delivery_code,
         merchant: order.pickup_name, merchant_phone: order.pickup_phone,
       },
-      courier, events, last_location: lastLoc,
+      courier,
+      events,
+      last_location: lastLoc,
+      rating: ratings.profileOf('courier').combined,
+      merchant_rating: ratings.profileOf('merchant').combined,
+      rating_state: ratings.orderState(order, 'recipient'),
     });
   }
 
@@ -602,6 +627,14 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/courier/') || url.pathname.startsWith('/api/support/docs')) {
       const out = await auth.handle(req, res, url, readBody, sendJson);
       if (out !== null) return out;
+    }
+    if (
+      url.pathname === '/api/profile' ||
+      /^\/api\/orders\/\d+\/ratings?$/.test(url.pathname) ||
+      /^\/api\/track\/[^/]+\/rating$/.test(url.pathname)
+    ) {
+      const out3 = await ratings.handle(req, res, url, readBody, sendJson);
+      if (out3 !== null) return out3;
     }
     if (/^\/api\/orders\/\d+\/offers$/.test(url.pathname) || /^\/api\/offers\/\d+\//.test(url.pathname)) {
       const out2 = await offers.handle(req, res, url, readBody, sendJson);

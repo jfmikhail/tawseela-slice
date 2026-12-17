@@ -29,6 +29,16 @@
   a.btn { flex:1; text-align:center; text-decoration:none; padding:10px; border-radius:12px; font-weight:900; font-size:12px; background:var(--gold); color:#fff; }
   a.btn.ghost { background:#fffdf8; color:var(--navy); border:1px solid var(--line); }
   .note { font-size:10.5px; color:#8a7434; background:#f3ebd5; border-radius:10px; padding:8px 10px; line-height:1.8; }
+  .stars { display:flex; gap:6px; direction:ltr; justify-content:flex-start; margin:6px 0; }
+  .star { background:none; border:0; font-size:26px; line-height:1; color:#e3d9c4; cursor:pointer; padding:0 2px; }
+  .star.on { color:var(--gold); }
+  .tags { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+  .tag { background:#fffdf8; border:1px solid var(--line); color:var(--navy); font-size:10.5px; font-weight:800; padding:4px 10px; border-radius:999px; cursor:pointer; font-family:inherit; }
+  .tag.on { background:var(--gold); border-color:var(--gold); color:#fff; }
+  textarea { width:100%; font-family:inherit; font-size:12px; padding:8px; border:1px solid var(--line); border-radius:10px; resize:vertical; min-height:56px; }
+  .send { width:100%; margin-top:8px; padding:10px; border:0; border-radius:12px; background:var(--gold); color:#fff; font-weight:900; font-size:12px; font-family:inherit; cursor:pointer; }
+  .hint { font-size:10.5px; color:var(--muted); font-weight:700; line-height:1.7; display:block; margin-top:6px; }
+  .done { font-size:11.5px; color:var(--green); font-weight:800; }
 </style>
 </head>
 <body>
@@ -43,36 +53,108 @@
 <script>
 const token = location.pathname.split('/').pop();
 const STATUS = { published:'منشور', offers:'له عروض', assigned:'معيّن', on_way:'في الطريق', pending_support:'بانتظار تأكيد الدعم', completed:'مكتمل' };
+const TAGS = {
+  courier: ['في الميعاد','تعامل محترم','الطرد سليم','تواصل ممتاز'],
+  merchant: ['تغليف كويس','وصف مطابق','تجهيز سريع','تعامل محترم'],
+};
 const ar = v => String(v).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
 const money = v => ar(Number(v).toLocaleString('en-US')) + ' ج';
 const time = iso => new Date(iso).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});
-fetch('/api/track/' + token).then(r => r.json()).then(d => {
-  if (d.error) { document.getElementById('app').innerHTML = '<div class="card"><p class="sub">' + d.error + '</p></div>'; return; }
-  const o = d.order, c = d.courier;
+const draft = { courier: { stars: 0, tags: [] }, merchant: { stars: 0, tags: [] } };
+let DATA = null;
+
+function ratingBlock(to, label, existing) {
+  if (existing) {
+    return `<div class="card">
+      <div class="kv"><span>تقييمك لـ${label}</span><b>${ar(existing.stars)} ★</b></div>
+      <p class="sub">شكرًا — تقييمك اتسجل.</p>
+    </div>`;
+  }
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <b style="font-size:13px">قيّم ${label}</b><span class="chip">نافذة ٣ أيام</span>
+    </div>
+    <div class="stars" id="stars-${to}">${[1,2,3,4,5].map(i => `<button class="star" data-to="${to}" data-star="${i}">★</button>`).join('')}</div>
+    <div class="tags" id="tags-${to}">${TAGS[to].map(t => `<button class="tag" data-to="${to}" data-tag="${t}">${t}</button>`).join('')}</div>
+    <textarea id="comment-${to}" placeholder="تعليق (اختياري)"></textarea>
+    <button class="send" data-send="${to}">ابعت التقييم</button>
+    <span class="hint">النجوم إلزامية — الوسوم والتعليق اختياريين.</span>
+  </div>`;
+}
+
+function render() {
+  const d = DATA, o = d.order, c = d.courier;
+  const done = o.status === 'completed';
+  const st = d.rating_state || {};
+  const courierRating = d.rating && d.rating.count ? `${ar(d.rating.avg)} ★ <span style="color:var(--muted);font-size:10.5px">(${ar(d.rating.count)} تقييم)</span>` : 'لسه مفيش تقييمات';
   document.getElementById('app').innerHTML = `
     <div class="card">
       <h1>${o.number}</h1>
       <p class="sub">${o.shipment_type} · ${o.drop_address}</p>
-      <div style="margin-top:8px"><span class="chip ${o.status === 'completed' ? 'green' : ''}">${STATUS[o.status] || o.status}</span></div>
+      <div style="margin-top:8px"><span class="chip ${done ? 'green' : ''}">${STATUS[o.status] || o.status}</span></div>
       <div class="kv" style="margin-top:8px"><span>الأجرة</span><b>${money(o.price)}</b></div>
       <div class="kv"><span>المطلوب عند الاستلام</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
     </div>
     ${c ? `<div class="card">
       <div class="kv"><span>المندوب</span><b>${c.name}</b></div>
-      <div class="kv"><span>تقييمه</span><b>${ar(c.rating)} ★</b></div>
+      ${done ? `<div class="kv"><span>تقييمه</span><b>${courierRating}</b></div>` : ''}
       <div class="actions" style="margin-top:10px">
         <a class="btn" href="tel:${c.phone}">اتصل بالمندوب</a>
         <a class="btn ghost" href="https://wa.me/2${c.phone.replace(/^0/,'')}">واتساب</a>
       </div>
     </div>` : ''}
-    <div class="card">
+    ${done ? '' : `<div class="card">
       <div class="kv"><span>كود التسليم</span><b style="letter-spacing:3px" dir="ltr">${o.delivery_code}</b></div>
       <p class="sub">ادّي الكود للمندوب وقت التسليم لو احتاجه.</p>
-    </div>
+    </div>`}
     <div class="card">
       <div class="tl">${d.events.map(e => `<div class="row"><span class="dot"></span><div><b>${e.text}</b><div class="sub">${time(e.at)}</div></div></div>`).join('')}</div>
-    </div>`;
-}).catch(() => { document.getElementById('app').innerHTML = '<div class="card"><p class="sub">حصل خطأ في تحميل البيانات.</p></div>'; });
+    </div>
+    ${done && st.window_open ? ratingBlock('courier', 'المندوب', st.mine) : ''}
+    ${done && st.window_open ? ratingBlock('merchant', 'التاجر', st.mine_merchant) : ''}
+    ${done && !st.window_open ? `<div class="card"><p class="sub">نافذة التقييم (٣ أيام من التسليم) قفلت.</p></div>` : ''}
+  `;
+  document.querySelectorAll('[data-star]').forEach(b => b.addEventListener('click', () => {
+    const to = b.dataset.to;
+    draft[to].stars = Number(b.dataset.star);
+    document.querySelectorAll(`#stars-${to} .star`).forEach(s => s.classList.toggle('on', Number(s.dataset.star) <= draft[to].stars));
+  }));
+  document.querySelectorAll('[data-tag]').forEach(b => b.addEventListener('click', () => {
+    const to = b.dataset.to, t = b.dataset.tag;
+    const i = draft[to].tags.indexOf(t);
+    if (i >= 0) draft[to].tags.splice(i, 1); else draft[to].tags.push(t);
+    b.classList.toggle('on');
+  }));
+  document.querySelectorAll('[data-send]').forEach(b => b.addEventListener('click', async () => {
+    const to = b.dataset.send;
+    if (!draft[to].stars) return alert('اختار عدد النجوم الأول');
+    b.disabled = true;
+    const comment = (document.getElementById('comment-' + to) || {}).value || '';
+    try {
+      const r = await fetch('/api/track/' + token + '/rating', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to, stars: draft[to].stars, tags: draft[to].tags, comment }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'حصل خطأ');
+      await load();
+    } catch (e) {
+      b.disabled = false;
+      alert(e.message);
+    }
+  }));
+}
+
+async function load() {
+  const r = await fetch('/api/track/' + token);
+  const d = await r.json();
+  if (d.error) { document.getElementById('app').innerHTML = '<div class="card"><p class="sub">' + d.error + '</p></div>'; return; }
+  DATA = d;
+  render();
+}
+
+load().catch(() => { document.getElementById('app').innerHTML = '<div class="card"><p class="sub">حصل خطأ في تحميل البيانات.</p></div>'; });
 </script>
 </body>
 </html>

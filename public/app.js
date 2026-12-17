@@ -521,6 +521,8 @@ function merchantDetail() {
        <div class="kv"><span>الضمان</span><b>${o.guaranteed ? 'مفعّل — تكلفة ' + money(o.insurance_cost) : 'مش مفعّل'}</b></div>
      </div>
 
+     ${o.status === 'completed' ? ratingCard(o.rating_state, 'merchant') : ''}
+
      ${
        (S.merchant.offers || []).some((x) => x.status === 'pending')
          ? `<div class="card">
@@ -586,6 +588,7 @@ function bindMerchant(root) {
   root.querySelectorAll('[data-open]').forEach((n) =>
     n.addEventListener('click', async () => {
       S.merchant.orderId = Number(n.dataset.open);
+      S.rateDraft = { stars: 0, tags: [] };
       await loadOffers(S.merchant.orderId, 'merchant');
       S.merchant.view = 'detail';
       renderMerchant();
@@ -864,17 +867,30 @@ function courierShell(inner, active) {
   `;
 }
 
+function merchantStars() {
+  const p = S.data.profiles && S.data.profiles.merchant;
+  const avg = p && p.combined ? p.combined.avg : null;
+  if (!avg) return '<span class="chip">لسه مفيش تقييمات</span>';
+  return `<span class="star-inline">★ ${ar(avg)}</span>`;
+}
+
+function shortType(o) {
+  const t = shipmentLabel(o);
+  return t.length > 18 ? t.slice(0, 18) + '…' : t;
+}
+
 function courierCard(o, withButton) {
   return `<div class="card tight">
     <div class="card-head">
       <div style="display:flex;align-items:center;gap:6px">
         <b style="font-size:12px">${o.pickup_name}</b>
+        ${merchantStars()}
         <span class="chip green">موثّق</span>
-        <span style="font-size:10px;color:var(--gold-dark);font-weight:800">${ar('4.6')} ★</span>
       </div>
-      ${statusChip(o.status)}
     </div>
-    <div style="font-size:11px;color:var(--muted);font-weight:700;margin-bottom:6px">${shipmentLabel(o)} · ${o.size || ''}</div>
+    <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);font-weight:700;margin-bottom:6px">
+      <span>${shortType(o)}</span><span>·</span>${statusChip(o.status)}
+    </div>
     <div class="kv"><span>من</span><b>${o.pickup_address}</b></div>
     <div class="kv"><span>إلى</span><b>${o.drop_name} — ${o.drop_address}</b></div>
     <div class="kv"><span>المسافة</span><b>${ar(o.distance_km)} كم · ${ar(o.duration_min)} دقيقة</b></div>
@@ -961,6 +977,24 @@ function toggleChip(key, on) {
   return `<button class="chip-btn ${on ? 'on' : ''}" data-set="${key}">${on ? 'مفعّل' : 'مقفول'}</button>`;
 }
 
+function avgLine(a, label) {
+  if (!a || !a.count) return `<div class="kv"><span>${label}</span><b>لسه مفيش</b></div>`;
+  return `<div class="kv"><span>${label}</span><b>${ar(a.avg)} ★ · ${ar(a.count)} تقييم</b></div>`;
+}
+
+function profileCard(role) {
+  const p = S.data.profiles && S.data.profiles[role];
+  if (!p) return '';
+  const partyLabel = role === 'courier' ? 'تقييم التجار' : 'تقييم المناديب';
+  return `<div class="card">
+      <div class="card-head"><span class="card-title">تقييماتي</span><span class="chip">${p.combined.count ? ar(p.combined.avg) + ' ★' : '—'}</span></div>
+      ${avgLine(p.from_party, partyLabel)}
+      ${avgLine(p.from_customers, 'تقييم العملاء')}
+      ${avgLine(p.combined, 'التقييم المجمع')}
+      <span class="hint">التقييمات الظاهرة بس هي اللي بتدخل المتوسط — التقييم المخفي لحد ما الطرفين يقيّموا مش محسوب.</span>
+    </div>`;
+}
+
 function accountScreen(role) {
   const w = S.data.wallet ? (role === 'merchant' ? S.data.wallet.merchant : S.data.wallet.courier) : null;
   const st = S.settings || {};
@@ -974,6 +1008,8 @@ function accountScreen(role) {
       ${w && Number(w.locked) > 0 ? `<div class="kv"><span>محجوز لضمانات شغّالة</span><b>${money(w.locked)}</b></div>` : ''}
       <button class="btn ghost small" style="margin-top:8px" data-goto="wallet">عرض المحفظة</button>
     </div>
+
+    ${profileCard(role)}
 
     <div class="card">
       <div class="card-head"><span class="card-title">الإعدادات</span></div>
@@ -1035,6 +1071,55 @@ function staticPage(role, kind) {
   return role === 'merchant' ? shell(inner, 'account') : courierShell(inner, 'account');
 }
 
+function ratingStarsRow(n) {
+  return [1, 2, 3, 4, 5]
+    .map((i) => `<button class="star-btn ${i <= n ? 'on' : ''}" data-star="${i}">★</button>`)
+    .join('');
+}
+
+function parseTags(t) {
+  try {
+    const v = JSON.parse(t || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function ratingCard(state, role) {
+  if (!state) return '';
+  const toLabel = role === 'merchant' ? 'المندوب' : 'التاجر';
+  const draft = S.rateDraft || { stars: 0, tags: [] };
+
+  if (state.mine) {
+    const tags = parseTags(state.mine.tags);
+    return `<div class="card">
+      <div class="card-head"><span class="card-title">تقييمك لـ${toLabel}</span><span class="chip green">${ar(state.mine.stars)} ★</span></div>
+      ${tags.length ? `<div class="chip-grid" style="margin-top:6px">${tags.map((t) => `<span class="chip">${t}</span>`).join('')}</div>` : ''}
+      ${state.mine.comment ? `<div class="hint" style="margin-top:6px">«${state.mine.comment}»</div>` : ''}
+      <div class="kv" style="margin-top:6px"><span>تقييم ${toLabel} ليك</span><b>${
+        state.theirs ? ar(state.theirs.stars) + ' ★' : state.theirs_pending ? 'مخفي لحد ما تكتب تقييمك' : 'لسه مقيّمش'
+      }</b></div>
+    </div>`;
+  }
+
+  if (!state.can_rate) {
+    return `<div class="card"><div class="card-head"><span class="card-title">التقييم</span></div>
+      <span class="hint">نافذة التقييم ٣ أيام من إغلاق الأوردر — قفلت.</span></div>`;
+  }
+
+  return `<div class="card">
+    <div class="card-head"><span class="card-title">قيّم ${toLabel}</span><span class="chip">نافذة ٣ أيام</span></div>
+    <div class="stars-row">${ratingStarsRow(draft.stars)}</div>
+    <div class="chip-grid" style="margin-top:8px">${(state.tags || [])
+      .map((t) => `<button class="chip-btn ${draft.tags.includes(t) ? 'on' : ''}" data-tag="${t}">${t}</button>`)
+      .join('')}</div>
+    <div class="field" style="margin-top:8px"><textarea id="rateComment" placeholder="تعليق (اختياري)">${draft.comment || ''}</textarea></div>
+    <button class="btn" id="sendRating" data-role="${role}">ابعت التقييم</button>
+    <span class="hint">النجوم إلزامية — الوسوم والتعليق اختياريين. تقييمك وتقييم الطرف التاني بيتكشفوا مع بعض.</span>
+  </div>`;
+}
+
 function bindShared(root, role) {
   const rerender = () => (role === 'merchant' ? renderMerchant() : renderCourier());
   const setView = (v) => {
@@ -1075,6 +1160,39 @@ function bindShared(root, role) {
     lo.addEventListener('click', async () => {
       await api('/api/auth/logout', {});
       location.reload();
+    });
+  root.querySelectorAll('[data-star]').forEach((n) =>
+    n.addEventListener('click', () => {
+      S.rateDraft = S.rateDraft || { stars: 0, tags: [] };
+      S.rateDraft.stars = Number(n.dataset.star);
+      root.querySelectorAll('[data-star]').forEach((m) => m.classList.toggle('on', Number(m.dataset.star) <= S.rateDraft.stars));
+    })
+  );
+  root.querySelectorAll('[data-tag]').forEach((n) =>
+    n.addEventListener('click', () => {
+      S.rateDraft = S.rateDraft || { stars: 0, tags: [] };
+      const t = n.dataset.tag;
+      const i = S.rateDraft.tags.indexOf(t);
+      if (i >= 0) S.rateDraft.tags.splice(i, 1);
+      else S.rateDraft.tags.push(t);
+      n.classList.toggle('on');
+    })
+  );
+  const sr = root.querySelector('#sendRating');
+  if (sr)
+    sr.addEventListener('click', async () => {
+      const d = S.rateDraft || { stars: 0, tags: [] };
+      if (!d.stars) return toast('اختار عدد النجوم الأول', true);
+      const orderId = role === 'merchant' ? S.merchant.orderId : S.courier.orderId;
+      const box = root.querySelector('#rateComment');
+      try {
+        await api(`/api/orders/${orderId}/rating`, { stars: d.stars, tags: d.tags, comment: box ? box.value : '' });
+        S.rateDraft = { stars: 0, tags: [] };
+        await refresh();
+        toast('تقييمك اتسجل');
+      } catch (e) {
+        toast(e.message, true);
+      }
     });
   root.querySelectorAll('[data-goto]').forEach((n) =>
     n.addEventListener('click', async () => {
@@ -1214,6 +1332,7 @@ function courierDetail() {
      <p class="page-sub">${o.number}</p>
      ${courierCard(o, false)}
      ${action}
+     ${o.status === 'completed' ? ratingCard(o.rating_state, 'courier') : ''}
      <button class="btn ghost" data-back-c="1">رجوع للمتاحة</button>
      <div style="height:6px"></div>`,
     'available'
@@ -1344,7 +1463,7 @@ function courierMine() {
   const rows = orders.length
     ? orders
         .map(
-          (o) => `<div class="order-row">
+          (o) => `<div class="order-row" data-open-c="${o.id}" style="cursor:pointer">
         <div class="order-icon">${ICON.truck}</div>
         <div class="order-main"><b>${o.drop_name}</b><span class="order-num">${o.number}</span></div>
         <div class="order-side">${statusChip(o.status)}<span class="order-price">${money(o.agreed_price || o.suggested_price)}</span></div>
@@ -1360,6 +1479,7 @@ function bindCourier(root) {
   root.querySelectorAll('[data-open-c]').forEach((n) =>
     n.addEventListener('click', async () => {
       S.courier.orderId = Number(n.dataset.openC);
+      S.rateDraft = { stars: 0, tags: [] };
       await loadOffers(S.courier.orderId, 'courier');
       S.courier.view = 'detail';
       renderCourier();
