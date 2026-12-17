@@ -20,6 +20,7 @@ const ICON = {
 
 const STATUS = {
   published: { label: 'منشور', cls: 'gray' },
+  offers: { label: 'له عروض', cls: 'blue' },
   assigned: { label: 'معيّن', cls: '' },
   on_way: { label: 'في الطريق', cls: 'blue' },
   pending_support: { label: 'معلّقة — بانتظار تأكيد الدعم', cls: 'red' },
@@ -429,6 +430,25 @@ function merchantDetail() {
      </div>
 
      ${
+       (S.merchant.offers || []).some((x) => x.status === 'pending')
+         ? `<div class="card">
+              <div class="card-head"><span class="card-title">العروض</span><span class="chip">${ar((S.merchant.offers || []).filter((x) => x.status === 'pending').length)} عرض مفتوح</span></div>
+              ${(S.merchant.offers || [])
+                .filter((x) => x.status === 'pending')
+                .map(
+                  (f) => `<div style="border-top:1px dashed #f0e9dd;padding-top:7px;margin-top:7px">
+                    <div class="kv"><span>${f.side === 'courier' ? 'المندوب' : 'عرضك'}</span><b>${f.courier_name || '—'} · ${money2(f.price)}</b></div>
+                    <div class="kv"><span>التقييم</span><b>${f.courier_rating ? ar(f.courier_rating) + ' ★ · ' + ar(f.courier_trips) + ' رحلة' : '—'}</b></div>
+                    <div class="kv"><span>ينتهي</span><b>${minutesLeft(f.expires_at)}</b></div>
+                    ${f.side === 'courier' ? offerActions(f) : '<div class="chip">بانتظار رد المندوب</div>'}
+                  </div>`
+                )
+                .join('')}
+            </div>`
+         : ''
+     }
+
+     ${
        o.courier_id
          ? `<div class="card">
               <div class="card-head"><span class="card-title">المندوب</span><span class="chip green">موثّق</span></div>
@@ -471,8 +491,9 @@ function merchantDetail() {
 
 function bindMerchant(root) {
   root.querySelectorAll('[data-open]').forEach((n) =>
-    n.addEventListener('click', () => {
+    n.addEventListener('click', async () => {
       S.merchant.orderId = Number(n.dataset.open);
+      await loadOffers(S.merchant.orderId, 'merchant');
       S.merchant.view = 'detail';
       renderMerchant();
     })
@@ -762,16 +783,71 @@ function courierAvailable() {
   );
 }
 
+function money2(v) { return ar(Number(v).toLocaleString('en-US')) + ' ج'; }
+
+function minutesLeft(iso) {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 0) return 'انتهت';
+  return ar(Math.ceil(ms / 60000)) + ' دقيقة';
+}
+
+function offerActions(offer) {
+  return `<div style="display:flex;gap:6px;margin-top:8px">
+    <button class="btn small" data-accept-offer="${offer.id}">قبول ${money2(offer.price)}</button>
+    <button class="btn ghost small" data-counter-open="${offer.id}">عرض مضاد</button>
+    <button class="btn ghost small" data-reject-offer="${offer.id}">رفض</button>
+  </div>
+  <div id="cnt-${offer.id}" hidden style="margin-top:8px">
+    <div class="field"><input id="cntp-${offer.id}" type="number" step="5" placeholder="السعر الجديد" /></div>
+    <button class="btn small" style="margin-top:6px" data-counter-send="${offer.id}">ابعت العرض المضاد</button>
+  </div>`;
+}
+
 function courierDetail() {
-  const o = S.data.available.find((x) => x.id === S.courier.orderId);
+  const o = S.data.available.find((x) => x.id === S.courier.orderId) || S.data.courierOrders.find((x) => x.id === S.courier.orderId);
   if (!o) {
     S.courier.view = 'available';
     return courierAvailable();
   }
+  const offers = S.courier.offers || [];
+  const mine = offers.filter((x) => x.side === 'courier');
+  const open = offers.find((x) => x.status === 'pending') || null;
+  const myOpenCourier = mine.find((x) => x.status === 'pending') || null;
+  const merchantCounter = open && open.side === 'merchant' ? open : null;
+
+  let action = '';
+  if (o.status === 'published' || o.status === 'offers') {
+    if (merchantCounter) {
+      action = `<div class="card">
+        <div class="card-head"><span class="card-title">عرض من التاجر</span><span class="chip red">بانتظار ردك · ${minutesLeft(merchantCounter.expires_at)}</span></div>
+        <div class="kv"><span>السعر</span><b>${money2(merchantCounter.price)}</b></div>
+        ${offerActions(merchantCounter)}
+      </div>`;
+    } else if (myOpenCourier) {
+      action = `<div class="card">
+        <div class="card-head"><span class="card-title">عرضك</span><span class="chip">بانتظار رد التاجر · ${minutesLeft(myOpenCourier.expires_at)}</span></div>
+        <div class="kv"><span>السعر</span><b>${money2(myOpenCourier.price)}</b></div>
+        ${myOpenCourier.eta_min ? `<div class="kv"><span>زمن الوصول</span><b>${ar(myOpenCourier.eta_min)} دقيقة</b></div>` : ''}
+      </div>`;
+    } else {
+      const used = mine.filter((x) => x.status !== 'withdrawn').length;
+      action = `<div class="card">
+        <div class="card-head"><span class="card-title">قدّم عرض</span><span class="card-label">${ar(used)} من ٥ عروض</span></div>
+        <div class="row2">
+          <div class="field"><label>السعر (ج)</label><input id="offerPrice" type="number" step="5" value="${o.suggested_price}" /></div>
+          <div class="field"><label>زمن الوصول (دقيقة)</label><input id="offerEta" type="number" step="5" value="${o.duration_min}" /></div>
+        </div>
+        <button class="btn" style="margin-top:9px" id="sendOffer">ابعت العرض</button>
+        <div class="notice" style="margin-top:8px">العرض صالح ساعتين وبعدها بينسحب تلقائي (قرار ٦٧).</div>
+      </div>`;
+    }
+  }
+
   return courierShell(
     `<h2 class="page-title">تفاصيل الأوردر</h2>
      <p class="page-sub">${o.number}</p>
-     ${courierCard(o, true)}
+     ${courierCard(o, false)}
+     ${action}
      <button class="btn ghost" data-back-c="1">رجوع للمتاحة</button>
      <div style="height:6px"></div>`,
     'available'
@@ -890,8 +966,9 @@ function courierMine() {
 
 function bindCourier(root) {
   root.querySelectorAll('[data-open-c]').forEach((n) =>
-    n.addEventListener('click', () => {
+    n.addEventListener('click', async () => {
       S.courier.orderId = Number(n.dataset.openC);
+      await loadOffers(S.courier.orderId, 'courier');
       S.courier.view = 'detail';
       renderCourier();
     })
@@ -1218,3 +1295,77 @@ function renderSupportDocs(root, tabs) {
     })
   );
 }
+
+
+// ---------------------------------------------------------------- العروض (شريحة ٣)
+async function loadOffers(orderId, who) {
+  try {
+    const r = await api(`/api/orders/${orderId}/offers`);
+    if (who === 'courier') S.courier.offers = r.offers;
+    else S.merchant.offers = r.offers;
+  } catch (e) {
+    if (who === 'courier') S.courier.offers = [];
+    else S.merchant.offers = [];
+  }
+}
+
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('[data-accept-offer],[data-counter-open],[data-counter-send],[data-reject-offer]');
+  if (!t) return;
+  try {
+    if (t.dataset.acceptOffer) {
+      await api(`/api/offers/${t.dataset.acceptOffer}/accept`, {});
+      await refresh();
+      if (S.role === 'merchant') {
+        await loadOffers(S.merchant.orderId, 'merchant');
+        renderMerchant();
+      } else {
+        S.courier.view = 'trip';
+        renderCourier();
+      }
+      toast('تم الاتفاق — الأوردر اتعيّن');
+    } else if (t.dataset.counterOpen) {
+      const box = document.getElementById('cnt-' + t.dataset.counterOpen);
+      if (box) box.hidden = false;
+    } else if (t.dataset.counterSend) {
+      const v = Number((document.getElementById('cntp-' + t.dataset.counterSend) || {}).value);
+      if (!v) return toast('اكتب السعر', true);
+      await api(`/api/offers/${t.dataset.counterSend}/counter`, { price: v });
+      if (S.role === 'merchant') {
+        await loadOffers(S.merchant.orderId, 'merchant');
+        renderMerchant();
+      } else {
+        await loadOffers(S.courier.orderId, 'courier');
+        renderCourier();
+      }
+      toast('العرض المضاد اتبعت');
+    } else if (t.dataset.rejectOffer) {
+      await api(`/api/offers/${t.dataset.rejectOffer}/reject`, {});
+      if (S.role === 'merchant') {
+        await loadOffers(S.merchant.orderId, 'merchant');
+        renderMerchant();
+      } else {
+        await loadOffers(S.courier.orderId, 'courier');
+        renderCourier();
+      }
+      toast('العرض اترفض');
+    }
+  } catch (e) {
+    toast(e.message, true);
+  }
+});
+
+document.addEventListener('click', async (ev) => {
+  if (!ev.target.closest('#sendOffer')) return;
+  try {
+    const price = Number(document.getElementById('offerPrice').value);
+    const eta = Number(document.getElementById('offerEta').value);
+    await api(`/api/orders/${S.courier.orderId}/offers`, { price, eta_min: eta });
+    await loadOffers(S.courier.orderId, 'courier');
+    await refresh();
+    renderCourier();
+    toast('عرضك اتبعت للتاجر');
+  } catch (e) {
+    toast(e.message, true);
+  }
+});

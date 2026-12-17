@@ -1,0 +1,178 @@
+'use strict';
+// توصيلة — العروض والتفاوض (الشريحة ٣)
+// القواعد من الوثيقة: عرض بسعر + زمن وصول، صالح ساعتين ثم ينسحب تلقائيًا (قرار ٦٧)،
+// أقصى ٥ عروض لكل طرف على الأوردر نفسه (قرار ٢/٦٨)، وأول قبول يقفل الطلب ويسحب باقي العروض.
+const { db } = require('./db');
+const auth = require('./auth');
+
+const nowIso = () => new Date().toISOString();
+const OFFER_TTL_MIN = 120;
+const MAX_PER_SIDE = 5;
+
+function expireStale() {
+  const now = nowIso();
+  db.prepare(`UPDATE offers SET status = 'expired' WHERE status = 'pending' AND expires_at < ?`).run(now);
+}
+
+function offersForOrder(orderId) {
+  expireStale();
+  return db
+    .prepare(
+      `SELECT o.*, c.name AS courier_name, c.rating AS courier_rating, c.trips AS courier_trips, c.vehicle AS courier_vehicle
+       FROM offers o LEFT JOIN couriers c ON c.id = o.courier_id
+       WHERE o.order_id = ? ORDER BY o.id DESC`
+    )
+    .all(orderId);
+}
+
+function openOfferFor(orderId) {
+  expireStale();
+  return db
+    .prepare(`SELECT * FROM offers WHERE order_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1`)
+    .get(orderId) || null;
+}
+
+function countSide(orderId, side) {
+  return db.prepare(`SELECT COUNT(*) AS n FROM offers WHERE order_id = ? AND side = ? AND status != 'withdrawn'`).get(orderId, side).n;
+}
+
+function logEvent(orderId, type, actor, text) {
+  db.prepare(`INSERT INTO order_events (order_id, at, type, actor, text) VALUES (?, ?, ?, ?, ?)`)
+    .run(orderId, nowIso(), type, actor, text);
+}
+
+function assignOrder(order, offer, agreedPrice) {
+  db.prepare(`UPDATE orders SET status = 'assigned', courier_id = ?, agreed_price = ?, accepted_at = ? WHERE id = ?`)
+    .run(offer.courier_id, agreedPrice, nowIso(), order.id);
+  db.prepare(`UPDATE offers SET status = 'accepted', decided_at = ? WHERE id = ?`).run(nowIso(), offer.id);
+  db.prepare(`UPDATE offers SET status = 'withdrawn', decided_at = ? WHERE order_id = ? AND status = 'pending' AND id != ?`)
+    .run(nowIso(), order.id, offer.id);
+}
+
+async function handle(req, res, url, readBody, sendJson) {
+  const p = url.pathname;
+
+  // عروض أوردر معيّن
+  if (req.method === 'GET' && /^\/api\/orders\/\d+\/offers$/.test(p)) {
+    const id = Number(p.split('/')[3]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    return sendJson(res, 200, { offers: offersForOrder(id), open: openOfferFor(id) });
+  }
+
+  // مندوب يقدّم عرض
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/offers$/.test(p)) {
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'courier') return sendJson(res, 401, { error: 'لازم تدخل كمندوب' });
+    const c = auth.courierOf(me.id);
+    if (!c || !c.verified) return sendJson(res, 403, { error: 'لازم توثيق المندوب قبل تقديم عرض (قرار ١٠٠)' });
+    const id = Number(p.split('/')[3]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    if (order.status !== 'published' && order.status !== 'offers') {
+      return sendJson(res, 409, { error: 'الأوردر مش مفتوح للعروض' });
+    }
+    const b = await readBody(req);
+    const price = Number(b.price);
+    if (!price || price <= 0) return sendJson(res, 400, { error: 'السعر مطلوب' });
+    if (countSide(id, 'courier') >= MAX_PER_SIDE) {
+      return sendJson(res, 409, { error: 'وصلت الحد الأقصى ٥ عروض على الأوردر ده' });
+    }
+    const existing = db
+      .prepare(`SELECT id FROM offers WHERE order_id = ? AND courier_id = ? AND side = 'courier' AND status = 'pending'`)
+      .get(id, c.id);
+    if (existing) return sendJson(res, 409, { error: 'عندك عرض مفتوح على الأوردر ده — استنى رد التاجر' });
+
+    const expires = new Date(Date.now() + OFFER_TTL_MIN * 60000).toISOString();
+    db.prepare(
+      `INSERT INTO offers (order_id, courier_id, side, price, eta_min, note, status, created_at, expires_at) VALUES (?, ?, 'courier', ?, ?, ?, 'pending', ?, ?)`
+    ).run(id, c.id, price, b.eta_min ? Number(b.eta_min) : null, b.note || null, nowIso(), expires);
+    if (order.status === 'published') db.prepare(`UPDATE orders SET status = 'offers' WHERE id = ?`).run(id);
+    logEvent(id, 'offer', 'courier', `${c.name} قدّم عرض بسعر ${price} ج`);
+    return sendJson(res, 201, { ok: true, offers: offersForOrder(id) });
+  }
+
+  // قبول عرض
+  if (req.method === 'POST' && /^\/api\/offers\/\d+\/accept$/.test(p)) {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const offerId = Number(p.split('/')[3]);
+    const offer = db.prepare(`SELECT * FROM offers WHERE id = ?`).get(offerId);
+    if (!offer) return sendJson(res, 404, { error: 'العرض مش موجود' });
+    expireStale();
+    const fresh = db.prepare(`SELECT * FROM offers WHERE id = ?`).get(offerId);
+    if (fresh.status !== 'pending') return sendJson(res, 409, { error: 'العرض مش مفتوح (اتقبل أو انتهت صلاحيته)' });
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(offer.order_id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+
+    if (me.role === 'merchant' && offer.side === 'courier') {
+      assignOrder(order, offer, offer.price);
+      logEvent(order.id, 'assigned', 'merchant', `التاجر قبل عرض ${offer.price} ج — الأوردر اتعيّن للمندوب`);
+      return sendJson(res, 200, { ok: true, order: db.prepare(`SELECT * FROM orders WHERE id = ?`).get(order.id) });
+    }
+    if (me.role === 'courier' && offer.side === 'merchant') {
+      const c = auth.courierOf(me.id);
+      if (!c || c.id !== offer.courier_id) return sendJson(res, 403, { error: 'العرض ده مش ليك' });
+      assignOrder(order, offer, offer.price);
+      logEvent(order.id, 'assigned', 'courier', `المندوب قبل عرض التاجر ${offer.price} ج — الأوردر اتعيّن`);
+      return sendJson(res, 200, { ok: true, order: db.prepare(`SELECT * FROM orders WHERE id = ?`).get(order.id) });
+    }
+    return sendJson(res, 403, { error: 'مش مسموح تقبل العرض ده' });
+  }
+
+  // عرض مضاد
+  if (req.method === 'POST' && /^\/api\/offers\/\d+\/counter$/.test(p)) {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const offerId = Number(p.split('/')[3]);
+    const offer = db.prepare(`SELECT * FROM offers WHERE id = ?`).get(offerId);
+    if (!offer) return sendJson(res, 404, { error: 'العرض مش موجود' });
+    expireStale();
+    if (db.prepare(`SELECT status FROM offers WHERE id = ?`).get(offerId).status !== 'pending') {
+      return sendJson(res, 409, { error: 'العرض مش مفتوح' });
+    }
+    const b = await readBody(req);
+    const price = Number(b.price);
+    if (!price || price <= 0) return sendJson(res, 400, { error: 'السعر مطلوب' });
+
+    let side, courierId;
+    if (me.role === 'merchant' && offer.side === 'courier') {
+      side = 'merchant';
+      courierId = offer.courier_id;
+    } else if (me.role === 'courier' && offer.side === 'merchant') {
+      const c = auth.courierOf(me.id);
+      if (!c || c.id !== offer.courier_id) return sendJson(res, 403, { error: 'العرض ده مش ليك' });
+      side = 'courier';
+      courierId = c.id;
+    } else {
+      return sendJson(res, 403, { error: 'مش مسموح تعمل عرض مضاد هنا' });
+    }
+    if (countSide(offer.order_id, side) >= MAX_PER_SIDE) {
+      return sendJson(res, 409, { error: 'وصلت الحد الأقصى ٥ عروض على الأوردر ده' });
+    }
+
+    const expires = new Date(Date.now() + OFFER_TTL_MIN * 60000).toISOString();
+    db.prepare(`UPDATE offers SET status = 'countered', decided_at = ? WHERE id = ?`).run(nowIso(), offerId);
+    db.prepare(
+      `INSERT INTO offers (order_id, courier_id, side, price, eta_min, note, status, parent_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`
+    ).run(offer.order_id, courierId, side, price, b.eta_min ? Number(b.eta_min) : null, b.note || null, offerId, nowIso(), expires);
+    logEvent(offer.order_id, 'counter', side === 'merchant' ? 'merchant' : 'courier', `عرض مضاد بسعر ${price} ج`);
+    return sendJson(res, 200, { ok: true, offers: offersForOrder(offer.order_id) });
+  }
+
+  // رفض عرض
+  if (req.method === 'POST' && /^\/api\/offers\/\d+\/reject$/.test(p)) {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const offerId = Number(p.split('/')[3]);
+    const offer = db.prepare(`SELECT * FROM offers WHERE id = ?`).get(offerId);
+    if (!offer) return sendJson(res, 404, { error: 'العرض مش موجود' });
+    db.prepare(`UPDATE offers SET status = 'rejected', decided_at = ? WHERE id = ?`).run(nowIso(), offerId);
+    logEvent(offer.order_id, 'rejected', me.role, `عرض بسعر ${offer.price} ج اترفض`);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  return null;
+}
+
+module.exports = { handle, offersForOrder, openOfferFor };

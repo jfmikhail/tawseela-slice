@@ -152,6 +152,21 @@ CREATE TABLE IF NOT EXISTS courier_docs (
   reviewed_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS offers (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  courier_id INTEGER,
+  side TEXT NOT NULL,
+  price REAL NOT NULL,
+  eta_min INTEGER,
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  parent_id INTEGER,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  decided_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

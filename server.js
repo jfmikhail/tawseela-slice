@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { db, DB_PATH } = require('./db');
 const auth = require('./auth');
+const offers = require('./offers');
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -339,6 +340,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/courier/') || url.pathname.startsWith('/api/support/docs')) {
       const out = await auth.handle(req, res, url, readBody, sendJson);
       if (out !== null) return out;
+    }
+    if (/^\/api\/orders\/\d+\/offers$/.test(url.pathname) || /^\/api\/offers\/\d+\//.test(url.pathname)) {
+      const out2 = await offers.handle(req, res, url, readBody, sendJson);
+      if (out2 !== null) return out2;
     }
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     return serveStatic(req, res, url);
