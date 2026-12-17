@@ -275,6 +275,31 @@ function bootstrap() {
         ORDER BY f.id DESC`
     )
     .all();
+  const liveOrders = db
+    .prepare(
+      `SELECT * FROM orders WHERE status IN ('published','offers','assigned','on_way','pending_support','returning')
+        ORDER BY id DESC`
+    )
+    .all()
+    .map((o) => {
+      const full = getOrder(o.id);
+      const first = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE merchant_id = ? AND id < ?`).get(o.merchant_id, o.id).n === 0;
+      return { ...full, is_first_order: first };
+    });
+  const dayStart = new Date();
+  dayStart.setHours(0, 0, 0, 0);
+  const adminOverview = {
+    today_orders: db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE created_at >= ?`).get(dayStart.toISOString()).n,
+    open_orders: liveOrders.length,
+    disputes: db.prepare(`SELECT COUNT(*) AS n FROM disputes WHERE status = 'open'`).get().n,
+    docs_queue: db.prepare(`SELECT COUNT(*) AS n FROM courier_docs WHERE status = 'pending'`).get().n,
+    cash_in_transit: db
+      .prepare(`SELECT COALESCE(SUM(cod_amount),0) AS v FROM orders WHERE status IN ('on_way','assigned')`)
+      .get().v,
+    cancelled: db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'cancelled'`).get().n,
+    completed: db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'completed'`).get().n,
+    returned: db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'returned'`).get().n,
+  };
   const profiles = { merchant: ratings.profileOf('merchant'), courier: ratings.profileOf('courier') };
   const withRatings = (list, role) =>
     list.map((o) => {
@@ -292,6 +317,8 @@ function bootstrap() {
     supportQueue,
     pendingReturns,
     openDisputes,
+    liveOrders,
+    adminOverview,
     myOffers,
     profiles,
   };

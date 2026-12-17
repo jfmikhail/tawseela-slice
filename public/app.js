@@ -2423,10 +2423,14 @@ let supportTab = 'confirm';
 function renderSupport() {
   const root = el('supportScreen');
   const tabs = `<div class="chip-grid" style="margin-bottom:6px">
+      <button class="chip-btn ${supportTab === 'overview' ? 'on' : ''}" data-stab="overview">نظرة عامة</button>
+      <button class="chip-btn ${supportTab === 'live' ? 'on' : ''}" data-stab="live">الطلبات الحية</button>
       <button class="chip-btn ${supportTab === 'confirm' ? 'on' : ''}" data-stab="confirm">تأكيد التسليم</button>
       <button class="chip-btn ${supportTab === 'docs' ? 'on' : ''}" data-stab="docs">التوثيق</button>
       <button class="chip-btn ${supportTab === 'disputes' ? 'on' : ''}" data-stab="disputes">النزاعات</button>
     </div>`;
+  if (supportTab === 'overview') return renderSupportOverview(root, tabs);
+  if (supportTab === 'live') return renderSupportLive(root, tabs);
   if (supportTab === 'docs') return renderSupportDocs(root, tabs);
   if (supportTab === 'disputes') return renderSupportDisputes(root, tabs);
   const q = S.data.supportQueue;
@@ -2525,7 +2529,11 @@ function showRole(role) {
     return;
   }
 
-  if (role === 'support') return showStageForRole('support');
+  if (role === 'support') {
+    // لوحة الدعم بتقرأ أحدث بيانات السيرفر قبل ما ترسم
+    refresh().then(() => showStageForRole('support')).catch(() => showStageForRole('support'));
+    return;
+  }
 
   AUTH.role = role;
   AUTH.form = {};
@@ -2599,6 +2607,89 @@ async function loadDocs() {
     docsQueue = [];
   }
   renderSupport();
+}
+
+function bindSupportTabs(root) {
+  root.querySelectorAll('[data-stab]').forEach((n) =>
+    n.addEventListener('click', () => {
+      supportTab = n.dataset.stab;
+      if (supportTab === 'docs') loadDocs();
+      else renderSupport();
+    })
+  );
+}
+
+function adminShell(inner, tabs) {
+  return `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">دعم</span>
+    </header>
+    <div class="body">${tabs}${inner}</div>`;
+}
+
+function renderSupportOverview(root, tabs) {
+  const v = S.data.adminOverview || {};
+  const block = (label, value, hint) =>
+    `<div class="card tight"><div class="card-label">${label}</div><div style="font-size:19px;font-weight:900">${value}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+  root.innerHTML = adminShell(
+    `<h2 class="page-title">نظرة عامة</h2>
+     <p class="page-sub">أرقام تشغيلية — من غير رسوم (قرار ٩٢).</p>
+     <div class="row2">
+       ${block('طلبات النهارده', ar(v.today_orders || 0))}
+       ${block('طلبات مفتوحة', ar(v.open_orders || 0))}
+     </div>
+     <div class="row2" style="margin-top:8px">
+       ${block('نزاعات مفتوحة', ar(v.disputes || 0))}
+       ${block('توثيق مستني', ar(v.docs_queue || 0))}
+     </div>
+     <div class="row2" style="margin-top:8px">
+       ${block('كاش في الطريق', money(v.cash_in_transit || 0))}
+       ${block('مكتملة', ar(v.completed || 0))}
+     </div>
+     <div class="row2" style="margin-top:8px">
+       ${block('ملغية', ar(v.cancelled || 0))}
+       ${block('مرتجعة', ar(v.returned || 0))}
+     </div>
+     <span class="hint">البلوكات ثابتة ومفيش داشبورد قابل للتخصيص (قرار ١٤٠).</span>`,
+    tabs
+  );
+  bindSupportTabs(root);
+}
+
+function renderSupportLive(root, tabs) {
+  const list = S.data.liveOrders || [];
+  const rows = list.length
+    ? list
+        .map(
+          (o) => `<div class="card">
+        <div class="card-head"><b style="font-size:12px">${o.number}</b>
+          <span style="display:flex;gap:4px">${o.is_first_order ? '<span class="chip warn">أول أوردر للتاجر</span>' : ''}${statusChip(o.status)}</span>
+        </div>
+        <div class="kv"><span>المسار</span><b>${o.pickup_address} ← ${o.drop_address}</b></div>
+        <div class="kv"><span>المندوب</span><b>${o.courier_id ? 'محمد سيد' : 'لسه مفيش'}</b></div>
+        <div class="kv"><span>آخر نقطة موقع</span><b>${o.last_location ? `<span dir="ltr">${o.last_location.lat.toFixed(4)}, ${o.last_location.lng.toFixed(4)}</span> · ${timeOf(o.last_location.at)}` : 'مفيش'}</b></div>
+        <div class="kv"><span>السعر / COD</span><b>${money(o.agreed_price || o.suggested_price)} · ${money(o.cod_amount || 0)}</b></div>
+        <div class="kv"><span>مين ألغى</span><b>${cancelActor(o)}</b></div>
+      </div>`
+        )
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش طلبات حية.</div></div>`;
+  root.innerHTML = adminShell(
+    `<h2 class="page-title">الطلبات الحية</h2>
+     <p class="page-sub">${ar(list.length)} طلب · آخر نقطة موقع لكل طلب (قرار ١١١/١٩٠).</p>
+     ${rows}`,
+    tabs
+  );
+  bindSupportTabs(root);
+}
+
+function cancelActor(o) {
+  const ev = (o.events || []).filter((e) => e.type === 'cancelled').slice(-1)[0];
+  if (!ev) return '—';
+  const map = { merchant: 'التاجر', courier: 'المندوب', support: 'الدعم', admin: 'الأدمن' };
+  return map[ev.actor] || ev.actor;
 }
 
 function renderSupportDocs(root, tabs) {
