@@ -39,6 +39,7 @@ const S = {
   courier: { view: 'available', orderId: null, code: '', tab: 'available', pos: null },
   support: {},
   notif: { items: [], unread: 0, bell: 0 },
+  chat: { items: [], locked: false },
   settings: { lang: 'ar', notify_offers: 1, notify_negotiation: 1, notify_settlements: 1, notify_news: 1 },
 };
 
@@ -184,6 +185,7 @@ function renderMerchant() {
   else if (v === 'detail') html = merchantDetail();
   else if (v === 'wallet') html = merchantWallet();
   else if (v === 'account') html = accountScreen('merchant');
+  else if (v === 'chat') html = chatScreen('merchant');
   else if (v === 'notifications') html = notificationsView('merchant');
   else if (v === 'faq') html = staticPage('merchant', 'faq');
   else if (v === 'terms') html = staticPage('merchant', 'terms');
@@ -665,6 +667,7 @@ function merchantDetail() {
        o.status === 'assigned' || o.status === 'on_way'
          ? `<div class="card">
               <div class="card-head"><span class="card-title">تم الاتفاق</span><span class="chip green">السعر ثابت</span></div>
+              <button class="btn ghost small" id="openChatM" style="margin-bottom:8px">افتح الشات مع المندوب</button>
               <div class="kv"><span>السعر النهائي</span><b>${money(o.agreed_price || o.suggested_price)}</b></div>
               <div class="kv"><span>المندوب</span><b>محمد سيد</b></div>
               <div class="kv"><span>الاستلام المتوقع</span><b>${o.accepted_at ? timeOf(o.accepted_at) : '—'}</b></div>
@@ -717,6 +720,33 @@ function merchantDetail() {
 
 function bindMerchant(root) {
   bindShared(root, 'merchant');
+  const oc = root.querySelector('#openChatM');
+  if (oc) oc.addEventListener('click', () => openChat('merchant'));
+  const mChatSend = root.querySelector('#chatSend');
+  if (mChatSend)
+    mChatSend.addEventListener('click', async () => {
+      const inp = root.querySelector('#chatInput');
+      const body = inp ? inp.value.trim() : '';
+      const o = merchantCurrentOrder();
+      if (!body || !o) return;
+      try {
+        const r = await api('/api/orders/' + o.id + '/messages', { body, kind: 'text' });
+        S.chat = { items: r.messages || [], locked: S.chat.locked };
+        renderMerchant();
+        if (r.masked) toast('الرسالة اتبعتت والرقم اتحجب (قرار ٢٧)');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  const mChatVoice = root.querySelector('#chatVoice');
+  if (mChatVoice)
+    mChatVoice.addEventListener('click', () => toast('التسجيل الصوتي متاح من تطبيق المندوب', true));
+  const mBackChat = root.querySelector('[data-back-chat]');
+  if (mBackChat)
+    mBackChat.addEventListener('click', () => {
+      S.merchant.view = 'detail';
+      renderMerchant();
+    });
   const pl = root.querySelector('#pasteLink');
   if (pl)
     pl.addEventListener('click', async () => {
@@ -1105,6 +1135,7 @@ function renderCourier() {
   else if (v === 'return') html = courierReturn();
   else if (v === 'mine') html = courierMine();
   else if (v === 'offers') html = courierOffers();
+  else if (v === 'chat') html = chatScreen('courier');
   else if (v === 'wallet') html = courierWallet();
   else if (v === 'account') html = accountScreen('courier');
   else if (v === 'notifications') html = notificationsView('courier');
@@ -1812,6 +1843,7 @@ function courierTrip() {
          <div class="notice" style="margin-top:8px">في المنتج بيتبعت تلقائي كل ٥ دقايق أثناء الرحلة (قرار ٧١) — هنا زرار يدوي للمحاكاة.</div>
        </div>
        <button class="btn" id="toDeliver">وصلت — تسليم</button>
+       <button class="btn ghost" id="openChatC">الشات مع التاجر</button>
        <button class="btn ghost" id="toReturn">إرجاع الأوردر للتاجر</button>
        <div style="height:6px"></div>`,
       'mine'
@@ -1828,6 +1860,7 @@ function courierTrip() {
          <span class="hint">الكود من التاجر عند الاستلام.</span>
        </div>
        <button class="btn ghost" style="margin-top:8px" id="scanPickup">مسح QR بدل الكتابة</button>
+       <button class="btn ghost" style="margin-top:8px" id="openChatC">الشات مع التاجر</button>
        <div style="border-top:1px dashed #f0e9dd;margin-top:10px;padding-top:10px">
          <div class="card-label" style="margin-bottom:5px">كود الاستلام فشل؟ (قرار ١١٠)</div>
          <textarea id="pickupReason" maxlength="200" placeholder="اكتب سبب التأكيد اليدوي…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit"></textarea>
@@ -1838,6 +1871,59 @@ function courierTrip() {
      <div style="height:6px"></div>`,
     'mine'
   );
+}
+
+function chatScreen(role) {
+  const o = role === 'merchant' ? merchantCurrentOrder() : currentTrip();
+  if (!o) return role === 'merchant' ? merchantList() : courierAvailable();
+  const msgs = S.chat.items || [];
+  const rows = msgs.length
+    ? msgs
+        .map((m) => {
+          const mine = (role === 'merchant' && m.sender === 'merchant') || (role === 'courier' && m.sender === 'courier');
+          const voice = m.kind === 'voice';
+          return `<div class="chat-row ${mine ? 'mine' : ''}">
+            <div class="chat-bubble">
+              ${voice ? `<audio controls src="${m.body}" style="max-width:190px"></audio>` : `<span>${m.body}</span>`}
+              <div class="chat-meta">${timeOf(m.at)}${m.masked ? ' · اتجب رقم' : ''}</div>
+            </div>
+          </div>`;
+        })
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش رسائل لسه.<br>ابدأ الكلام مع ${role === 'merchant' ? 'المندوب' : 'التاجر'}.</div></div>`;
+  const inner = `
+    <h2 class="page-title">الشات</h2>
+    <p class="page-sub">${o.number}${S.chat.locked ? ' · أرقام الموبايل بتتحجب قبل القبول (قرار ٢٧)' : ''}</p>
+    <div class="card" style="max-height:52vh;overflow:auto">${rows}</div>
+    <div class="card">
+      <div class="field"><input id="chatInput" placeholder="اكتب رسالة…" /></div>
+      <div class="row2" style="margin-top:8px">
+        <button class="btn small" id="chatSend">إرسال</button>
+        <button class="btn ghost small" id="chatVoice">🎙️ رسالة صوتية (٦٠ ثانية)</button>
+      </div>
+      <div id="recState" class="hint"></div>
+    </div>
+    <button class="btn ghost" data-back-chat="1">رجوع</button>
+    <div style="height:6px"></div>`;
+  return role === 'merchant' ? shell(inner, 'list') : courierShell(inner, 'mine');
+}
+
+function merchantCurrentOrder() {
+  return (S.data.merchantOrders || []).find((x) => x.id === S.merchant.orderId) || null;
+}
+
+async function openChat(role) {
+  const o = role === 'merchant' ? merchantCurrentOrder() : currentTrip();
+  if (!o) return;
+  try {
+    const r = await api('/api/orders/' + o.id + '/messages');
+    S.chat = { items: r.messages || [], locked: r.locked };
+  } catch (e) {
+    S.chat = { items: [], locked: false };
+  }
+  if (role === 'merchant') S.merchant.view = 'chat';
+  else S.courier.view = 'chat';
+  role === 'merchant' ? renderMerchant() : renderCourier();
 }
 
 function courierDeliverCode() {
@@ -2066,6 +2152,73 @@ function bindCourier(root) {
       S.courier.view = 'deliver';
       S.courier.text = '';
       S.courier.photo = null;
+      renderCourier();
+    });
+  const occ = root.querySelector('#openChatC');
+  if (occ) occ.addEventListener('click', () => openChat('courier'));
+  const chatSend = root.querySelector('#chatSend');
+  if (chatSend)
+    chatSend.addEventListener('click', async () => {
+      const inp = root.querySelector('#chatInput');
+      const body = inp ? inp.value.trim() : '';
+      const o = currentTrip() || merchantCurrentOrder();
+      if (!body || !o) return;
+      try {
+        const r = await api('/api/orders/' + o.id + '/messages', { body, kind: 'text' });
+        S.chat = { items: r.messages || [], locked: S.chat.locked };
+        renderCourier();
+        if (r.masked) toast('الرسالة اتبعتت والرقم اتحجب (قرار ٢٧)');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  const chatVoice = root.querySelector('#chatVoice');
+  if (chatVoice)
+    chatVoice.addEventListener('click', async () => {
+      const o = currentTrip() || merchantCurrentOrder();
+      if (!o) return;
+      const st = root.querySelector('#recState');
+      if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined') {
+        if (st) st.textContent = 'المتصفح ده مش بيدعم التسجيل الصوتي';
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const rec = new MediaRecorder(stream);
+        const chunks = [];
+        rec.ondataavailable = (e) => chunks.push(e.data);
+        rec.start();
+        if (st) st.textContent = 'بنسجل… هيقف لوحده بعد ٦٠ ثانية';
+        const stopAll = () => {
+          try {
+            rec.stop();
+          } catch (e) {}
+          stream.getTracks().forEach((t) => t.stop());
+        };
+        const timer = setTimeout(stopAll, 60000);
+        rec.onstop = async () => {
+          clearTimeout(timer);
+          const blob = new Blob(chunks, { type: 'audio/webm' });
+          const reader = new FileReader();
+          reader.onloadend = async () => {
+            try {
+              const r = await api('/api/orders/' + o.id + '/messages', { body: reader.result, kind: 'voice' });
+              S.chat = { items: r.messages || [], locked: S.chat.locked };
+              renderCourier();
+            } catch (e) {
+              toast(e.message, true);
+            }
+          };
+          reader.readAsDataURL(blob);
+        };
+      } catch (e) {
+        if (st) st.textContent = 'مش قادرين نفتح المايك';
+      }
+    });
+  const backChat = root.querySelector('[data-back-chat]');
+  if (backChat)
+    backChat.addEventListener('click', () => {
+      S.courier.view = 'mine';
       renderCourier();
     });
   const ask = root.querySelector('#askSupportPickup');

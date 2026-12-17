@@ -164,6 +164,35 @@ function haversineKm(a, b) {
   return Math.round(2 * R * Math.asin(Math.sqrt(h)) * 10) / 10;
 }
 
+function ensureMessagesTable() {
+  db.prepare(`CREATE TABLE IF NOT EXISTS order_messages (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    sender TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'text',
+    body TEXT NOT NULL,
+    masked INTEGER NOT NULL DEFAULT 0,
+    at TEXT NOT NULL
+  )`).run();
+}
+ensureMessagesTable();
+
+// قرار ٢٧: حجب أرقام الموبايل قبل قبول العرض في الاتجاهين
+function maskPhones(text) {
+  let masked = false;
+  const out = String(text).replace(/(\+?\d[\d\s\-]{7,}\d)/g, (m) => {
+    const digits = m.replace(/\D/g, '');
+    if (digits.length < 8) return m;
+    masked = true;
+    return '••••••••';
+  });
+  return { text: out, masked };
+}
+
+function messagesFor(orderId) {
+  return db.prepare(`SELECT * FROM order_messages WHERE order_id = ? ORDER BY id`).all(orderId);
+}
+
 function ensureOfferReminderColumn() {
   try {
     db.prepare(`ALTER TABLE offers ADD COLUMN reminded_at TEXT`).run();
@@ -499,6 +528,42 @@ async function handleApi(req, res, url) {
       notifications.notify(notifications.courierUserId(doo), d.order_id, 'dispute', 'قرار النزاع', `القرار: ${String(b.decision).trim()}`);
     }
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && /^\/api\/orders\/\d+\/messages$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const id = Number(url.pathname.split('/')[3]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const locked = order.status === 'published' || order.status === 'offers';
+    return sendJson(res, 200, { messages: messagesFor(id), locked });
+  }
+
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/messages$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const id = Number(url.pathname.split('/')[3]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const b = await readBody(req);
+    const kind = b.kind === 'voice' ? 'voice' : 'text';
+    let body = String(b.body || '').trim();
+    if (!body) return sendJson(res, 400, { error: 'الرسالة فاضية' });
+    if (kind === 'voice' && body.length > 4 * 1024 * 1024) {
+      return sendJson(res, 413, { error: 'الرسالة الصوتية كبيرة — الحد ٦٠ ثانية' });
+    }
+    const beforeAccept = order.status === 'published' || order.status === 'offers';
+    let masked = false;
+    if (beforeAccept && kind === 'text') {
+      const m = maskPhones(body);
+      body = m.text;
+      masked = m.masked;
+    }
+    db.prepare(`INSERT INTO order_messages (order_id, sender, kind, body, masked, at) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(id, me.role, kind, body, masked ? 1 : 0, nowIso());
+    if (masked) logEvent(id, 'message_masked', me.role, 'رسالة اتحجب فيها رقم موبايل قبل القبول (قرار ٢٧)');
+    return sendJson(res, 201, { ok: true, messages: messagesFor(id), masked });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/my-offers') {
