@@ -1,0 +1,1043 @@
+'use strict';
+/* توصيلة — واجهة الشريحة الأولى (تاجر / مندوب / دعم) */
+
+const AR = '٠١٢٣٤٥٦٧٨٩';
+const ar = (v) => String(v).replace(/[0-9]/g, (d) => AR[+d]);
+const money = (v) => ar(Number(v).toLocaleString('en-US')) + ' ج';
+const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '');
+
+const ICON = {
+  box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="M3 7v10l9 5 9-5V7M12 12v10"/></svg>',
+  truck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 12 5 5L20 6"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2Z"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 10 9-7 9 7v10H3z"/></svg>',
+  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+  life: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>',
+  empty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg>',
+};
+
+const STATUS = {
+  published: { label: 'منشور', cls: 'gray' },
+  assigned: { label: 'معيّن', cls: '' },
+  on_way: { label: 'في الطريق', cls: 'blue' },
+  pending_support: { label: 'معلّقة — بانتظار تأكيد الدعم', cls: 'red' },
+  completed: { label: 'مكتمل', cls: 'green' },
+};
+
+const S = {
+  data: null,
+  merchant: { view: 'list', draft: null, orderId: null },
+  courier: { view: 'available', orderId: null, code: '', tab: 'available' },
+  support: {},
+};
+
+// ---------------------------------------------------------------- helpers
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'حصل خطأ');
+  return data;
+}
+
+let toastTimer;
+function toast(msg, isErr) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = 'toast'), 2600);
+}
+
+async function refresh() {
+  S.data = await api('/api/bootstrap');
+  renderAll();
+}
+
+function el(id) {
+  return document.getElementById(id);
+}
+
+function statusChip(status) {
+  const s = STATUS[status] || { label: status, cls: 'gray' };
+  return `<span class="chip ${s.cls}">${s.label}</span>`;
+}
+
+function shipmentLabel(o) {
+  return o.shipment_type === 'أخرى' && o.custom_type ? o.custom_type : o.shipment_type;
+}
+
+function paymentLabel(o) {
+  if (o.payment_status === 'paid') return 'مدفوع بالكامل مقدمًا';
+  if (o.payment_status === 'deposit') return `عربون مدفوع — باقي ${money(o.cod_amount)}`;
+  return `الدفع عند الاستلام — ${money(o.cod_amount)}`;
+}
+
+// ---------------------------------------------------------------- merchant
+function newDraft() {
+  const addr = S.data.addresses.find((a) => a.is_default) || S.data.addresses[0];
+  return {
+    shipment_type: '',
+    custom_type: '',
+    size: '',
+    weight_kg: '',
+    declared_value: '',
+    payment_status: 'cod',
+    cod_amount: '',
+    handling_tags: [],
+    handling_note: '',
+    notes: '',
+    photos: [],
+    pickup: addr,
+    customer: null,
+    drop: { name: '', phone: '', address: '', building: '', landmark: '', note: '', lat: null, lng: null },
+    quote: null,
+  };
+}
+
+function renderMerchant() {
+  const root = el('merchantScreen');
+  const v = S.merchant.view;
+  let html = '';
+  if (v === 'list') html = merchantList();
+  else if (v === 'ship') html = merchantShip();
+  else if (v === 'addr') html = merchantAddr();
+  else if (v === 'review') html = merchantReview();
+  else if (v === 'published') html = merchantPublished();
+  else if (v === 'detail') html = merchantDetail();
+  root.innerHTML = html;
+  bindMerchant(root);
+}
+
+function shell(inner, activeTab) {
+  return `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">تاجر</span>
+    </header>
+    <div class="body">${inner}</div>
+    ${bottomNav(activeTab, 'merchant')}
+  `;
+}
+
+function bottomNav(active, role) {
+  const items =
+    role === 'merchant'
+      ? [
+          ['list', 'طلباتي', ICON.list],
+          ['create', 'إنشاء أوردر', ICON.box],
+          ['account', 'حسابي', ICON.home],
+        ]
+      : [
+          ['available', 'متاحة', ICON.list],
+          ['mine', 'أوردراتي', ICON.truck],
+          ['account', 'حسابي', ICON.home],
+        ];
+  return `<nav class="bottom-nav">${items
+    .map(
+      ([key, label, icon]) =>
+        `<button class="nav-item ${active === key ? 'on' : ''}" data-nav="${key}" data-role="${role}">${icon}<span>${label}</span></button>`
+    )
+    .join('')}</nav>`;
+}
+
+function merchantList() {
+  const orders = S.data.merchantOrders;
+  const rows = orders.length
+    ? orders
+        .map(
+          (o) => `
+        <div class="order-row" data-open="${o.id}">
+          <div class="order-icon">${ICON.box}</div>
+          <div class="order-main">
+            <b>${o.drop_name}</b>
+            <span>${shipmentLabel(o)} · ${o.drop_address}</span>
+            <span class="order-num">${o.number}</span>
+          </div>
+          <div class="order-side">
+            ${statusChip(o.status)}
+            <span class="order-price">${money(o.agreed_price || o.suggested_price)}</span>
+          </div>
+        </div>`
+        )
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش أوردرات لسه.<br>ابدأ أوردر جديد من الزرار تحت.</div></div>`;
+
+  const openCount = orders.filter((o) => o.status !== 'completed').length;
+  const doneCount = orders.filter((o) => o.status === 'completed').length;
+  return shell(
+    `<div class="welcome">
+       <div>
+         <h2 class="page-title" style="margin-bottom:2px">صباح الخير،<br>إلكترونيات القاهرة</h2>
+         <p class="page-sub">تابع طلباتك وحالة التوصيل بسهولة.</p>
+       </div>
+     </div>
+     <div class="row2">
+       <div class="card tight"><div class="card-label">طلبات مفتوحة</div><div style="font-size:19px;font-weight:900">${ar(openCount)}</div></div>
+       <div class="card tight"><div class="card-label">مكتملة</div><div style="font-size:19px;font-weight:900">${ar(doneCount)}</div></div>
+     </div>
+     <h2 class="page-title">طلباتي</h2>
+     <p class="page-sub">كل أوردراتك وحالتها. اضغط على أي أوردر تشوف تفاصيله.</p>
+     <button class="btn" id="newOrder">+ إنشاء أوردر</button>
+     ${rows}`,
+    'list'
+  );
+}
+
+function merchantShip() {
+  const d = S.merchant.draft;
+  const types = ['إلكترونيات', 'ملابس', 'طعام', 'مستندات', 'أخرى'];
+  const sizes = ['صغير', 'وسط', 'كبير'];
+  const handling = ['قابل للكسر', 'سائل', 'ساخن', 'ثقيل'];
+  const payments = [
+    ['paid', 'مدفوع بالكامل مقدمًا'],
+    ['deposit', 'عربون مدفوع'],
+    ['cod', 'الدفع عند الاستلام'],
+  ];
+  const ok = d.shipment_type && (d.shipment_type !== 'أخرى' || d.custom_type.trim()) && d.size && Number(d.weight_kg) > 0;
+
+  return shell(
+    `<div class="steps"><span class="step-dot on"></span><span class="step-dot"></span><span class="step-dot"></span></div>
+     <h2 class="page-title">إنشاء أوردر — بيانات الشحنة</h2>
+     <p class="page-sub">الخطوة ١ من ٣</p>
+
+     <div class="card">
+       <div class="card-head"><span class="card-title">نوع الشحنة <span class="req">*</span></span></div>
+       <div class="chip-grid">${types
+         .map((t) => `<button class="chip-btn ${d.shipment_type === t ? 'on' : ''}" data-type="${t}">${t}</button>`)
+         .join('')}</div>
+       ${d.shipment_type === 'أخرى' ? `<div class="field" style="margin-top:9px"><input id="customType" placeholder="اكتب نوع الشحنة" value="${d.custom_type}" /></div>` : ''}
+     </div>
+
+     <div class="card">
+       <div class="row2">
+         <div class="field">
+           <label>الحجم <span class="req">*</span></label>
+           <div class="chip-grid">${sizes
+             .map((s) => `<button class="chip-btn ${d.size === s ? 'on' : ''}" data-size="${s}">${s}</button>`)
+             .join('')}</div>
+         </div>
+         <div class="field">
+           <label>الوزن (كجم) <span class="req">*</span></label>
+           <input id="weight" type="number" min="0.1" step="0.1" placeholder="٢.٥" value="${d.weight_kg}" />
+         </div>
+       </div>
+     </div>
+
+     <div class="card">
+       <div class="field">
+         <label>القيمة المعلنة (ج)</label>
+         <input id="declared" type="number" min="0" step="1" placeholder="١٬٥٠٠" value="${d.declared_value}" />
+         <span class="hint">بتتسجل كمرجع للطرد — مش سقف مسؤولية.</span>
+       </div>
+     </div>
+
+     <div class="card">
+       <div class="card-head"><span class="card-title">حالة الدفع <span class="req">*</span></span></div>
+       <div class="chip-grid">${payments
+         .map(([k, t]) => `<button class="chip-btn ${d.payment_status === k ? 'on' : ''}" data-pay="${k}">${t}</button>`)
+         .join('')}</div>
+       ${d.payment_status !== 'paid'
+         ? `<div class="field" style="margin-top:9px">
+              <label>المبلغ المتبقي اللي بيحصّله المندوب (COD)</label>
+              <input id="cod" type="number" min="0" step="1" placeholder="٠" value="${d.cod_amount}" />
+            </div>`
+         : `<div class="notice" style="margin-top:9px">مدفوع بالكامل — COD صفر، المندوب مبيحصّلش حاجة من العميل.</div>`}
+     </div>
+
+     <div class="card">
+       <div class="card-head"><span class="card-title">ملاحظات المناولة</span><span class="card-label">اختياري</span></div>
+       <div class="chip-grid">${handling
+         .map(
+           (t) =>
+             `<button class="chip-btn ${d.handling_tags.includes(t) ? 'on' : ''}" data-handle="${t}">${t}</button>`
+         )
+         .join('')}</div>
+       <div class="field" style="margin-top:9px">
+         <textarea id="handleNote" placeholder="أي تعليمات للمندوب عن الطرد">${d.handling_note}</textarea>
+       </div>
+     </div>
+
+     <div class="card">
+       <div class="card-head"><span class="card-title">صور الطرد</span><span class="card-label">اختياري · حتى ٣ صور</span></div>
+       <label class="photo-pick" for="photoInput">${ICON.camera}<span>${
+         d.photos.length ? `اتضافت ${ar(d.photos.length)} صورة` : 'إضافة صورة'
+       }</span></label>
+       <input id="photoInput" type="file" accept="image/*" style="display:none" />
+       ${d.photos.length ? `<div class="chip-grid" style="margin-top:8px">${d.photos
+         .map((p, i) => `<img src="${p}" style="height:46px;border-radius:8px" data-photo="${i}" />`)
+         .join('')}</div>` : ''}
+     </div>
+
+     <button class="btn" id="toAddr" ${ok ? '' : 'disabled'}>التالي: العناوين</button>
+     <div style="height:6px"></div>`,
+    'create'
+  );
+}
+
+function merchantAddr() {
+  const d = S.merchant.draft;
+  const customers = S.data.customers.slice(0, 3);
+  const ok = d.customer && d.drop.name && d.drop.phone && d.drop.address;
+
+  return shell(
+    `<div class="steps"><span class="step-dot on"></span><span class="step-dot on"></span><span class="step-dot"></span></div>
+     <h2 class="page-title">إنشاء أوردر — العناوين</h2>
+     <p class="page-sub">الخطوة ٢ من ٣</p>
+
+     <div class="card">
+       <div class="card-head"><span class="card-title">عنوان الاستلام</span><span class="card-label">من دفتر العناوين</span></div>
+       <div class="chip-grid">${S.data.addresses
+         .map(
+           (a) =>
+             `<button class="chip-btn ${d.pickup && d.pickup.id === a.id ? 'on' : ''}" data-pickup="${a.id}">${a.label}</button>`
+         )
+         .join('')}</div>
+       <p class="page-sub" style="margin-top:8px">${d.pickup ? d.pickup.address_text : ''}</p>
+     </div>
+
+     <div class="card">
+       <div class="card-head"><span class="card-title">المستلم <span class="req">*</span></span></div>
+       <div class="chip-grid">${customers
+         .map(
+           (c) =>
+             `<button class="chip-btn ${d.customer && d.customer.id === c.id ? 'on' : ''}" data-customer="${c.id}">${c.name}</button>`
+         )
+         .join('')}</div>
+       <div class="field" style="margin-top:9px">
+         <input id="searchCust" placeholder="ابحث بالاسم أو رقم الهاتف…" />
+       </div>
+       <div id="searchResults"></div>
+     </div>
+
+     ${
+       d.customer
+         ? `<div class="card">
+        <div class="card-head"><span class="card-title">${d.customer.name}</span><button class="btn ghost small" id="editCust">تعديل</button></div>
+        <div class="kv"><span>الهاتف</span><b dir="ltr">${d.customer.phone}</b></div>
+        <div class="kv"><span>العنوان</span><b>${d.customer.address_text}</b></div>
+        <div class="kv"><span>الدور / الشقة</span><b>${d.customer.building || '—'}</b></div>
+        <div class="kv"><span>علامة مميزة</span><b>${d.customer.landmark || '—'}</b></div>
+      </div>`
+         : `<div class="card">
+        <div class="card-head"><span class="card-title">إضافة عميل جديد</span></div>
+        <div class="field"><label>الاسم <span class="req">*</span></label><input id="newName" placeholder="اسم المستلم" value="${d.drop.name}" /></div>
+        <div class="field" style="margin-top:8px"><label>الهاتف <span class="req">*</span></label><input id="newPhone" dir="ltr" placeholder="01xxxxxxxxx" value="${d.drop.phone}" /></div>
+        <div class="field" style="margin-top:8px"><label>العنوان <span class="req">*</span></label><input id="newAddr" placeholder="المنطقة، الشارع، رقم العمارة" value="${d.drop.address}" /></div>
+        <div class="row2" style="margin-top:8px">
+          <div class="field"><label>الدور / الشقة</label><input id="newBuilding" value="${d.drop.building}" /></div>
+          <div class="field"><label>علامة مميزة</label><input id="newLandmark" value="${d.drop.landmark}" /></div>
+        </div>
+      </div>`
+     }
+
+     <button class="btn" id="toReview" ${ok ? '' : 'disabled'}>التالي: مراجعة الأوردر</button>
+     <div style="height:6px"></div>`,
+    'create'
+  );
+}
+
+function merchantReview() {
+  const d = S.merchant.draft;
+  const q = d.quote || { distance_km: 0, duration_min: 0, price: 0 };
+  return shell(
+    `<div class="steps"><span class="step-dot on"></span><span class="step-dot on"></span><span class="step-dot on"></span></div>
+     <h2 class="page-title">مراجعة الأوردر قبل النشر</h2>
+     <p class="page-sub">الخطوة ٣ من ٣</p>
+
+     <div class="card">
+       <div class="card-head"><span class="card-title">المسار</span><span class="chip navy">${ar(q.distance_km)} كم</span></div>
+       <div class="kv"><span>الاستلام من</span><b>${d.pickup.label}</b></div>
+       <div class="kv"><span>التسليم لـ</span><b>${d.drop.name}</b></div>
+       <div class="kv"><span>العنوان</span><b>${d.drop.address}</b></div>
+       <div class="kv"><span>مدة الرحلة التقديرية</span><b>${ar(q.duration_min)} دقيقة</b></div>
+       <div class="kv"><span>نوع الشحنة</span><b>${d.shipment_type === 'أخرى' ? d.custom_type : d.shipment_type} · ${d.size}</b></div>
+       <div class="kv"><span>حالة الدفع</span><b>${d.payment_status === 'paid' ? 'مدفوع بالكامل مقدمًا' : (d.payment_status === 'deposit' ? 'عربون مدفوع' : 'الدفع عند الاستلام') + ' — ' + money(d.cod_amount || 0)}</b></div>
+     </div>
+
+     <div class="card">
+       <div class="field">
+         <label>السعر المقترح (ج)</label>
+         <input id="price" type="number" min="0" step="5" value="${q.price}" />
+         <span class="hint">السعر استرشادي من المسافة — تقدر تعدّله قبل النشر.</span>
+       </div>
+     </div>
+
+     <div class="notice">بنشر الأوردر، أنت موافق تستلم الطرد لو التسليم فشل. ده شرط النشر.</div>
+
+     <button class="btn" id="publish">نشر الأوردر</button>
+     <button class="btn ghost" id="backToAddr">رجوع للعناوين</button>
+     <div style="height:6px"></div>`,
+    'create'
+  );
+}
+
+function merchantPublished() {
+  const o = S.data.merchantOrders[0];
+  return shell(
+    `<div class="card" style="text-align:center;padding:24px 16px">
+       <div style="width:52px;height:52px;border-radius:50%;background:var(--green-tint);color:var(--green);display:flex;align-items:center;justify-content:center;margin:0 auto 10px">${ICON.check}</div>
+       <h2 class="page-title" style="margin-bottom:4px">تم نشر الأوردر</h2>
+       <p class="page-sub">الأوردر ظهر للمناديب في تاب «متاحة».</p>
+       <div class="code-box" style="margin-top:14px;justify-content:center">
+         <span style="font-weight:800;font-size:12px">رقم الأوردر</span>
+         <span class="digits" style="font-size:18px;letter-spacing:2px">${o.number}</span>
+       </div>
+     </div>
+     <button class="btn" data-open="${o.id}">عرض الطلب</button>
+     <button class="btn ghost" id="newOrder">إنشاء أوردر تاني</button>
+     <div style="height:6px"></div>`,
+    'list'
+  );
+}
+
+function merchantDetail() {
+  const o = S.data.merchantOrders.find((x) => x.id === S.merchant.orderId) || S.data.merchantOrders[0];
+  if (!o) return shell('<div class="empty">مفيش أوردر</div>', 'list');
+  const timeline = o.events
+    .map(
+      (e) => `<div class="tl-item ${e.type === 'completed' ? 'done' : ''}">
+        <span class="tl-dot"></span>
+        <div class="tl-text"><b>${e.text}</b><div class="tl-time">${timeOf(e.at)}</div></div>
+      </div>`
+    )
+    .join('');
+
+  const showCode = o.status === 'assigned' || o.status === 'on_way';
+
+  return shell(
+    `<div class="card-head" style="padding:0 2px">
+       <div><h2 class="page-title" style="margin:0">${o.number}</h2>
+       <p class="page-sub">${shipmentLabel(o)} · ${o.size || ''}</p></div>
+       ${statusChip(o.status)}
+     </div>
+
+     <div class="card">
+       <div class="card-head"><span class="card-title">المسار</span><span class="chip navy">${ar(o.distance_km)} كم</span></div>
+       <div class="kv"><span>الاستلام</span><b>${o.pickup_address}</b></div>
+       <div class="kv"><span>التسليم</span><b>${o.drop_name} — ${o.drop_address}</b></div>
+       <div class="kv"><span>الهاتف</span><b dir="ltr">${o.drop_phone}</b></div>
+       <div class="kv"><span>السعر المتفق عليه</span><b>${money(o.agreed_price || o.suggested_price)}</b></div>
+       <div class="kv"><span>الدفع</span><b>${paymentLabel(o)}</b></div>
+     </div>
+
+     ${
+       o.courier_id
+         ? `<div class="card">
+              <div class="card-head"><span class="card-title">المندوب</span><span class="chip green">موثّق</span></div>
+              <div class="kv"><span>الاسم</span><b>محمد سيد</b></div>
+              <div class="kv"><span>التقييم</span><b>${ar('4.8')} ★ · ${ar('132')} رحلة</b></div>
+            </div>`
+         : ''
+     }
+
+     ${
+       showCode
+         ? `<div class="code-box">
+              <div><div style="font-size:10.5px;font-weight:800;color:#8a7434">كود الاستلام — إديه للمندوب</div>
+              <div class="digits">${o.pickup_code}</div></div>
+              ${ICON.box}
+            </div>`
+         : ''
+     }
+
+     ${
+       o.problem_text
+         ? `<div class="card">
+              <div class="card-head"><span class="card-title">تسليم من غير كود</span>${o.status === 'completed' ? '<span class="chip green">اتأكد بمكالمة للعميل</span>' : '<span class="chip red">بانتظار الدعم</span>'}</div>
+              <p class="page-sub" style="color:var(--navy);font-weight:700">«${o.problem_text}»</p>
+              ${o.photo_path ? `<img src="${o.photo_path}" style="width:100%;border-radius:10px;margin-top:8px" />` : ''}
+            </div>`
+         : ''
+     }
+
+     <div class="card">
+       <div class="card-head"><span class="card-title">سجل الأوردر</span></div>
+       <div class="timeline">${timeline}</div>
+     </div>
+
+     <button class="btn ghost" id="backList">رجوع لطلباتي</button>
+     <div style="height:6px"></div>`,
+    'list'
+  );
+}
+
+function bindMerchant(root) {
+  root.querySelectorAll('[data-open]').forEach((n) =>
+    n.addEventListener('click', () => {
+      S.merchant.orderId = Number(n.dataset.open);
+      S.merchant.view = 'detail';
+      renderMerchant();
+    })
+  );
+  root.querySelectorAll('[data-nav]').forEach((n) =>
+    n.addEventListener('click', () => {
+      const k = n.dataset.nav;
+      if (k === 'list') S.merchant.view = 'list';
+      if (k === 'create') {
+        S.merchant.draft = newDraft();
+        S.merchant.view = 'ship';
+      }
+      if (k === 'account') toast('شاشة الحساب بره نطاق الشريحة');
+      renderMerchant();
+    })
+  );
+  const nb = root.querySelector('#newOrder');
+  if (nb)
+    nb.addEventListener('click', () => {
+      S.merchant.draft = newDraft();
+      S.merchant.view = 'ship';
+      renderMerchant();
+    });
+  const bl = root.querySelector('#backList');
+  if (bl)
+    bl.addEventListener('click', () => {
+      S.merchant.view = 'list';
+      renderMerchant();
+    });
+
+  // step 1
+  const d = S.merchant.draft;
+  if (S.merchant.view === 'ship' && d) {
+    root.querySelectorAll('[data-type]').forEach((n) =>
+      n.addEventListener('click', () => {
+        d.shipment_type = n.dataset.type;
+        renderMerchant();
+      })
+    );
+    root.querySelectorAll('[data-size]').forEach((n) =>
+      n.addEventListener('click', () => {
+        d.size = n.dataset.size;
+        renderMerchant();
+      })
+    );
+    root.querySelectorAll('[data-pay]').forEach((n) =>
+      n.addEventListener('click', () => {
+        d.payment_status = n.dataset.pay;
+        if (d.payment_status === 'paid') d.cod_amount = '0';
+        renderMerchant();
+      })
+    );
+    root.querySelectorAll('[data-handle]').forEach((n) =>
+      n.addEventListener('click', () => {
+        const t = n.dataset.handle;
+        d.handling_tags = d.handling_tags.includes(t) ? d.handling_tags.filter((x) => x !== t) : [...d.handling_tags, t];
+        renderMerchant();
+      })
+    );
+    const ct = root.querySelector('#customType');
+    if (ct) ct.addEventListener('input', () => (d.custom_type = ct.value));
+    const w = root.querySelector('#weight');
+    if (w)
+      w.addEventListener('input', () => {
+        d.weight_kg = w.value;
+        const btn = root.querySelector('#toAddr');
+        const ok = d.shipment_type && (d.shipment_type !== 'أخرى' || d.custom_type.trim()) && d.size && Number(d.weight_kg) > 0;
+        btn.disabled = !ok;
+      });
+    const dv = root.querySelector('#declared');
+    if (dv) dv.addEventListener('input', () => (d.declared_value = dv.value));
+    const cod = root.querySelector('#cod');
+    if (cod) cod.addEventListener('input', () => (d.cod_amount = cod.value));
+    const hn = root.querySelector('#handleNote');
+    if (hn) hn.addEventListener('input', () => (d.handling_note = hn.value));
+    const pi = root.querySelector('#photoInput');
+    if (pi)
+      pi.addEventListener('change', () => {
+        const f = pi.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          if (d.photos.length < 3) d.photos.push(r.result);
+          renderMerchant();
+        };
+        r.readAsDataURL(f);
+      });
+    const ta = root.querySelector('#toAddr');
+    if (ta)
+      ta.addEventListener('click', () => {
+        S.merchant.view = 'addr';
+        renderMerchant();
+      });
+  }
+
+  // step 2
+  if (S.merchant.view === 'addr' && d) {
+    root.querySelectorAll('[data-pickup]').forEach((n) =>
+      n.addEventListener('click', () => {
+        d.pickup = S.data.addresses.find((a) => a.id === Number(n.dataset.pickup));
+        renderMerchant();
+      })
+    );
+    root.querySelectorAll('[data-customer]').forEach((n) =>
+      n.addEventListener('click', () => {
+        const c = S.data.customers.find((x) => x.id === Number(n.dataset.customer));
+        d.customer = c;
+        d.drop = {
+          name: c.name,
+          phone: c.phone,
+          address: c.address_text,
+          building: c.building || '',
+          landmark: c.landmark || '',
+          note: c.note || '',
+          lat: c.lat,
+          lng: c.lng,
+        };
+        renderMerchant();
+      })
+    );
+    const sc = root.querySelector('#searchCust');
+    if (sc)
+      sc.addEventListener('input', () => {
+        const q = sc.value.trim();
+        const box = root.querySelector('#searchResults');
+        if (!q) return (box.innerHTML = '');
+        const hits = S.data.customers.filter((c) => c.name.includes(q) || c.phone.includes(q));
+        box.innerHTML = hits.length
+          ? `<div class="chip-grid" style="margin-top:8px">${hits
+              .map((c) => `<button class="chip-btn" data-customer="${c.id}">${c.name}</button>`)
+              .join('')}</div>`
+          : `<div class="notice" style="margin-top:8px">مفيش نتيجة — استخدم «إضافة عميل جديد» تحت.</div>`;
+        box.querySelectorAll('[data-customer]').forEach((n) =>
+          n.addEventListener('click', () => {
+            const c = S.data.customers.find((x) => x.id === Number(n.dataset.customer));
+            d.customer = c;
+            d.drop = {
+              name: c.name,
+              phone: c.phone,
+              address: c.address_text,
+              building: c.building || '',
+              landmark: c.landmark || '',
+              note: c.note || '',
+              lat: c.lat,
+              lng: c.lng,
+            };
+            renderMerchant();
+          })
+        );
+      });
+    ['newName', 'newPhone', 'newAddr', 'newBuilding', 'newLandmark'].forEach((id) => {
+      const n = root.querySelector('#' + id);
+      if (!n) return;
+      n.addEventListener('input', () => {
+        const map = { newName: 'name', newPhone: 'phone', newAddr: 'address', newBuilding: 'building', newLandmark: 'landmark' };
+        d.drop[map[id]] = n.value;
+        if (!d.customer) {
+          // عميل جديد من غير إحداثيات: بنستخدم إحداثيات مركز المنطقة كتقدير
+          d.drop.lat = 30.0444;
+          d.drop.lng = 31.2357;
+        }
+        const btn = root.querySelector('#toReview');
+        btn.disabled = !(d.drop.name && d.drop.phone && d.drop.address && d.pickup);
+      });
+    });
+    const tr = root.querySelector('#toReview');
+    if (tr)
+      tr.addEventListener('click', async () => {
+        const q = await api('/api/quote', {
+          pickup_lat: d.pickup.lat,
+          pickup_lng: d.pickup.lng,
+          drop_lat: d.drop.lat,
+          drop_lng: d.drop.lng,
+        });
+        d.quote = q;
+        S.merchant.view = 'review';
+        renderMerchant();
+      });
+  }
+
+  // step 3
+  if (S.merchant.view === 'review' && d) {
+    const b = root.querySelector('#backToAddr');
+    if (b)
+      b.addEventListener('click', () => {
+        S.merchant.view = 'addr';
+        renderMerchant();
+      });
+    const pub = root.querySelector('#publish');
+    if (pub)
+      pub.addEventListener('click', async () => {
+        const price = Number(root.querySelector('#price').value);
+        try {
+          pub.disabled = true;
+          await api('/api/orders', {
+            shipment_type: d.shipment_type,
+            custom_type: d.custom_type,
+            size: d.size,
+            weight_kg: d.weight_kg,
+            declared_value: d.declared_value,
+            payment_status: d.payment_status,
+            cod_amount: d.payment_status === 'paid' ? 0 : d.cod_amount,
+            handling_tags: d.handling_tags,
+            handling_note: d.handling_note,
+            photos: d.photos,
+            pickup_address: d.pickup.address_text,
+            pickup_lat: d.pickup.lat,
+            pickup_lng: d.pickup.lng,
+            drop_name: d.drop.name,
+            drop_phone: d.drop.phone,
+            drop_address: d.drop.address,
+            drop_building: d.drop.building,
+            drop_landmark: d.drop.landmark,
+            drop_lat: d.drop.lat,
+            drop_lng: d.drop.lng,
+            price_override: price,
+          });
+          await refresh();
+          S.merchant.view = 'published';
+          renderMerchant();
+          toast('الأوردر اتنشر وظهر للمناديب');
+        } catch (e) {
+          pub.disabled = false;
+          toast(e.message, true);
+        }
+      });
+  }
+}
+
+// ---------------------------------------------------------------- courier
+function renderCourier() {
+  const root = el('courierScreen');
+  const v = S.courier.view;
+  let html = '';
+  if (v === 'available') html = courierAvailable();
+  else if (v === 'detail') html = courierDetail();
+  else if (v === 'trip') html = courierTrip();
+  else if (v === 'deliver') html = courierDeliver();
+  else if (v === 'waiting') html = courierWaiting();
+  else if (v === 'mine') html = courierMine();
+  root.innerHTML = html;
+  bindCourier(root);
+}
+
+function courierShell(inner, active) {
+  return `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">مندوب</span>
+    </header>
+    <div class="body">${inner}</div>
+    ${bottomNav(active, 'courier')}
+  `;
+}
+
+function courierCard(o, withButton) {
+  return `<div class="card tight">
+    <div class="card-head">
+      <div style="display:flex;align-items:center;gap:6px">
+        <b style="font-size:12px">${o.pickup_name}</b>
+        <span class="chip green">موثّق</span>
+        <span style="font-size:10px;color:var(--gold-dark);font-weight:800">${ar('4.6')} ★</span>
+      </div>
+      ${statusChip(o.status)}
+    </div>
+    <div style="font-size:11px;color:var(--muted);font-weight:700;margin-bottom:6px">${shipmentLabel(o)} · ${o.size || ''}</div>
+    <div class="kv"><span>من</span><b>${o.pickup_address}</b></div>
+    <div class="kv"><span>إلى</span><b>${o.drop_name} — ${o.drop_address}</b></div>
+    <div class="kv"><span>المسافة</span><b>${ar(o.distance_km)} كم · ${ar(o.duration_min)} دقيقة</b></div>
+    <div class="kv"><span>السعر</span><b>${money(o.suggested_price)}</b></div>
+    <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
+    ${withButton ? `<button class="btn" style="margin-top:9px" data-accept="${o.id}">قبول الأوردر بالسعر المقترح</button>` : ''}
+  </div>`;
+}
+
+function courierAvailable() {
+  const list = S.data.available;
+  const rows = list.length
+    ? list.map((o) => `<div data-open-c="${o.id}" style="cursor:pointer">${courierCard(o, false)}</div>`).join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش أوردرات متاحة دلوقتي.<br>أول ما تاجر ينشر أوردر هيظهر هنا.</div></div>`;
+  return courierShell(
+    `<h2 class="page-title">الأوردرات المتاحة</h2>
+     <p class="page-sub">${list.length ? `${ar(list.length)} أوردر مفتوح — مرتبة بالأحدث` : 'مفيش أوردرات مفتوحة'}</p>
+     ${rows}`,
+    'available'
+  );
+}
+
+function courierDetail() {
+  const o = S.data.available.find((x) => x.id === S.courier.orderId);
+  if (!o) {
+    S.courier.view = 'available';
+    return courierAvailable();
+  }
+  return courierShell(
+    `<h2 class="page-title">تفاصيل الأوردر</h2>
+     <p class="page-sub">${o.number}</p>
+     ${courierCard(o, true)}
+     <button class="btn ghost" data-back-c="1">رجوع للمتاحة</button>
+     <div style="height:6px"></div>`,
+    'available'
+  );
+}
+
+function currentTrip() {
+  return S.data.courierOrders.find((o) => ['assigned', 'on_way', 'pending_support'].includes(o.status));
+}
+
+function courierTrip() {
+  const o = currentTrip();
+  if (!o) {
+    S.courier.view = 'available';
+    return courierAvailable();
+  }
+  if (o.status === 'pending_support') {
+    S.courier.view = 'waiting';
+    return courierWaiting();
+  }
+  if (o.status === 'on_way') {
+    return courierShell(
+      `<h2 class="page-title">الرحلة الحالية</h2>
+       <p class="page-sub">${o.number} · في الطريق للعميل</p>
+       ${courierCard(o, false)}
+       <button class="btn" id="toDeliver">وصلت — تسليم</button>
+       <div style="height:6px"></div>`,
+      'mine'
+    );
+  }
+  return courierShell(
+    `<h2 class="page-title">تأكيد الاستلام من التاجر</h2>
+     <p class="page-sub">${o.number}</p>
+     ${courierCard(o, false)}
+     <div class="card">
+       <div class="field">
+         <label>كود الاستلام (٦ أرقام) <span class="req">*</span></label>
+         <input id="pickupCode" inputmode="numeric" maxlength="6" dir="ltr" placeholder="______" value="${S.courier.code}" />
+         <span class="hint">الكود من التاجر عند الاستلام.</span>
+       </div>
+       <button class="btn" style="margin-top:10px" id="confirmPickup">تأكيد الاستلام</button>
+     </div>
+     <div style="height:6px"></div>`,
+    'mine'
+  );
+}
+
+function courierDeliver() {
+  const o = currentTrip();
+  if (!o) return courierAvailable();
+  const len = (S.courier.text || '').length;
+  return courierShell(
+    `<h2 class="page-title">التسليم من غير كود</h2>
+     <p class="page-sub">${o.number} · ${o.drop_name}</p>
+
+     <div class="notice blue">المسار ده للتسليم من غير كود — الدعم بيتأكد بمكالمة للعميل قبل ما الأوردر يتقفل.</div>
+
+     <div class="card">
+       <div class="card-head">
+         <span class="card-title">المشكلة اللي حصلت <span class="req">*</span></span>
+         <span class="chip red">إجباري</span>
+       </div>
+       <div class="field">
+         <textarea id="problem" maxlength="300" placeholder="اكتب المشكلة بنفسك…">${S.courier.text || ''}</textarea>
+         <div class="counter"><span id="count">${ar(len)}</span> من ٣٠٠</div>
+         <span class="hint">الخانة إجبارية — الزرار بيفتح بعد ما تكتب.</span>
+       </div>
+     </div>
+
+     <div class="card">
+       <div class="card-head"><span class="card-title">صورة</span><span class="card-label">اختياري</span></div>
+       <label class="photo-pick" for="deliverPhoto">${ICON.camera}<span>${S.courier.photo ? 'اتضافت صورة' : 'إضافة صورة'}</span></label>
+       <input id="deliverPhoto" type="file" accept="image/*" style="display:none" />
+     </div>
+
+     <div class="notice">مفيش تحديد موقع في المسار ده.</div>
+
+     <button class="btn" id="confirmDeliver" ${len ? '' : 'disabled'}>تأكيد التسليم</button>
+     <div style="height:6px"></div>`,
+    'mine'
+  );
+}
+
+function courierWaiting() {
+  const o = currentTrip();
+  if (!o) {
+    S.courier.view = 'mine';
+    return courierMine();
+  }
+  return courierShell(
+    `<div class="card" style="text-align:center;padding:22px 16px">
+       <div style="width:48px;height:48px;border-radius:50%;background:var(--gold-tint);color:var(--gold-dark);display:flex;align-items:center;justify-content:center;margin:0 auto 10px">${ICON.life}</div>
+       <h2 class="page-title" style="margin-bottom:4px">التسليم متسجل</h2>
+       <p class="page-sub">الأوردر ${o ? o.number : ''} بانتظار تأكيد الدعم بمكالمة للعميل.</p>
+     </div>
+     ${o ? courierCard(o, false) : ''}`,
+    'mine'
+  );
+}
+
+function courierMine() {
+  const orders = S.data.courierOrders;
+  const rows = orders.length
+    ? orders
+        .map(
+          (o) => `<div class="order-row">
+        <div class="order-icon">${ICON.truck}</div>
+        <div class="order-main"><b>${o.drop_name}</b><span class="order-num">${o.number}</span></div>
+        <div class="order-side">${statusChip(o.status)}<span class="order-price">${money(o.agreed_price || o.suggested_price)}</span></div>
+      </div>`
+        )
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش أوردرات ليك لسه.</div></div>`;
+  return courierShell(`<h2 class="page-title">أوردراتي</h2><p class="page-sub">سجل الأوردرات اللي أخدتها.</p>${rows}`, 'mine');
+}
+
+function bindCourier(root) {
+  root.querySelectorAll('[data-open-c]').forEach((n) =>
+    n.addEventListener('click', () => {
+      S.courier.orderId = Number(n.dataset.openC);
+      S.courier.view = 'detail';
+      renderCourier();
+    })
+  );
+  const back = root.querySelector('[data-back-c]');
+  if (back)
+    back.addEventListener('click', () => {
+      S.courier.view = 'available';
+      renderCourier();
+    });
+  root.querySelectorAll('[data-nav]').forEach((n) =>
+    n.addEventListener('click', () => {
+      const k = n.dataset.nav;
+      if (k === 'available') S.courier.view = 'available';
+      if (k === 'mine') S.courier.view = currentTrip() ? 'trip' : 'mine';
+      if (k === 'account') toast('شاشة الحساب بره نطاق الشريحة');
+      renderCourier();
+    })
+  );
+  root.querySelectorAll('[data-accept]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      try {
+        await api(`/api/orders/${n.dataset.accept}/accept`, {});
+        await refresh();
+        S.courier.view = 'trip';
+        renderCourier();
+        toast('الأوردر بقى ليك — خد كود الاستلام من التاجر');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
+  const cp = root.querySelector('#confirmPickup');
+  if (cp)
+    cp.addEventListener('click', async () => {
+      const o = currentTrip();
+      try {
+        await api(`/api/orders/${o.id}/pickup`, { code: root.querySelector('#pickupCode').value });
+        await refresh();
+        S.courier.view = 'trip';
+        renderCourier();
+        toast('تم الاستلام — أنت في الطريق');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  const td = root.querySelector('#toDeliver');
+  if (td)
+    td.addEventListener('click', () => {
+      S.courier.view = 'deliver';
+      S.courier.text = '';
+      S.courier.photo = null;
+      renderCourier();
+    });
+  const pr = root.querySelector('#problem');
+  if (pr)
+    pr.addEventListener('input', () => {
+      S.courier.text = pr.value;
+      root.querySelector('#count').textContent = ar(pr.value.length);
+      root.querySelector('#confirmDeliver').disabled = !pr.value.trim();
+    });
+  const dp = root.querySelector('#deliverPhoto');
+  if (dp)
+    dp.addEventListener('change', () => {
+      const f = dp.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        S.courier.photo = r.result;
+        renderCourier();
+      };
+      r.readAsDataURL(f);
+    });
+  const cd = root.querySelector('#confirmDeliver');
+  if (cd)
+    cd.addEventListener('click', async () => {
+      const o = currentTrip();
+      try {
+        await api(`/api/orders/${o.id}/deliver-no-code`, { problem_text: S.courier.text, photo: S.courier.photo });
+        await refresh();
+        S.courier.view = 'waiting';
+        renderCourier();
+        toast('التسليم متسجل — بانتظار تأكيد الدعم');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+}
+
+// ---------------------------------------------------------------- support
+function renderSupport() {
+  const root = el('supportScreen');
+  const q = S.data.supportQueue;
+  const rows = q.length
+    ? q
+        .map(
+          (o) => `<div class="card">
+        <div class="card-head"><b style="font-size:12px">${o.number}</b><span class="chip red">بانتظار تأكيد</span></div>
+        <div class="kv"><span>المندوب</span><b>محمد سيد</b></div>
+        <div class="kv"><span>العميل</span><b>${o.drop_name}</b></div>
+        <div class="kv"><span>المشكلة</span><b style="max-width:190px;text-align:left">${o.problem_text}</b></div>
+        ${o.photo_path ? `<img src="${o.photo_path}" style="width:100%;border-radius:10px;margin:8px 0" />` : ''}
+        <button class="btn dark small" style="width:100%;margin-top:8px" data-confirm="${o.id}">اتأكد التسليم</button>
+      </div>`
+        )
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش أوردرات مستنية تأكيد.</div></div>`;
+
+  root.innerHTML = `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">دعم</span>
+    </header>
+    <div class="body">
+      <h2 class="page-title">تأكيد التسليم</h2>
+      <p class="page-sub">قرار ٥٠: الأوردر اللي اتسلّم من غير كود بيفضل معلّق لحد ما الدعم يأكد بمكالمة للعميل.</p>
+      ${rows}
+    </div>`;
+
+  root.querySelectorAll('[data-confirm]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      try {
+        await api(`/api/orders/${n.dataset.confirm}/support-confirm`, {});
+        await refresh();
+        toast('الأوردر اتقفل');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
+}
+
+// ---------------------------------------------------------------- boot
+function renderAll() {
+  renderMerchant();
+  renderCourier();
+  renderSupport();
+}
+
+document.getElementById('resetBtn').addEventListener('click', async () => {
+  await api('/api/reset', {});
+  S.merchant.view = 'list';
+  S.merchant.draft = null;
+  S.courier.view = 'available';
+  await refresh();
+  toast('البيانات التجريبية اتصفّرت');
+});
+
+refresh().catch((e) => toast(e.message, true));

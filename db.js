@@ -1,0 +1,143 @@
+'use strict';
+// توصيلة — قاعدة البيانات (SQLite مدمجة في Node، مفيش أي حزم خارجية)
+const { DatabaseSync } = require('node:sqlite');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DATA_DIR = path.join(__dirname, 'data');
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+const DB_PATH = path.join(DATA_DIR, 'tawseela.db');
+
+const db = new DatabaseSync(DB_PATH);
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA foreign_keys = ON;');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS merchants (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  rating REAL NOT NULL DEFAULT 0,
+  verified INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS couriers (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  rating REAL NOT NULL DEFAULT 0,
+  trips INTEGER NOT NULL DEFAULT 0,
+  vehicle TEXT NOT NULL DEFAULT 'موتوسيكل',
+  verified INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS customers (
+  id INTEGER PRIMARY KEY,
+  merchant_id INTEGER NOT NULL REFERENCES merchants(id),
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  address_text TEXT NOT NULL,
+  building TEXT,
+  landmark TEXT,
+  note TEXT,
+  lat REAL,
+  lng REAL
+);
+
+CREATE TABLE IF NOT EXISTS pickup_addresses (
+  id INTEGER PRIMARY KEY,
+  merchant_id INTEGER NOT NULL REFERENCES merchants(id),
+  label TEXT NOT NULL,
+  address_text TEXT NOT NULL,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  lat REAL,
+  lng REAL
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  merchant_id INTEGER NOT NULL REFERENCES merchants(id),
+  courier_id INTEGER REFERENCES couriers(id),
+  status TEXT NOT NULL,
+  shipment_type TEXT NOT NULL,
+  custom_type TEXT,
+  size TEXT,
+  weight_kg REAL,
+  photo_count INTEGER NOT NULL DEFAULT 0,
+  declared_value REAL,
+  payment_status TEXT NOT NULL,
+  cod_amount REAL NOT NULL DEFAULT 0,
+  handling_tags TEXT,
+  handling_note TEXT,
+  notes TEXT,
+  pickup_name TEXT NOT NULL,
+  pickup_phone TEXT NOT NULL,
+  pickup_address TEXT NOT NULL,
+  pickup_lat REAL,
+  pickup_lng REAL,
+  drop_name TEXT NOT NULL,
+  drop_phone TEXT NOT NULL,
+  drop_address TEXT NOT NULL,
+  drop_building TEXT,
+  drop_landmark TEXT,
+  drop_note TEXT,
+  drop_lat REAL,
+  drop_lng REAL,
+  distance_km REAL NOT NULL,
+  duration_min INTEGER NOT NULL,
+  suggested_price REAL NOT NULL,
+  agreed_price REAL,
+  pickup_code TEXT NOT NULL,
+  delivery_code TEXT NOT NULL,
+  problem_text TEXT,
+  photo_path TEXT,
+  created_at TEXT NOT NULL,
+  accepted_at TEXT,
+  picked_up_at TEXT,
+  delivered_at TEXT,
+  closed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS order_events (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  at TEXT NOT NULL,
+  type TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  text TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+`);
+
+// ---------------------------------------------------------------------------
+// التهيئة الأولى: تاجر + مندوب + سجل عملاء + دفتر عناوين
+// (كلها بيانات تجريبية محلية للشريحة)
+// ---------------------------------------------------------------------------
+const seeded = db.prepare(`SELECT value FROM meta WHERE key = 'seeded'`).get();
+if (!seeded) {
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO merchants (id, name, phone, rating, verified) VALUES (1, ?, ?, ?, 1)`)
+    .run('إلكترونيات القاهرة', '01001234567', 4.6);
+  db.prepare(`INSERT INTO couriers (id, name, phone, rating, trips, vehicle, verified) VALUES (1, ?, ?, ?, ?, ?, 1)`)
+    .run('محمد سيد', '01009876543', 4.8, 132, 'موتوسيكل');
+
+  const addAddr = db.prepare(`INSERT INTO pickup_addresses (merchant_id, label, address_text, is_default, lat, lng) VALUES (1, ?, ?, ?, ?, ?)`);
+  addAddr.run('المحل — مدينة نصر', 'مدينة نصر، شارع عباس العقاد، برج ١٢', 1, 30.0626, 31.3310);
+  addAddr.run('المخزن — العبور', 'العبور، المنطقة الصناعية، بلوك ٧', 0, 30.2134, 31.4719);
+
+  const addCust = db.prepare(`INSERT INTO customers (merchant_id, name, phone, address_text, building, landmark, note, lat, lng) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  addCust.run('سارة عبد الله', '01011112222', 'المعادي، شارع ٩، عمارة ٤', 'الدور ٢، شقة ٥', 'جنب صيدلية العزبي', 'الاتصال قبل الوصول', 29.9602, 31.2569);
+  addCust.run('كريم منير', '01033334444', 'مدينة نصر، شارع مصطفى النحاس', 'عمارة ٢٢، الدور ٤', 'أمام مسجد النور', '', 30.0588, 31.3530);
+  addCust.run('هدى فتحي', '01055556666', 'التجمع الخامس، شارع التسعين', 'فيلا ١٥', 'بوابة ٣', '', 30.0067, 31.4290);
+
+  // التسلسل بيبدأ من ٢٢٦ زي مثال الوثيقة (TW-1-226) — غيّره من هنا لو عايز تبدأ من ١
+  db.prepare(`INSERT INTO meta (key, value) VALUES ('seq', '226')`).run();
+  db.prepare(`INSERT INTO meta (key, value) VALUES ('seeded', ?)`).run(now);
+}
+
+module.exports = { db, DB_PATH };

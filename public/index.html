@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>توصيلة — الشريحة الأولى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="stage-bar">
+    <div class="stage-title">
+      <h1>توصيلة — الشريحة الأولى</h1>
+      <span>إنشاء أوردر ← مندوب ياخده ← تسليم من غير كود ← قفل الأوردر</span>
+    </div>
+    <div class="stage-actions">
+      <button class="btn ghost small" id="resetBtn">إعادة ضبط البيانات التجريبية</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="pane">
+      <div class="pane-label"><b>تطبيق التاجر</b><span>١٦ → ١٩ → ٢١ → ٢٢</span></div>
+      <div class="phone"><div class="screen" id="merchantScreen"></div></div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-label"><b>تطبيق المندوب</b><span>٣٤ → ٤٢ → ٤٣</span></div>
+      <div class="phone"><div class="screen" id="courierScreen"></div></div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-label"><b>الدعم (بديل مؤقت لـ A3)</b><span>تأكيد التسليم بمكالمة</span></div>
+      <div class="phone"><div class="screen" id="supportScreen"></div></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

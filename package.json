@@ -1,0 +1,14 @@
+{
+  "name": "tawseela-slice",
+  "version": "0.1.0",
+  "private": true,
+  "description": "توصيلة — الشريحة الرأسية الأولى: إنشاء أوردر ← مندوب ياخده ← تسليم من غير كود ← قفل الأوردر",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "reset": "node reset.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

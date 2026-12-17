@@ -1,0 +1,344 @@
+'use strict';
+// توصيلة — سيرفر الشريحة الأولى (Node بس، مفيش أي حزم خارجية)
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { db, DB_PATH } = require('./db');
+
+const PORT = Number(process.env.PORT || 3000);
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const UPLOAD_DIR = path.join(__dirname, 'data', 'uploads');
+if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+
+// ---------------------------------------------------------------------------
+// أدوات
+// ---------------------------------------------------------------------------
+const nowIso = () => new Date().toISOString();
+
+function haversineKm(a, b) {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const la1 = (a.lat * Math.PI) / 180;
+  const la2 = (b.lat * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+// مسافة الطريق = مسافة الخط المستقيم × ١.٣٥ (بديل محلي لـ Google Routes)
+function roadDistanceKm(pickup, drop) {
+  return Math.round(haversineKm(pickup, drop) * 1.35 * 10) / 10;
+}
+
+// السعر المقترح: ١٢ ج ثابت + ٦.٥ ج/كم، بحد أدنى ٢٥ ج، مقرّب لأقرب ٥ ج
+function suggestedPrice(km) {
+  const raw = 12 + 6.5 * km;
+  const withMin = Math.max(25, raw);
+  return Math.round(withMin / 5) * 5;
+}
+
+function durationMin(km) {
+  return Math.max(8, Math.round(km * 3.6));
+}
+
+function newCode() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function nextOrderNumber() {
+  const row = db.prepare(`SELECT value FROM meta WHERE key = 'seq'`).get();
+  const seq = Number(row.value) + 1;
+  db.prepare(`UPDATE meta SET value = ? WHERE key = 'seq'`).run(String(seq));
+  return `TW-1-${seq}`;
+}
+
+function logEvent(orderId, type, actor, text) {
+  db.prepare(`INSERT INTO order_events (order_id, at, type, actor, text) VALUES (?, ?, ?, ?, ?)`)
+    .run(orderId, nowIso(), type, actor, text);
+}
+
+function getOrder(id) {
+  const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+  if (!order) return null;
+  order.events = db.prepare(`SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC`).all(id);
+  return order;
+}
+
+function sendJson(res, code, body) {
+  const data = JSON.stringify(body);
+  res.writeHead(code, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(data),
+  });
+  res.end(data);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (c) => {
+      raw += c;
+      if (raw.length > 8 * 1024 * 1024) reject(new Error('body too large'));
+    });
+    req.on('end', () => {
+      if (!raw) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch (e) {
+        reject(new Error('invalid JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function savePhoto(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  const m = /^data:image\/(png|jpe?g|webp);base64,(.+)$/.exec(dataUrl);
+  if (!m) return null;
+  const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
+  const name = `delivery-${Date.now()}-${Math.floor(Math.random() * 1e4)}.${ext}`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, name), Buffer.from(m[2], 'base64'));
+  return `/uploads/${name}`;
+}
+
+// ---------------------------------------------------------------------------
+// الحالة الكاملة للواجهات الثلاثة
+// ---------------------------------------------------------------------------
+function bootstrap() {
+  const merchant = db.prepare(`SELECT * FROM merchants WHERE id = 1`).get();
+  const courier = db.prepare(`SELECT * FROM couriers WHERE id = 1`).get();
+  const customers = db.prepare(`SELECT * FROM customers WHERE merchant_id = 1 ORDER BY id`).all();
+  const addresses = db.prepare(`SELECT * FROM pickup_addresses WHERE merchant_id = 1 ORDER BY is_default DESC, id`).all();
+
+  const merchantOrders = db
+    .prepare(`SELECT * FROM orders WHERE merchant_id = 1 ORDER BY id DESC`)
+    .all()
+    .map((o) => getOrder(o.id));
+
+  const available = db
+    .prepare(`SELECT * FROM orders WHERE status = 'published' ORDER BY id DESC`)
+    .all()
+    .map((o) => getOrder(o.id));
+
+  const courierOrders = db
+    .prepare(`SELECT * FROM orders WHERE courier_id = 1 ORDER BY id DESC`)
+    .all()
+    .map((o) => getOrder(o.id));
+
+  const supportQueue = db
+    .prepare(`SELECT * FROM orders WHERE status = 'pending_support' ORDER BY delivered_at ASC`)
+    .all()
+    .map((o) => getOrder(o.id));
+
+  return { merchant, courier, customers, addresses, merchantOrders, available, courierOrders, supportQueue };
+}
+
+// ---------------------------------------------------------------------------
+// المسارات
+// ---------------------------------------------------------------------------
+async function handleApi(req, res, url) {
+  const parts = url.pathname.split('/').filter(Boolean); // ['api', 'orders', ':id', 'accept']
+
+  if (req.method === 'POST' && url.pathname === '/api/quote') {
+    const b = await readBody(req);
+    const km = roadDistanceKm(
+      { lat: Number(b.pickup_lat), lng: Number(b.pickup_lng) },
+      { lat: Number(b.drop_lat), lng: Number(b.drop_lng) }
+    );
+    return sendJson(res, 200, { distance_km: km, duration_min: durationMin(km), price: suggestedPrice(km) });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/reset') {
+    db.exec('DELETE FROM order_events; DELETE FROM orders;');
+    db.prepare("UPDATE meta SET value = '226' WHERE key = 'seq'").run();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
+    return sendJson(res, 200, bootstrap());
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/orders') {
+    const b = await readBody(req);
+    const required = ['shipment_type', 'pickup_address', 'drop_name', 'drop_phone', 'drop_address', 'payment_status'];
+    for (const f of required) {
+      if (!b[f] || String(b[f]).trim() === '') {
+        return sendJson(res, 400, { error: `الحقل مطلوب: ${f}` });
+      }
+    }
+
+    const pickupLat = Number(b.pickup_lat);
+    const pickupLng = Number(b.pickup_lng);
+    const dropLat = Number(b.drop_lat);
+    const dropLng = Number(b.drop_lng);
+    const km = roadDistanceKm({ lat: pickupLat, lng: pickupLng }, { lat: dropLat, lng: dropLng });
+    const price = b.price_override ? Number(b.price_override) : suggestedPrice(km);
+    const number = nextOrderNumber();
+
+    const cols = {
+      number,
+      merchant_id: 1,
+      status: 'published',
+      shipment_type: b.shipment_type,
+      custom_type: b.custom_type || null,
+      size: b.size || null,
+      weight_kg: b.weight_kg ? Number(b.weight_kg) : null,
+      photo_count: Array.isArray(b.photos) ? b.photos.length : 0,
+      declared_value: b.declared_value ? Number(b.declared_value) : null,
+      payment_status: b.payment_status,
+      cod_amount: b.cod_amount ? Number(b.cod_amount) : 0,
+      handling_tags: Array.isArray(b.handling_tags) ? b.handling_tags.join(',') : '',
+      handling_note: b.handling_note || null,
+      notes: b.notes || null,
+      pickup_name: b.pickup_name || 'إلكترونيات القاهرة',
+      pickup_phone: b.pickup_phone || '01001234567',
+      pickup_address: b.pickup_address,
+      pickup_lat: pickupLat,
+      pickup_lng: pickupLng,
+      drop_name: b.drop_name,
+      drop_phone: b.drop_phone,
+      drop_address: b.drop_address,
+      drop_building: b.drop_building || null,
+      drop_landmark: b.drop_landmark || null,
+      drop_note: b.drop_note || null,
+      drop_lat: dropLat,
+      drop_lng: dropLng,
+      distance_km: km,
+      duration_min: durationMin(km),
+      suggested_price: price,
+      pickup_code: newCode(),
+      delivery_code: newCode(),
+      created_at: nowIso(),
+    };
+    const names = Object.keys(cols);
+    const info = db
+      .prepare(
+        `INSERT INTO orders (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`
+      )
+      .run(...names.map((n) => cols[n]));
+
+    const id = Number(info.lastInsertRowid);
+    logEvent(id, 'created', 'merchant', `التاجر نشر الأوردر ${number} بسعر مقترح ${price} ج`);
+    return sendJson(res, 201, { order: getOrder(id) });
+  }
+
+  if (req.method === 'POST' && parts[1] === 'orders' && parts[3]) {
+    const id = Number(parts[2]);
+    const action = parts[3];
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const b = await readBody(req);
+
+    if (action === 'accept') {
+      if (order.status !== 'published') {
+        return sendJson(res, 409, { error: 'الأوردر مش متاح للقبول في الحالة دي' });
+      }
+      db.prepare(`UPDATE orders SET status = 'assigned', courier_id = 1, agreed_price = suggested_price, accepted_at = ? WHERE id = ?`)
+        .run(nowIso(), id);
+      logEvent(id, 'accepted', 'courier', `المندوب محمد سيد قبل الأوردر بالسعر المقترح ${order.suggested_price} ج`);
+      return sendJson(res, 200, { order: getOrder(id) });
+    }
+
+    if (action === 'pickup') {
+      if (order.status !== 'assigned') {
+        return sendJson(res, 409, { error: 'الأوردر مش في مرحلة الاستلام' });
+      }
+      if (String(b.code || '').trim() !== order.pickup_code) {
+        return sendJson(res, 400, { error: 'كود الاستلام غلط' });
+      }
+      db.prepare(`UPDATE orders SET status = 'on_way', picked_up_at = ? WHERE id = ?`).run(nowIso(), id);
+      logEvent(id, 'picked_up', 'courier', 'تم الاستلام من التاجر بكود الاستلام — المندوب في الطريق');
+      return sendJson(res, 200, { order: getOrder(id) });
+    }
+
+    if (action === 'deliver-no-code') {
+      if (order.status !== 'on_way') {
+        return sendJson(res, 409, { error: 'الأوردر مش في مرحلة التوصيل' });
+      }
+      const text = String(b.problem_text || '').trim();
+      if (!text) return sendJson(res, 400, { error: 'خانة «المشكلة اللي حصلت» إجبارية' });
+      if (text.length > 300) return sendJson(res, 400, { error: 'الحد الأقصى ٣٠٠ حرف' });
+      const photoPath = savePhoto(b.photo);
+      db.prepare(`UPDATE orders SET status = 'pending_support', problem_text = ?, photo_path = ?, delivered_at = ? WHERE id = ?`)
+        .run(text, photoPath, nowIso(), id);
+      logEvent(id, 'delivered_no_code', 'courier', `تسليم من غير كود — المشكلة: ${text}`);
+      logEvent(id, 'ticket', 'system', 'تذكرة دعم اتفتحت تلقائيًا: تأكيد التسليم بمكالمة للعميل');
+      return sendJson(res, 200, { order: getOrder(id) });
+    }
+
+    if (action === 'support-confirm') {
+      if (order.status !== 'pending_support') {
+        return sendJson(res, 409, { error: 'الأوردر مش مستني تأكيد' });
+      }
+      db.prepare(`UPDATE orders SET status = 'completed', closed_at = ? WHERE id = ?`).run(nowIso(), id);
+      logEvent(id, 'completed', 'support', 'الدعم أكد التسليم بمكالمة للعميل — الأوردر اتقفل');
+      return sendJson(res, 200, { order: getOrder(id) });
+    }
+
+    return sendJson(res, 404, { error: 'إجراء غير معروف' });
+  }
+
+  if (req.method === 'GET' && parts[1] === 'orders' && parts[2]) {
+    const order = getOrder(Number(parts[2]));
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    return sendJson(res, 200, { order });
+  }
+
+  return sendJson(res, 404, { error: 'مسار غير معروف' });
+}
+
+function serveStatic(req, res, url) {
+  let rel = decodeURIComponent(url.pathname);
+  if (rel === '/' || rel === '') rel = '/index.html';
+  let filePath;
+  if (rel.startsWith('/uploads/')) {
+    filePath = path.join(UPLOAD_DIR, rel.replace('/uploads/', ''));
+  } else {
+    filePath = path.join(PUBLIC_DIR, rel);
+  }
+  if (!filePath.startsWith(PUBLIC_DIR) && !filePath.startsWith(UPLOAD_DIR)) {
+    res.writeHead(403);
+    return res.end('forbidden');
+  }
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('مش موجود');
+    }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream' });
+    res.end(data);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://localhost:${PORT}`);
+  try {
+    if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
+    return serveStatic(req, res, url);
+  } catch (e) {
+    return sendJson(res, 500, { error: e.message });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log('');
+  console.log('  توصيلة — الشريحة الأولى شغالة');
+  console.log('  افتح في المتصفح:  http://localhost:' + PORT);
+  console.log('  قاعدة البيانات:   ' + DB_PATH);
+  console.log('');
+});
