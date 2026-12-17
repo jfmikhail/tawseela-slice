@@ -399,6 +399,17 @@ function merchantPublished() {
   );
 }
 
+const STEP_ORDER = ['published', 'assigned', 'on_way', 'completed'];
+const STEP_LABEL = { published: 'منشور', assigned: 'معيّن', on_way: 'في الطريق', completed: 'مكتمل' };
+
+function stepper(status) {
+  const idx = STEP_ORDER.indexOf(status === 'pending_support' ? 'on_way' : status);
+  return `<div class="steps">${STEP_ORDER.map((s, i) => `<span class="step-dot ${i <= idx ? 'on' : ''}"></span>`).join('')}</div>
+    <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--muted);font-weight:800">
+      ${STEP_ORDER.map((s, i) => `<span style="color:${i <= idx ? 'var(--gold-dark)' : 'var(--muted)'}">${STEP_LABEL[s]}</span>`).join('')}
+    </div>`;
+}
+
 function merchantDetail() {
   const o = S.data.merchantOrders.find((x) => x.id === S.merchant.orderId) || S.data.merchantOrders[0];
   if (!o) return shell('<div class="empty">مفيش أوردر</div>', 'list');
@@ -418,6 +429,12 @@ function merchantDetail() {
        <div><h2 class="page-title" style="margin:0">${o.number}</h2>
        <p class="page-sub">${shipmentLabel(o)} · ${o.size || ''}</p></div>
        ${statusChip(o.status)}
+     </div>
+
+     <div class="card">
+       ${stepper(o.status)}
+       ${o.last_location ? `<div class="kv" style="margin-top:6px"><span>آخر موقع للمندوب</span><b>${timeOf(o.last_location.at)}</b></div>` : ''}
+       <a class="btn ghost small" style="display:block;text-align:center;margin-top:8px;text-decoration:none" href="/track/${o.tracking_token}" target="_blank">صفحة تتبع المستلم</a>
      </div>
 
      <div class="card">
@@ -873,6 +890,11 @@ function courierTrip() {
       `<h2 class="page-title">الرحلة الحالية</h2>
        <p class="page-sub">${o.number} · في الطريق للعميل</p>
        ${courierCard(o, false)}
+       <div class="card">
+         <div class="card-head"><span class="card-title">تحديث الموقع</span><span class="card-label">${o.last_location ? 'آخر تحديث ' + timeOf(o.last_location.at) : 'لسه مفيش تحديث'}</span></div>
+         <button class="btn ghost small" id="pingLoc" style="width:100%">ابعت موقعي الحالي</button>
+         <div class="notice" style="margin-top:8px">في المنتج بيتبعت تلقائي كل ٥ دقايق أثناء الرحلة (قرار ٧١) — هنا زرار يدوي للمحاكاة.</div>
+       </div>
        <button class="btn" id="toDeliver">وصلت — تسليم</button>
        <div style="height:6px"></div>`,
       'mine'
@@ -1011,6 +1033,19 @@ function bindCourier(root) {
         S.courier.view = 'trip';
         renderCourier();
         toast('تم الاستلام — أنت في الطريق');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  const ping = root.querySelector('#pingLoc');
+  if (ping)
+    ping.addEventListener('click', async () => {
+      const o = currentTrip();
+      try {
+        await api(`/api/orders/${o.id}/location`, { lat: o.drop_lat + (Math.random() - 0.5) * 0.01, lng: o.drop_lng + (Math.random() - 0.5) * 0.01 });
+        await refresh();
+        renderCourier();
+        toast('الموقع اتبعت');
       } catch (e) {
         toast(e.message, true);
       }

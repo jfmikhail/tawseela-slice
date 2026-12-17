@@ -76,6 +76,7 @@ function getOrder(id) {
   const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
   if (!order) return null;
   order.events = db.prepare(`SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC`).all(id);
+  order.last_location = db.prepare(`SELECT at, lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(id) || null;
   return order;
 }
 
@@ -171,6 +172,37 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
 
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/location$/.test(url.pathname)) {
+    const id = Number(url.pathname.split('/')[3]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const b = await readBody(req);
+    const lat = Number(b.lat), lng = Number(b.lng);
+    if (!lat || !lng) return sendJson(res, 400, { error: 'إحداثيات غير صحيحة' });
+    db.prepare(`INSERT INTO order_locations (order_id, at, lat, lng) VALUES (?, ?, ?, ?)`).run(id, nowIso(), lat, lng);
+    logEvent(id, 'location', 'courier', 'تحديث موقع المندوب أثناء الرحلة');
+    return sendJson(res, 201, { ok: true });
+  }
+
+  if (req.method === 'GET' && url.pathname.startsWith('/api/track/')) {
+    const token = url.pathname.split('/').pop();
+    const order = db.prepare(`SELECT * FROM orders WHERE tracking_token = ?`).get(token);
+    if (!order) return sendJson(res, 404, { error: 'الرابط مش صحيح' });
+    const courier = order.courier_id ? db.prepare(`SELECT name, phone, rating FROM couriers WHERE id = ?`).get(order.courier_id) : null;
+    const events = db.prepare(`SELECT at, type, text FROM order_events WHERE order_id = ? ORDER BY id`).all(order.id);
+    const lastLoc = db.prepare(`SELECT at, lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(order.id) || null;
+    return sendJson(res, 200, {
+      order: {
+        number: order.number, status: order.status, shipment_type: order.shipment_type,
+        drop_name: order.drop_name, drop_address: order.drop_address,
+        distance_km: order.distance_km, price: order.agreed_price || order.suggested_price,
+        cod_amount: order.cod_amount, delivery_code: order.delivery_code,
+        merchant: order.pickup_name, merchant_phone: order.pickup_phone,
+      },
+      courier, events, last_location: lastLoc,
+    });
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
     return sendJson(res, 200, bootstrap());
   }
@@ -226,6 +258,7 @@ async function handleApi(req, res, url) {
       pickup_code: newCode(),
       delivery_code: newCode(),
       created_at: nowIso(),
+      tracking_token: require('node:crypto').randomBytes(8).toString('hex'),
     };
     const names = Object.keys(cols);
     const info = db
@@ -313,6 +346,7 @@ async function handleApi(req, res, url) {
 
 function serveStatic(req, res, url) {
   let rel = decodeURIComponent(url.pathname);
+  if (rel.startsWith('/track/')) rel = '/track.html';
   if (rel === '/' || rel === '') rel = '/index.html';
   let filePath;
   if (rel.startsWith('/uploads/')) {

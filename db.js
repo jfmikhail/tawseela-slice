@@ -167,6 +167,14 @@ CREATE TABLE IF NOT EXISTS offers (
   decided_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS order_locations (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  at TEXT NOT NULL,
+  lat REAL NOT NULL,
+  lng REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -177,6 +185,10 @@ CREATE TABLE IF NOT EXISTS meta (
 // التهيئة الأولى: تاجر + مندوب + سجل عملاء + دفتر عناوين
 // (كلها بيانات تجريبية محلية للشريحة)
 // ---------------------------------------------------------------------------
+{
+  const cols = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
+  if (!cols.includes('tracking_token')) db.exec('ALTER TABLE orders ADD COLUMN tracking_token TEXT');
+}
 for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
   const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
   if (!cols.includes(col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} INTEGER`);
