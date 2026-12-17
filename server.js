@@ -845,6 +845,33 @@ async function handleApi(req, res, url) {
     return res.end('\ufeff' + head + '\n' + body + '\n');
   }
 
+  // تصدير A17 وA16 (قرار ١٢٩/١٣٨)
+  if (req.method === 'GET' && url.pathname === '/api/support/reports.csv') {
+    const head = 'المؤشر,القيمة';
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const v = (q) => db.prepare(q).get().n;
+    const rows = [
+      ['طلبات النهارده', v(`SELECT COUNT(*) AS n FROM orders WHERE created_at >= '${dayStart.toISOString()}'`)],
+      ['إجمالي الطلبات', v(`SELECT COUNT(*) AS n FROM orders`)],
+      ['مكتملة', v(`SELECT COUNT(*) AS n FROM orders WHERE status = 'completed'`)],
+      ['مرتجعة', v(`SELECT COUNT(*) AS n FROM orders WHERE status = 'returned'`)],
+      ['ملغية', v(`SELECT COUNT(*) AS n FROM orders WHERE status = 'cancelled'`)],
+    ];
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="tawseela-reports.csv"' });
+    return res.end('\ufeff' + head + '\n' + rows.map((r) => r.join(',')).join('\n') + '\n');
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/support/audit.csv') {
+    const entries = db.prepare(`SELECT * FROM audit_log ORDER BY id DESC`).all();
+    const head = 'الوقت,المنفّذ,الإجراء,الهدف,قبل,بعد,ملاحظة';
+    const body = entries
+      .map((e) => [e.at, e.actor, e.action, `${e.target_type || ''} ${e.target_id || ''}`.trim(), e.before_value || '', e.after_value || '', e.note || ''].join(','))
+      .join('\n');
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="tawseela-audit.csv"' });
+    return res.end('\ufeff' + head + '\n' + body + '\n');
+  }
+
   // ---------------------------------------------------------------- A12 إعدادات المنصة
   if (req.method === 'GET' && url.pathname === '/api/support/settings') {
     const rows = db.prepare(`SELECT * FROM platform_settings ORDER BY key`).all();

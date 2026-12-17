@@ -3795,7 +3795,7 @@ function renderSupportReports(root, tabs) {
     </div>
     <div class="card">
       ${row('GMV (أجرة الأوردرات المكتملة)', money(r.gmv))}
-      ${row('الكاش اللي اتحصّل', money(r.cash_in_transit))}
+      ${row('الكاش اللي اتحصّل', `<a href="#" id="cashToFinance">${money(r.cash_in_transit)}</a>`)}
       ${row('تأكيد بالكود', ar(r.confirmed_by_code))}
       ${row('تأكيد يدوي من الدعم', ar(r.confirmed_manual))}
       <span class="hint">التأكيد اليدوي بيتحسب «بدون كود» (قرار ١١٠).</span>
@@ -3808,9 +3808,19 @@ function renderSupportReports(root, tabs) {
             `<div class="kv"><span>${c.name}</span><b>${ar(c.completed)} مكتمل · ${ar(c.returned)} مرتجع · ${money(c.earnings)}</b></div>`
         )
         .join('')}
+    </div>
+    <div class="chip-grid" style="margin-top:10px">
+      <a class="chip-btn" href="/api/support/reports.csv" download>تصدير التقارير CSV</a>
     </div>`
   );
   bindSupportTabs(root);
+  const cash = root.querySelector('#cashToFinance');
+  if (cash)
+    cash.addEventListener('click', (e) => {
+      e.preventDefault();
+      supportTab = 'finance';
+      loadFinance();
+    });
 }
 
 // A12 — إعدادات المنصة (قرارات ٩٨/٩٩/١٠٠/١٠٦/١٨٥)
@@ -3999,7 +4009,8 @@ function renderSupportAudit(root, tabs) {
     tabs,
     'سجل التدقيق',
     'الإجراءات الإدارية بس — بالأسماء والقيمة قبل وبعد والوقت (قرار ٩٢).',
-    rows || '<div class="empty">' + ICON.empty + '<div>مفيش إجراءات مسجلة لسه.</div></div>'
+    (rows || '<div class="empty">' + ICON.empty + '<div>مفيش إجراءات مسجلة لسه.</div></div>') +
+      '<div class="chip-grid" style="margin-top:10px"><a class="chip-btn" href="/api/support/audit.csv" download>تصدير السجل CSV</a></div>'
   );
   bindSupportTabs(root);
 }
