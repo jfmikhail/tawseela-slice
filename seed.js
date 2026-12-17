@@ -429,6 +429,14 @@ function seedDemo(db, opts = {}) {
   event(o9, 4 * H, 'picked_up', 'courier', 'المندوب استلم الطرد');
   event(o9, 45 * 60 * 1000, 'problem', 'courier', 'المستلم مش بيرد على التليفون وأنا واقف على الباب من نص ساعة');
 
+  // ---- تذكرة دعم مفتوحة من أول ما الديمو يفتح (قرار ٥٧): المندوب مش قادر يوصل
+  db.prepare(`UPDATE orders SET call_attempts = 6, arrived_at = ? WHERE id = ?`).run(at(50 * 60 * 1000), o9);
+  db.prepare(`INSERT INTO tickets (order_id, kind, status, opened_by, opened_at) VALUES (?, 'cannot_reach', 'open', 2, ?)`).run(
+    o9,
+    at(45 * 60 * 1000)
+  );
+  event(o9, 45 * 60 * 1000, 'cannot_reach', 'courier', 'المندوب مش قادر يوصل — تذكرة دعم اتفتحت تلقائيًا');
+
   // ---- حركات المحافظ على الأوردر المكتمل والمرتجع
   const w = (userId, role) =>
     db.prepare(`SELECT id FROM wallets WHERE user_id = ? AND role = ?`).get(userId, role).id;

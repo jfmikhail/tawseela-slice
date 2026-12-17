@@ -296,14 +296,27 @@ function ensureMessagesTable() {
 }
 ensureMessagesTable();
 
-// قرار ٢٧: حجب أرقام الموبايل قبل قبول العرض في الاتجاهين
+// قرار ٢٧ / ١٦٧: حجب أرقام الموبايل وروابط الدفع الخارجية قبل قبول العرض في الاتجاهين
+// بيشتغل كمان على الأرقام العربي-هندي (٠١٢٣…) عشان محدش يلف من الحجب
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+function toLatinDigits(text) {
+  return String(text).replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)));
+}
+
 function maskPhones(text) {
   let masked = false;
-  const out = String(text).replace(/(\+?\d[\d\s\-]{7,}\d)/g, (m) => {
+  let out = toLatinDigits(text);
+  // أرقام موبايل/محافظ (٨ أرقام أو أكتر متتالية مع مسافات أو شرط)
+  out = out.replace(/(\+?\d[\d\s\-]{7,}\d)/g, (m) => {
     const digits = m.replace(/\D/g, '');
     if (digits.length < 8) return m;
     masked = true;
     return '••••••••';
+  });
+  // روابط خارجية (دفع أو أي لينك بره التطبيق)
+  out = out.replace(/\b((https?:\/\/|www\.)[^\s]+)/gi, () => {
+    masked = true;
+    return '🔗 لينك محجوب';
   });
   return { text: out, masked };
 }

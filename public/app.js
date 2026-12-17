@@ -661,7 +661,7 @@ function merchantDetail() {
        <div class="kv"><span>الاستلام</span><b>${o.pickup_address}</b></div>
        <div class="kv"><span>التسليم</span><b>${o.drop_name} — ${o.drop_address}</b></div>
        <div class="kv"><span>الهاتف</span><b dir="ltr">${o.drop_phone}</b></div>
-       <div class="kv"><span>السعر المتفق عليه</span><b>${money(o.agreed_price || o.suggested_price)}</b></div>
+       <div class="kv"><span>${o.agreed_price ? 'السعر المتفق عليه' : 'السعر المقترح'}</span><b>${money(o.agreed_price || o.suggested_price)}</b></div>
        <div class="kv"><span>الدفع</span><b>${paymentLabel(o)}</b></div>
        <div class="kv"><span>الضمان</span><b>${o.guaranteed ? 'مفعّل — تكلفة ' + money(o.insurance_cost) : 'مش مفعّل'}</b></div>
      </div>
@@ -720,7 +720,7 @@ function merchantDetail() {
      ${
        o.status === 'published' && !(S.merchant.offers || []).some((x) => x.status === 'pending')
          ? `<div class="card">
-              <div class="card-head"><span class="card-title">مفيش عروض لسه</span><span class="chip">قرار ٦٥</span></div>
+              <div class="card-head"><span class="card-title">مفيش عروض لسه</span><span class="chip gray">نصيحة</span></div>
               <span class="hint">جرّب ترفع السعر المقترح ١٠–٢٠٪ عشان يجذب مناديب أسرع.</span>
               <div class="row2" style="margin-top:8px">
                 <button class="btn small" data-raise="15">ارفع ١٥٪</button>
