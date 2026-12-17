@@ -150,6 +150,36 @@ function ensureBellColumn() {
 }
 ensureBellColumn();
 
+function haversineKm(a, b) {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const la1 = (a.lat * Math.PI) / 180;
+  const la2 = (b.lat * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)) * 10) / 10;
+}
+
+function ensureAddressColumns() {
+  try {
+    db.prepare(`ALTER TABLE orders ADD COLUMN pickup_address_id INTEGER`).run();
+  } catch (e) {
+    /* موجود */
+  }
+  try {
+    db.prepare(`ALTER TABLE customers ADD COLUMN distance_km REAL`).run();
+  } catch (e) {
+    /* موجود */
+  }
+  // مسافة كل عنوان عميل من عنوان التاجر الافتراضي — بتتحسب مرة وتتخزن مربوطة بالعنوان
+  const def = db.prepare(`SELECT * FROM pickup_addresses WHERE merchant_id = 1 ORDER BY is_default DESC, id LIMIT 1`).get();
+  if (!def || def.lat == null) return;
+  const rows = db.prepare(`SELECT id, lat, lng FROM customers WHERE lat IS NOT NULL AND lng IS NOT NULL`).all();
+  const upd = db.prepare(`UPDATE customers SET distance_km = ? WHERE id = ?`);
+  for (const c of rows) upd.run(haversineKm({ lat: def.lat, lng: def.lng }, { lat: c.lat, lng: c.lng }), c.id);
+}
+ensureAddressColumns();
+
 function ensureSignatureColumn() {
   try {
     db.prepare(`ALTER TABLE orders ADD COLUMN signature TEXT`).run();
@@ -548,6 +578,7 @@ async function handleApi(req, res, url) {
       pickup_address: b.pickup_address,
       pickup_lat: pickupLat,
       pickup_lng: pickupLng,
+      pickup_address_id: b.pickup_address_id ? Number(b.pickup_address_id) : null,
       drop_name: b.drop_name,
       drop_phone: b.drop_phone,
       drop_address: b.drop_address,

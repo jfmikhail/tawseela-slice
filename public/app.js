@@ -460,6 +460,7 @@ function merchantAddr() {
         <div class="kv"><span>العنوان</span><b>${d.drop.address || d.customer.address_text}</b></div>
         <div class="kv"><span>الدور / الشقة</span><b>${d.drop.building || d.customer.building || '—'}</b></div>
         <div class="kv"><span>علامة مميزة</span><b>${d.drop.landmark || d.customer.landmark || '—'}</b></div>
+        ${d.customer.distance_km != null ? `<div class="kv"><span>المسافة من المحل</span><b>${ar(d.customer.distance_km)} كم</b></div>` : ''}
       </div>`
          : `<div class="card">
         <div class="card-head"><span class="card-title">إضافة عميل جديد</span></div>
@@ -1171,6 +1172,29 @@ function amountsCard(o) {
     </div>`;
 }
 
+function routeSketch(o) {
+  if (o.pickup_lat == null || o.drop_lat == null) return '';
+  const w = 300;
+  const h = 130;
+  const pad = 28;
+  const latSpan = o.drop_lat - o.pickup_lat || 0.001;
+  const lngSpan = o.drop_lng - o.pickup_lng || 0.001;
+  const x1 = pad;
+  const y1 = pad;
+  const x2 = w - pad;
+  const y2 = h - pad;
+  const midX = (x1 + x2) / 2 + (lngSpan > 0 ? 14 : -14);
+  const midY = (y1 + y2) / 2 - 10;
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="130" role="img" aria-label="مسار الاستلام والتسليم">
+    <rect x="0" y="0" width="${w}" height="${h}" rx="14" fill="#f7f1e4" stroke="#e6dcc8" stroke-dasharray="4 4"/>
+    <path d="M${x1} ${y1} Q ${midX} ${midY} ${x2} ${y2}" fill="none" stroke="#c8a75e" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round"/>
+    <circle cx="${x1}" cy="${y1}" r="6" fill="#1d2b4f"/>
+    <circle cx="${x2}" cy="${y2}" r="6" fill="#c8a75e"/>
+    <text x="${x1 + 10}" y="${y1 - 8}" font-size="11" font-weight="700" fill="#1d2b4f">استلام</text>
+    <text x="${x2 - 46}" y="${y2 + 20}" font-size="11" font-weight="700" fill="#8a7434">تسليم</text>
+  </svg>`;
+}
+
 function offerWindowEnd(o) {
   if (!o || !o.created_at) return '—';
   const end = new Date(new Date(o.created_at).getTime() + 7 * 24 * 60 * 60 * 1000);
@@ -1201,6 +1225,7 @@ function courierCard(o, withButton) {
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
     <div class="kv"><span>الطرد</span><b>${ar(o.weight_kg)} كجم · ${o.size || '—'}</b></div>
     <div class="kv"><span>مفتوح للعروض لحد</span><b>${offerWindowEnd(o)}</b></div>
+    ${routeSketch(o)}
     ${
       o.pickup_lat != null && o.drop_lat != null
         ? `<a class="btn ghost small" style="display:block;text-align:center;margin-top:6px;text-decoration:none" target="_blank" rel="noopener"
