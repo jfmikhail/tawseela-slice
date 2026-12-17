@@ -119,7 +119,9 @@ CREATE TABLE IF NOT EXISTS users (
   shop_name TEXT,
   work_area TEXT,
   status TEXT NOT NULL DEFAULT 'active',
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  admin_role TEXT,
+  bell_seen_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS otp_codes (
@@ -455,6 +457,23 @@ CREATE TABLE IF NOT EXISTS order_messages (
   at TEXT NOT NULL
 );
 
+-- أكواد الخصم والحملات (A13): إدارة بس في الشريحة — التطبيق على الأوردر مش موصّل لسه
+CREATE TABLE IF NOT EXISTS discount_codes (
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL DEFAULT 'percent',
+  value REAL NOT NULL DEFAULT 0,
+  min_order REAL NOT NULL DEFAULT 0,
+  max_uses INTEGER NOT NULL DEFAULT 0,
+  used INTEGER NOT NULL DEFAULT 0,
+  expires_at TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  note TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT
+);
+
 -- اشتراكات إشعارات الويب (Web Push): صف لكل جهاز/متصفح مسجّل للمستخدم
 CREATE TABLE IF NOT EXISTS push_subs (
   id INTEGER PRIMARY KEY,
@@ -502,6 +521,12 @@ CREATE TABLE IF NOT EXISTS vapid_keys (
     ['signature', 'TEXT'],
   ]) {
     ensure('orders', col, type);
+  }
+  for (const [col, type] of [
+    ['admin_role', 'TEXT'],
+    ['bell_seen_at', 'TEXT'],
+  ]) {
+    ensure('users', col, type);
   }
   for (const [col, type] of [
     ['loser', 'TEXT'],

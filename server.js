@@ -646,6 +646,10 @@ function bootstrap(user) {
     myWithdrawals: user ? db.prepare(`SELECT * FROM withdrawals WHERE user_id = ? ORDER BY id DESC LIMIT 10`).all(user.id) : [],
     // مفاتيح المنصة اللي الواجهة بتتصرف عليها (قرار ٩٨)
     flags: { wallet_enabled: settingOn('wallet_enabled'), guarantee_enabled: settingOn('guarantee_enabled') },
+    discounts:
+      user && (user.role === 'manager' || user.admin_role === 'manager')
+        ? db.prepare(`SELECT * FROM discount_codes ORDER BY id DESC`).all()
+        : [],
     tickets,
     courierTicket,
     noCodeWatch: noCodeWatch(),
@@ -702,6 +706,66 @@ async function handleApi(req, res, url) {
     if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
     db.prepare(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL`).run(nowIso(), me.id);
     return sendJson(res, 200, { ok: true });
+  }
+
+  // ---- A13: أكواد الخصم والحملات (إدارة — المدير بس)
+  const managerOnly = (me) => !!(me && (me.role === 'manager' || me.admin_role === 'manager'));
+
+  if (req.method === 'GET' && url.pathname === '/api/support/discounts') {
+    const me = auth.currentUser(req);
+    if (!managerOnly(me)) return sendJson(res, 403, { error: 'أكواد الخصم للمدير بس (قرار ٩٢/١٣٧)' });
+    return sendJson(res, 200, { codes: db.prepare(`SELECT * FROM discount_codes ORDER BY id DESC`).all() });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/support/discounts') {
+    const me = auth.currentUser(req);
+    if (!managerOnly(me)) return sendJson(res, 403, { error: 'أكواد الخصم للمدير بس (قرار ٩٢/١٣٧)' });
+    const b = await readBody(req);
+    const code = String(b.code || '').trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,20}$/.test(code)) return sendJson(res, 400, { error: 'الكود ٣–٢٠ حرف/رقم إنجليزي بدون مسافات' });
+    const kind = b.kind === 'fixed' ? 'fixed' : 'percent';
+    const value = Number(b.value);
+    if (!(value > 0)) return sendJson(res, 400, { error: 'قيمة الخصم لازم تكون أكبر من صفر' });
+    if (kind === 'percent' && value > 100) return sendJson(res, 400, { error: 'النسبة لازم تكون ١٠٠٪ أو أقل' });
+    if (db.prepare(`SELECT id FROM discount_codes WHERE code = ?`).get(code)) {
+      return sendJson(res, 409, { error: 'الكود موجود بالفعل' });
+    }
+    const info = db
+      .prepare(
+        `INSERT INTO discount_codes (code, kind, value, min_order, max_uses, used, expires_at, active, note, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, 0, ?, 1, ?, ?, ?)`
+      )
+      .run(code, kind, value, Number(b.min_order || 0), Number(b.max_uses || 0), b.expires_at || null, String(b.note || '').trim() || null, me.name || 'manager', nowIso());
+    audit(
+      'manager',
+      'discount_created',
+      'discount',
+      Number(info.lastInsertRowid),
+      null,
+      `كود ${code} — خصم ${kind === 'percent' ? arabize(String(value)) + '٪' : arabize(String(value)) + ' ج'}`,
+      String(b.note || '').trim()
+    );
+    return sendJson(res, 200, { ok: true, id: Number(info.lastInsertRowid), codes: db.prepare(`SELECT * FROM discount_codes ORDER BY id DESC`).all() });
+  }
+
+  if (req.method === 'POST' && /^\/api\/support\/discounts\/\d+\/toggle$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!managerOnly(me)) return sendJson(res, 403, { error: 'أكواد الخصم للمدير بس (قرار ٩٢/١٣٧)' });
+    const did = Number(url.pathname.split('/')[4]);
+    const row = db.prepare(`SELECT * FROM discount_codes WHERE id = ?`).get(did);
+    if (!row) return sendJson(res, 404, { error: 'الكود مش موجود' });
+    const next = row.active ? 0 : 1;
+    db.prepare(`UPDATE discount_codes SET active = ?, updated_at = ? WHERE id = ?`).run(next, nowIso(), did);
+    audit(
+      'manager',
+      next ? 'discount_activated' : 'discount_deactivated',
+      'discount',
+      did,
+      row.active ? 'شغّال' : 'موقوف',
+      next ? 'شغّال' : 'موقوف',
+      row.code
+    );
+    return sendJson(res, 200, { ok: true, active: !!next, codes: db.prepare(`SELECT * FROM discount_codes ORDER BY id DESC`).all() });
   }
 
   // ---- إشعارات الويب (Web Push): مفتاح VAPID + تسجيل/إلغاء اشتراك الجهاز

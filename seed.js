@@ -129,6 +129,34 @@ function seedDemo(db, opts = {}) {
   });
   event(o1, 25 * 60 * 1000, 'published', 'merchant', 'التاجر نشر الأوردر TW-1-226');
 
+  // ١ب) منشور ومضمون — عشان المندوب يشوف «المطلوب حجزه من محفظتك» على الكارت قبل ما يقدّم عرض (قرار ٨٦)
+  const o1b = mk({
+    number: 'TW-1-235',
+    status: 'published',
+    shipment_type: 'جهاز إلكتروني',
+    size: 'كبير',
+    weight_kg: 6,
+    declared_value: 2500,
+    payment_status: 'cod',
+    cod_amount: 900,
+    guaranteed: 1,
+    insurance_cost: 13,
+    handling_tags: 'قابل للكسر,ممنوع الميل',
+    handling_note: 'الجهاز ملفوف فقاعات — ما تحطش حاجة فوقه',
+    drop_name: 'هدى سمير',
+    drop_phone: '01234567801',
+    drop_address: 'المعادي، شارع ٩، عمارة ٢٢',
+    drop_building: 'الدور ٢',
+    drop_landmark: 'جنب صيدلية العزبي',
+    drop_lat: 29.9602,
+    drop_lng: 31.2569,
+    distance_km: 11.7,
+    duration_min: 34,
+    suggested_price: 58,
+    created_at: at(40 * 60 * 1000),
+  });
+  event(o1b, 40 * 60 * 1000, 'published', 'merchant', 'التاجر نشر الأوردر TW-1-235 بالضمان');
+
   // ٢) منشور وعليه عروض معلّقة — التفاوض والعرض المضاد
   const o2 = mk({
     number: 'TW-1-227',
@@ -440,8 +468,22 @@ function seedDemo(db, opts = {}) {
   event(o9, 4 * H, 'picked_up', 'courier', 'المندوب استلم الطرد');
   event(o9, 45 * 60 * 1000, 'problem', 'courier', 'المستلم مش بيرد على التليفون وأنا واقف على الباب من نص ساعة');
 
+  // ---- أكواد الخصم (A13): واحد شغّال وواحد موقوف عشان الشاشة تبان حية من أول فتحة
+  db.exec(`DELETE FROM discount_codes;`);
+  {
+    const ins = db.prepare(
+      `INSERT INTO discount_codes (code, kind, value, min_order, max_uses, used, expires_at, active, note, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'طارق المدير', ?)`
+    );
+    ins.run('EID25', 'percent', 25, 0, 100, 12, null, 1, 'حملة عيد — ٢٥٪ على أول أوردر', at(3 * D));
+    ins.run('WELCOME50', 'fixed', 50, 200, 0, 34, at(20 * D), 0, 'ترحيبي — ٥٠ ج لحد ما ينتهي', at(10 * D));
+  }
+
   // ---- إعادة ضبط العقوبات عشان الديمو يبدأ نضيف
-  db.prepare(`UPDATE users SET penalty_type = NULL, penalty_reason = NULL, penalty_until = NULL`).run();
+  // إعادة الضبط بترجّع الجرس زي الجديد: كل الإشعارات المزروعة تبقى «غير مقروءة» بعد الإعادة
+  db.prepare(
+    `UPDATE users SET penalty_type = NULL, penalty_reason = NULL, penalty_until = NULL, bell_seen_at = NULL`
+  ).run();
 
   // ---- أدلة النزاع على TW-1-232 (قرار ١٠٥): شات + مسار موقع + صور استلام/تسليم
   try {

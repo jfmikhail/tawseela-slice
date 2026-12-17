@@ -671,7 +671,8 @@ function merchantReview() {
        </div>
        <div class="kv"><span>القيمة المعلنة</span><b>${d.declared_value ? money(d.declared_value) : 'مش محددة'}</b></div>
        <div class="kv"><span>تكلفة الضمان</span><b>${d.guarantee ? money(insuranceCost(d.declared_value)) : '—'}</b></div>
-       <span class="hint">١.٥٪ من القيمة المعلنة + ١ ج لكل ١٠٠٠ ج. بتتخصم من محفظتك وقت التفعيل، والمندوب بيحجز القيمة من رصيده لحد التسليم.</span>
+       <div class="kv"><span>لو الطرد رجع (مرتجع)</span><b>١٫٥ × الأجرة = ${money(Math.round(Number(d.price || q.price || 0) * 1.5 * 100) / 100)}</b></div>
+       <span class="hint">١٫٥٪ من القيمة المعلنة + ١ ج لكل ١٠٠٠ ج. بتتخصم من محفظتك وقت التفعيل، والمندوب بيحجز القيمة من رصيده لحد التسليم. وفي حالة المرتجع أجرة الإرجاع ١٫٥ ضعف الأجرة العادية.</span>
        ${d.declared_value ? '' : '<div class="notice" style="margin-top:8px">لازم تحدد القيمة المعلنة في خطوة الشحنة الأول عشان تقدر تفعّل الضمان.</div>'}
      </div>
 
@@ -1621,6 +1622,7 @@ function courierCard(o, withButton) {
     <div class="kv"><span>المسافة</span><b>${ar(o.distance_km)} كم · ${ar(o.duration_min)} دقيقة</b></div>
     <div class="kv"><span>السعر</span><b>${money(o.suggested_price)}</b></div>
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
+    ${o.guaranteed ? `<div class="kv"><span>مطلوب حجزه من محفظتك</span><b>${money(o.declared_value)}</b></div>` : ''}
     <div class="kv"><span>الطرد</span><b>${ar(o.weight_kg)} كجم · ${o.size || '—'}</b></div>
     ${['published', 'offers'].includes(o.status) ? `<div class="kv"><span>نافذة العروض</span><b>${offerWindowLeft(o)} · ${ar(o.offers_count || 0)} عرض</b></div>` : ''}
     ${routeSketch(o)}
@@ -2106,7 +2108,7 @@ function staticPage(role, kind) {
 }
 
 // أرقام التقييم بتتعرض باللاتيني: الرقم ٥ في خط Cairo بيتشابه مع ٠
-const starNum = (v) => (v === null || v === undefined || v === '' ? '—' : String(v));
+const starNum = (v) => (v === null || v === undefined || v === '' ? '—' : arNum(v));
 
 function ratingStarsRow(n) {
   return [1, 2, 3, 4, 5]
@@ -3146,6 +3148,7 @@ function renderSupport() {
       <button class="chip-btn ${supportTab === 'reports' ? 'on' : ''}" data-stab="reports">التقارير</button>
       <button class="chip-btn ${supportTab === 'settings' ? 'on' : ''}" data-stab="settings">الإعدادات</button>
       <button class="chip-btn ${supportTab === 'broadcast' ? 'on' : ''}" data-stab="broadcast">البث</button>
+      ${isManager() ? `<button class="chip-btn ${supportTab === 'discounts' ? 'on' : ''}" data-stab="discounts">أكواد الخصم</button>` : ''}
       <button class="chip-btn ${supportTab === 'users' ? 'on' : ''}" data-stab="users">المستخدمون</button>
       <button class="chip-btn ${supportTab === 'audit' ? 'on' : ''}" data-stab="audit">سجل التدقيق</button>
     </div>`;
@@ -3163,6 +3166,7 @@ function renderSupport() {
   if (supportTab === 'reports') return renderSupportReports(root, tabs);
   if (supportTab === 'settings') return renderSupportSettings(root, tabs);
   if (supportTab === 'broadcast') return renderSupportBroadcast(root, tabs);
+  if (supportTab === 'discounts' && isManager()) return renderSupportDiscounts(root, tabs);
   if (supportTab === 'users') return renderSupportUsers(root, tabs);
   if (supportTab === 'audit') return renderSupportAudit(root, tabs);
   const q = S.data.supportQueue;
@@ -4451,7 +4455,7 @@ function renderCourierFile(root, tabs) {
             ? f.ratings
                 .map(
                   (r) =>
-                    `<div class="kv"><span>${r.from === 'merchant' ? 'تقييم التجار' : r.from === 'customer' ? 'تقييم العملاء' : 'تقييم المناديب'}</span><b dir="ltr">${r.avg} ★ · ${r.count}</b></div>`
+                    `<div class="kv"><span>${r.from === 'merchant' ? 'تقييم التجار' : r.from === 'customer' ? 'تقييم العملاء' : 'تقييم المناديب'}</span><b dir="ltr">${arNum(r.avg)} ★ · ${ar(r.count)}</b></div>`
                 )
                 .join('')
             : '<span class="hint">مفيش تقييمات لسه.</span>'
@@ -4654,6 +4658,87 @@ function renderSupportSettings(root, tabs) {
 }
 
 // A14 — الإشعارات والبث (قرار ١٣٦)
+// A13 — أكواد الخصم والحملات (قرار ٩٢/١٣٧): إدارة للمدير بس
+function renderSupportDiscounts(root, tabs) {
+  const codes = (S.data && S.data.discounts) || [];
+  const rows = codes.length
+    ? codes
+        .map((c) => {
+          const val = c.kind === 'percent' ? `${arNum(c.value)}٪` : money(c.value);
+          const used = c.max_uses ? `${ar(c.used)} من ${ar(c.max_uses)}` : `${ar(c.used)} مرة (مفتوح)`;
+          return `<div class="card tight">
+        <div class="card-head"><b style="font-size:12px" dir="ltr">${c.code}</b>${c.active ? '<span class="chip green">شغّال</span>' : '<span class="chip">موقوف</span>'}</div>
+        <div class="kv"><span>قيمة الخصم</span><b>${val}</b></div>
+        <div class="kv"><span>أقل أوردر</span><b>${c.min_order ? money(c.min_order) : 'مفيش حد'}</b></div>
+        <div class="kv"><span>الاستخدام</span><b>${used}</b></div>
+        <div class="kv"><span>ينتهي في</span><b>${c.expires_at ? arDate(c.expires_at) : 'مفتوح'}</b></div>
+        ${c.note ? `<div class="hint" style="display:block;margin:2px 0 6px">${c.note}</div>` : ''}
+        <button class="btn ghost small" style="margin-top:7px" data-discount-toggle="${c.id}">${c.active ? 'إيقاف الكود' : 'تشغيل الكود'}</button>
+      </div>`;
+        })
+        .join('')
+    : '<div class="empty">' + ICON.empty + '<div>مفيش أكواد خصم لسه.<br>اعمل أول كود من الفورم تحت.</div></div>';
+
+  root.innerHTML = supportPage(
+    tabs,
+    'أكواد الخصم والحملات',
+    'المدير بس (قرار ٩٢/١٣٧). كل كود له نوع وقيمة وحد استخدامات وتاريخ انتهاء، وأي إنشاء أو إيقاف بيتسجل في سجل التدقيق.',
+    `${rows}
+     <div class="card">
+       <div class="card-head"><span class="card-title">كود جديد</span></div>
+       <div class="row2">
+         <div class="field"><label>الكود</label><input id="dcCode" dir="ltr" placeholder="EID25" /></div>
+         <div class="field"><label>النوع</label><select id="dcKind"><option value="percent">نسبة ٪</option><option value="fixed">مبلغ ثابت</option></select></div>
+       </div>
+       <div class="row2" style="margin-top:8px">
+         <div class="field"><label>القيمة</label><input id="dcValue" type="text" inputmode="decimal" placeholder="١٠" /></div>
+         <div class="field"><label>أقل أوردر (ج)</label><input id="dcMin" type="text" inputmode="decimal" placeholder="٠" /></div>
+       </div>
+       <div class="row2" style="margin-top:8px">
+         <div class="field"><label>أقصى استخدامات (٠ = مفتوح)</label><input id="dcMax" type="text" inputmode="numeric" placeholder="٠" /></div>
+         <div class="field"><label>ينتهي في (اختياري)</label><input id="dcExp" type="date" dir="ltr" /></div>
+       </div>
+       <div class="field" style="margin-top:8px"><label>ملاحظة</label><input id="dcNote" placeholder="حملة عيد مثلاً" /></div>
+       <button class="btn" style="margin-top:9px" id="dcCreate">إنشاء الكود</button>
+       <div class="notice" style="margin-top:8px">الشريحة دي إدارة بس — ربط الكود بأوردر وتخفيض الأجرة لسه مش موصّل (في v1 البديل تعديل يدوي من الأدمن، قرار ٩٢).</div>
+     </div>`
+  );
+  bindSupportTabs(root);
+  root.querySelectorAll('[data-discount-toggle]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      try {
+        const r = await api(`/api/support/discounts/${b.dataset.discountToggle}/toggle`, {});
+        S.data.discounts = r.codes;
+        toast(r.active ? 'الكود اشتغل' : 'الكود اتوقف');
+        renderSupportDiscounts(root, tabs);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
+  const create = root.querySelector('#dcCreate');
+  if (create)
+    create.addEventListener('click', async () => {
+      const val = (sel) => (root.querySelector(sel) || {}).value || '';
+      try {
+        const r = await api('/api/support/discounts', {
+          code: val('#dcCode'),
+          kind: val('#dcKind'),
+          value: toLatin(val('#dcValue')),
+          min_order: toLatin(val('#dcMin')) || 0,
+          max_uses: toLatin(val('#dcMax')) || 0,
+          expires_at: val('#dcExp') || null,
+          note: val('#dcNote'),
+        });
+        S.data.discounts = r.codes;
+        toast('الكود اتعمل');
+        renderSupportDiscounts(root, tabs);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+}
+
 function renderSupportBroadcast(root, tabs) {
   const d = broadcastDraft;
   const audiences = [
@@ -4667,8 +4752,8 @@ function renderSupportBroadcast(root, tabs) {
     'الإشعارات والبث',
     'المدير بس اللي يبعت · العنوان لحد ٦٠ حرف والنص لحد ٣٠٠ · معاينة إجبارية قبل الإرسال (قرار ١٣٦).',
     `<div class="card">
-      <div class="field"><label>العنوان (${d.title.length}/60)</label><input id="bcTitle" value="${d.title}" maxlength="60" /></div>
-      <div class="field" style="margin-top:8px"><label>النص (${d.body.length}/300)</label><textarea id="bcBody" maxlength="300">${d.body}</textarea></div>
+      <div class="field"><label>العنوان (${ar(d.title.length)}/${ar(60)})</label><input id="bcTitle" value="${d.title}" maxlength="60" /></div>
+      <div class="field" style="margin-top:8px"><label>النص (${ar(d.body.length)}/${ar(300)})</label><textarea id="bcBody" maxlength="300">${d.body}</textarea></div>
       <div class="field" style="margin-top:8px"><label>الجمهور</label>
         <select id="bcAudience">${audiences.map(([k, l]) => `<option value="${k}" ${d.audience === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </div>
@@ -4807,15 +4892,32 @@ function renderSupportUsers(root, tabs) {
     });
 }
 
+// أسماء الإجراءات الإدارية بالعربي (المفاتيح إنجليزي في الداتابيز)
+const AUDIT_LABEL = {
+  admin_account_created: 'إنشاء حساب أدمن',
+  broadcast: 'بث إشعار',
+  discount_created: 'إنشاء كود خصم',
+  discount_activated: 'تشغيل كود خصم',
+  discount_deactivated: 'إيقاف كود خصم',
+  setting_change: 'تغيير إعداد منصة',
+  wallet_adjust: 'تعديل رصيد يدوي',
+  withdraw_approved: 'صرف طلب سحب',
+  withdraw_rejected: 'رفض طلب سحب',
+  user_status: 'تغيير حالة مستخدم',
+  penalty: 'عقوبة على حساب',
+};
+
+const AUDIT_TARGET = { user: 'مستخدم', order: 'أوردر', discount: 'كود خصم', platform_settings: 'إعدادات المنصة', notification: 'إشعار' };
+
 // A16 — سجل التدقيق (قرار ٩٢)
 function renderSupportAudit(root, tabs) {
   const list = auditEntries || [];
   const rows = list
     .map(
       (e) => `<div class="card">
-      <div class="card-head"><b style="font-size:12px">${e.action}</b><span class="chip">${(e.at || '').slice(0, 16).replace('T', ' ')}</span></div>
+      <div class="card-head"><b style="font-size:12px">${AUDIT_LABEL[e.action] || 'إجراء إداري'}</b><span class="chip">${arDate(e.at)} · ${ar(String(e.at || '').slice(11, 16))}</span></div>
       <div class="kv"><span>المنفّذ</span><b>${e.actor}</b></div>
-      ${e.target_type ? `<div class="kv"><span>الهدف</span><b>${e.target_type} #${e.target_id || ''}</b></div>` : ''}
+      ${e.target_type ? `<div class="kv"><span>الهدف</span><b>${AUDIT_TARGET[e.target_type] || 'سجل'} رقم ${ar(e.target_id || 0)}</b></div>` : ''}
       ${e.before_value ? `<div class="kv"><span>قبل</span><b style="max-width:200px;text-align:left;direction:ltr">${e.before_value}</b></div>` : ''}
       ${e.after_value ? `<div class="kv"><span>بعد</span><b style="max-width:200px;text-align:left;direction:ltr">${e.after_value}</b></div>` : ''}
       ${e.note ? `<span class="hint">${e.note}</span>` : ''}

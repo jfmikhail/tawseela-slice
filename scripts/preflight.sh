@@ -42,6 +42,9 @@ const checks = [
   ["نزاع عليه أدلة", "SELECT COUNT(*) AS n FROM disputes d JOIN order_messages m ON m.order_id = d.order_id", 1],
   ["عروض منسحبة/منتهية", "SELECT COUNT(*) AS n FROM offers WHERE status IN ('"'"'expired'"'"','"'"'withdrawn'"'"')", 1],
   ["حركات محفظة", "SELECT COUNT(*) AS n FROM wallet_tx", 1],
+  ["أكواد خصم", "SELECT COUNT(*) AS n FROM discount_codes", 2],
+  ["أوردر مضمون منشور", "SELECT COUNT(*) AS n FROM orders WHERE status = '"'"'published'"'"' AND guaranteed = 1", 1],
+  ["إشعارات", "SELECT COUNT(*) AS n FROM notifications", 1],
 ];
 let bad = 0;
 for (const [label, sql, min] of checks) {
