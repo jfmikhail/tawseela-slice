@@ -468,6 +468,45 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { offers: list });
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/geocode') {
+    const b = await readBody(req);
+    const raw = String(b.url || '').trim();
+    if (!raw) return sendJson(res, 400, { error: 'الصق رابط الموقع الأول' });
+    let url;
+    try {
+      url = new URL(raw);
+    } catch (e) {
+      return sendJson(res, 400, { error: 'الرابط مش صحيح — انسخ رابط المشاركة من خرائط جوجل' });
+    }
+    const text = decodeURIComponent(raw);
+    let lat = null;
+    let lng = null;
+    const at = text.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+    const q = text.match(/[?&](?:q|query|ll|daddr)=(-?\d+\.\d+),(-?\d+\.\d+)/);
+    const bang = text.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+    const pick = at || q || bang;
+    if (pick) {
+      lat = Number(pick[1]);
+      lng = Number(pick[2]);
+    }
+    let name = '';
+    const qn = text.match(/[?&](?:q|query)=([^&]+)/);
+    if (qn && !/^-?\d/.test(qn[1])) name = decodeURIComponent(qn[1].replace(/\+/g, ' '));
+    if (!name) {
+      const place = text.match(/\/place\/([^/@?]+)/);
+      if (place) name = decodeURIComponent(place[1].replace(/\+/g, ' '));
+    }
+    if (!lat && !name) {
+      return sendJson(res, 400, { error: 'مش قادرين نطلع عنوان من الرابط ده — جرّب رابط مشاركة كامل من خرائط جوجل' });
+    }
+    return sendJson(res, 200, {
+      address_text: name || `موقع محدد (${lat}, ${lng})`,
+      lat,
+      lng,
+      source: url.hostname,
+    });
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
     return sendJson(res, 200, bootstrap());
   }

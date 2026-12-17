@@ -426,6 +426,16 @@ function merchantAddr() {
        <div id="searchResults"></div>
      </div>
 
+     <div class="card">
+       <div class="card-head"><span class="card-title">لصق رابط موقع</span><span class="card-label">من خرائط جوجل (قرار ٢٠)</span></div>
+       <div class="field"><input id="mapsUrl" dir="ltr" placeholder="https://maps.google.com/..." /></div>
+       <div class="row2" style="margin-top:6px">
+         <button class="btn ghost small" id="pasteLink">استخرج العنوان من الرابط</button>
+         <button class="btn ghost small" id="myLoc">موقعي الحالي</button>
+       </div>
+       <span class="hint">بيدوّر على الإحداثيات واسم المكان جوه الرابط ويحطهم في العنوان — مفيش خريطة تفاعلية (قرار ٧٩).</span>
+     </div>
+
      ${
        d.customer
          ? S.merchant.editCustomer
@@ -671,6 +681,41 @@ function merchantDetail() {
 
 function bindMerchant(root) {
   bindShared(root, 'merchant');
+  const pl = root.querySelector('#pasteLink');
+  if (pl)
+    pl.addEventListener('click', async () => {
+      const inp = root.querySelector('#mapsUrl');
+      const url = inp ? inp.value.trim() : '';
+      if (!url) return toast('الصق الرابط الأول', true);
+      try {
+        const r = await api('/api/geocode', { url });
+        const d = S.merchant.draft;
+        d.drop.address = r.address_text;
+        if (r.lat != null) d.drop.lat = r.lat;
+        if (r.lng != null) d.drop.lng = r.lng;
+        renderMerchant();
+        toast('العنوان اتظبط من الرابط');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  const ml = root.querySelector('#myLoc');
+  if (ml)
+    ml.addEventListener('click', () => {
+      if (!navigator.geolocation) return toast('المتصفح مش بيدعم تحديد الموقع', true);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const d = S.merchant.draft;
+          d.drop.lat = pos.coords.latitude;
+          d.drop.lng = pos.coords.longitude;
+          d.drop.address = `موقع محدد (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`;
+          renderMerchant();
+          toast('اتسجل موقعك الحالي كعنوان');
+        },
+        () => toast('مقدرناش نجيب موقعك — اسمح بالوصول للموقع', true),
+        { timeout: 8000 }
+      );
+    });
   const ec = root.querySelector('#editCust');
   if (ec)
     ec.addEventListener('click', () => {
