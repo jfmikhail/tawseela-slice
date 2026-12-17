@@ -432,18 +432,27 @@ function seedDemo(db, opts = {}) {
   event(o9, 4 * H, 'picked_up', 'courier', 'المندوب استلم الطرد');
   event(o9, 45 * 60 * 1000, 'problem', 'courier', 'المستلم مش بيرد على التليفون وأنا واقف على الباب من نص ساعة');
 
-  // ---- شات محفوظ على الأوردر اللي عليه نزاع (أدلة للدعم — قرار ١٠٥)
+  // ---- إعادة ضبط العقوبات عشان الديمو يبدأ نضيف
+  db.prepare(`UPDATE users SET penalty_type = NULL, penalty_reason = NULL, penalty_until = NULL`).run();
+
+  // ---- أدلة النزاع على TW-1-232 (قرار ١٠٥): شات + مسار موقع + صور استلام/تسليم
   try {
-    db.prepare(`INSERT INTO order_messages (order_id, sender, kind, body, masked, at) VALUES (?, 'merchant', 'text', ?, 0, ?)`).run(
-      o7,
-      'الكرتونة اتقفلت قدامك واتسلحت — راجعها قبل ما تمشي',
-      at(5 * H)
-    );
-    db.prepare(`INSERT INTO order_messages (order_id, sender, kind, body, masked, at) VALUES (?, 'courier', 'text', ?, 0, ?)`).run(
-      o7,
-      'استلمتها مقفولة زي ما هي وسلّمتها للعميل',
-      at(4 * H + 40 * 60 * 1000)
-    );
+    const msg = db.prepare(`INSERT INTO order_messages (order_id, sender, kind, body, masked, at) VALUES (?, ?, 'text', ?, 0, ?)`);
+    msg.run(o7, 'merchant', 'الكرتونة فيها جهازين — اتقفلت قدامك قبل ما تاخدها', at(5 * H));
+    msg.run(o7, 'courier', 'استلمتها مقفولة زي ما هي وطلعتها للعميل على طول', at(4 * H + 40 * 60 * 1000));
+    msg.run(o7, 'merchant', 'العميل كلّمني بيقول الكرتونة فيها جهاز واحد بس', at(3 * H + 30 * 60 * 1000));
+    msg.run(o7, 'courier', 'أنا مفتحتهاش — سلّمتها زي ما استلمتها. ممكن نراجع صورة الاستلام', at(3 * H + 10 * 60 * 1000));
+
+    // مسار الرحلة: ٥ نقاط من المحل للعميل
+    const loc = db.prepare(`INSERT INTO order_locations (order_id, at, lat, lng) VALUES (?, ?, ?, ?)`);
+    loc.run(o7, at(5 * H), 30.0626, 31.331);
+    loc.run(o7, at(4 * H + 50 * 60 * 1000), 30.0451, 31.3122);
+    loc.run(o7, at(4 * H + 20 * 60 * 1000), 30.0357, 31.2718);
+    loc.run(o7, at(3 * H + 40 * 60 * 1000), 30.0222, 31.2351);
+    loc.run(o7, at(3 * H + 15 * 60 * 1000), 30.0131, 31.2089);
+
+    // صور الاستلام والتسليم
+    db.prepare(`UPDATE orders SET pickup_photo = ?, photo_path = ? WHERE id = ?`).run(IMG, IMG, o7);
   } catch (e) {
     /* الجدول مش موجود */
   }

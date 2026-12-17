@@ -120,6 +120,9 @@ function getOrder(id) {
   }
   order.events = db.prepare(`SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC`).all(id);
   order.last_location = db.prepare(`SELECT at, lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(id) || null;
+  // أدلة النزاع (قرار ١٠٥): الشات ومسار الموقع لازم يوصلوا لشاشة الدعم
+  order.messages = db.prepare(`SELECT * FROM order_messages WHERE order_id = ? ORDER BY id`).all(id);
+  order.locations = db.prepare(`SELECT at, lat, lng FROM order_locations WHERE order_id = ? ORDER BY id`).all(id);
   // زرار «مش قادر أوصل» (قرار ٥٤/٥٥) — العدّاد نفسه مش بيتبعت للمندوب، الحالة بس
   // عدد العروض المفتوحة — بيظهر على كارت الأوردر المتاح (قرار ١٠٨)
   order.offers_count = db.prepare(`SELECT COUNT(*) AS n FROM offers WHERE order_id = ? AND status = 'pending'`).get(id).n;
