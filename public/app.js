@@ -982,8 +982,15 @@ function bindCourier(root) {
 }
 
 // ---------------------------------------------------------------- support
+let supportTab = 'confirm';
+
 function renderSupport() {
   const root = el('supportScreen');
+  const tabs = `<div class="chip-grid" style="margin-bottom:6px">
+      <button class="chip-btn ${supportTab === 'confirm' ? 'on' : ''}" data-stab="confirm">تأكيد التسليم</button>
+      <button class="chip-btn ${supportTab === 'docs' ? 'on' : ''}" data-stab="docs">التوثيق</button>
+    </div>`;
+  if (supportTab === 'docs') return renderSupportDocs(root, tabs);
   const q = S.data.supportQueue;
   const rows = q.length
     ? q
@@ -1007,11 +1014,19 @@ function renderSupport() {
       <span class="role-chip">دعم</span>
     </header>
     <div class="body">
+      ${tabs}
       <h2 class="page-title">تأكيد التسليم</h2>
       <p class="page-sub">قرار ٥٠: الأوردر اللي اتسلّم من غير كود بيفضل معلّق لحد ما الدعم يأكد بمكالمة للعميل.</p>
       ${rows}
     </div>`;
 
+  root.querySelectorAll('[data-stab]').forEach((n) =>
+    n.addEventListener('click', () => {
+      supportTab = n.dataset.stab;
+      if (supportTab === 'docs') loadDocs();
+      else renderSupport();
+    })
+  );
   root.querySelectorAll('[data-confirm]').forEach((n) =>
     n.addEventListener('click', async () => {
       try {
@@ -1035,30 +1050,54 @@ function renderAll() {
 // ---------------------------------------------------------------- اختيار الدور
 const ROLE_INDEX = { merchant: 0, courier: 1, support: 2 };
 
+function showStageForRole(role) {
+  const picker = document.getElementById('rolePicker');
+  const stage = document.getElementById('stage');
+  const bar = document.getElementById('stageBar');
+  const panes = Array.from(document.querySelectorAll('#stage .pane'));
+  S.role = role;
+  allView = false;
+  picker.hidden = true;
+  const a = document.getElementById('authScreen');
+  if (a) a.hidden = true;
+  stage.hidden = false;
+  bar.hidden = false;
+  stage.classList.add('solo');
+  panes.forEach((p, i) => p.classList.toggle('is-hidden', i !== ROLE_INDEX[role]));
+  renderAll();
+}
+
 function showRole(role) {
   const picker = document.getElementById('rolePicker');
   const stage = document.getElementById('stage');
   const bar = document.getElementById('stageBar');
   const panes = Array.from(document.querySelectorAll('#stage .pane'));
+  const auth = document.getElementById('authScreen');
 
   if (!role) {
     S.role = null;
     picker.hidden = false;
     stage.hidden = true;
     bar.hidden = true;
+    if (auth) auth.hidden = true;
     stage.classList.remove('solo');
     panes.forEach((p) => p.classList.remove('is-hidden'));
     return;
   }
 
-  S.role = role;
-  allView = false;
+  if (role === 'support') return showStageForRole('support');
+
+  AUTH.role = role;
+  AUTH.form = {};
+  if (S.me && S.me.role === role) return showStageForRole(role);
   picker.hidden = true;
-  stage.hidden = false;
-  bar.hidden = false;
-  stage.classList.add('solo');
-  panes.forEach((p, i) => p.classList.toggle('is-hidden', i !== ROLE_INDEX[role]));
-  renderAll();
+  stage.hidden = true;
+  bar.hidden = true;
+  if (auth) {
+    AUTH.mode = 'login';
+    auth.hidden = false;
+    renderAuth();
+  }
 }
 
 document.querySelectorAll('[data-role-pick]').forEach((n) =>
@@ -1090,4 +1129,92 @@ document.getElementById('resetBtn').addEventListener('click', async () => {
   toast('البيانات التجريبية اتصفّرت');
 });
 
-refresh().catch((e) => toast(e.message, true));
+api('/api/auth/me')
+  .then((r) => {
+    S.me = r.user;
+    S.myCourier = r.courier;
+  })
+  .catch(() => {})
+  .finally(() => refresh().catch((e) => toast(e.message, true)));
+
+
+// ---------------------------------------------------------------- توثيق المناديب (دور الدعم)
+let docsQueue = null;
+
+async function loadDocs() {
+  try {
+    const r = await api('/api/support/docs');
+    docsQueue = r.queue;
+  } catch (e) {
+    docsQueue = [];
+  }
+  renderSupport();
+}
+
+function renderSupportDocs(root, tabs) {
+  const rows = (docsQueue || [])
+    .map(
+      (d) => `<div class="card">
+      <div class="card-head"><b style="font-size:12px">${d.courier_name}</b><span class="chip red">قيد المراجعة</span></div>
+      <div class="kv"><span>الهاتف</span><b dir="ltr">${d.courier_phone}</b></div>
+      <div class="chip-grid" style="margin-top:6px">
+        ${['id_front','id_back','selfie','license','vehicle_license']
+          .filter((k) => d[k])
+          .map((k) => `<img src="${d[k]}" style="height:44px;border-radius:7px" />`)
+          .join('')}
+      </div>
+      <div style="display:flex;gap:6px;margin-top:9px">
+        <button class="btn small" data-approve="${d.id}">قبول</button>
+        <button class="btn ghost small" data-reject-open="${d.id}">رفض</button>
+      </div>
+      <div id="rej-${d.id}" hidden style="margin-top:8px">
+        <div class="field"><input id="rejtext-${d.id}" placeholder="سبب الرفض (إجباري)" /></div>
+        <button class="btn small" style="margin-top:6px" data-reject="${d.id}">تأكيد الرفض</button>
+      </div>
+    </div>`
+    )
+    .join('');
+
+  root.innerHTML = `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">دعم</span>
+    </header>
+    <div class="body">
+      ${tabs}
+      <h2 class="page-title">توثيق المناديب</h2>
+      <p class="page-sub">${docsQueue && docsQueue.length ? `${ar(docsQueue.length)} طلب بانتظار المراجعة` : 'مفيش طلبات توثيق'}</p>
+      ${rows || `<div class="empty">${ICON.empty}<div>مفيش طلبات توثيق دلوقتي.</div></div>`}
+    </div>`;
+
+  root.querySelectorAll('[data-stab]').forEach((n) =>
+    n.addEventListener('click', () => {
+      supportTab = n.dataset.stab;
+      if (supportTab === 'docs') loadDocs();
+      else renderSupport();
+    })
+  );
+  root.querySelectorAll('[data-approve]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      await api(`/api/support/docs/${n.dataset.approve}`, { decision: 'approve' });
+      toast('التوثيق اتقبل');
+      loadDocs();
+    })
+  );
+  root.querySelectorAll('[data-reject-open]').forEach((n) =>
+    n.addEventListener('click', () => {
+      const box = root.querySelector('#rej-' + n.dataset.rejectOpen);
+      if (box) box.hidden = false;
+    })
+  );
+  root.querySelectorAll('[data-reject]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const reason = (root.querySelector('#rejtext-' + n.dataset.reject) || {}).value || '';
+      if (!reason.trim()) return toast('سبب الرفض إجباري', true);
+      await api(`/api/support/docs/${n.dataset.reject}`, { decision: 'reject', reason });
+      toast('التوثيق اترفض');
+      loadDocs();
+    })
+  );
+}

@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { db, DB_PATH } = require('./db');
+const auth = require('./auth');
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -248,6 +249,13 @@ async function handleApi(req, res, url) {
       if (order.status !== 'published') {
         return sendJson(res, 409, { error: 'الأوردر مش متاح للقبول في الحالة دي' });
       }
+      const me = auth.currentUser(req);
+      if (me && me.role === 'courier') {
+        const c = auth.courierOf(me.id);
+        if (!c || !c.verified) {
+          return sendJson(res, 403, { error: 'لازم توثيق المندوب قبل قبول الأوردر (قرار ١٠٠)' });
+        }
+      }
       db.prepare(`UPDATE orders SET status = 'assigned', courier_id = 1, agreed_price = suggested_price, accepted_at = ? WHERE id = ?`)
         .run(nowIso(), id);
       logEvent(id, 'accepted', 'courier', `المندوب محمد سيد قبل الأوردر بالسعر المقترح ${order.suggested_price} ج`);
@@ -328,6 +336,10 @@ function serveStatic(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   try {
+    if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/courier/') || url.pathname.startsWith('/api/support/docs')) {
+      const out = await auth.handle(req, res, url, readBody, sendJson);
+      if (out !== null) return out;
+    }
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     return serveStatic(req, res, url);
   } catch (e) {

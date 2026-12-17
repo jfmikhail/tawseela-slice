@@ -1,6 +1,8 @@
 'use strict';
 // توصيلة — قاعدة البيانات (SQLite مدمجة في Node، مفيش أي حزم خارجية)
 const { DatabaseSync } = require('node:sqlite');
+const crypto = require('node:crypto');
+const DEMO_HASH = crypto.createHash('sha256').update('tawseela:123456').digest('hex');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -108,6 +110,48 @@ CREATE TABLE IF NOT EXISTS order_events (
   text TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  role TEXT NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  shop_name TEXT,
+  work_area TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS otp_codes (
+  id INTEGER PRIMARY KEY,
+  phone TEXT NOT NULL,
+  code TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS courier_docs (
+  id INTEGER PRIMARY KEY,
+  courier_id INTEGER NOT NULL,
+  id_front TEXT,
+  id_back TEXT,
+  selfie TEXT,
+  license TEXT,
+  vehicle_license TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  reason TEXT,
+  submitted_at TEXT NOT NULL,
+  reviewed_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -118,6 +162,11 @@ CREATE TABLE IF NOT EXISTS meta (
 // التهيئة الأولى: تاجر + مندوب + سجل عملاء + دفتر عناوين
 // (كلها بيانات تجريبية محلية للشريحة)
 // ---------------------------------------------------------------------------
+for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
+  const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  if (!cols.includes(col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} INTEGER`);
+}
+
 const seeded = db.prepare(`SELECT value FROM meta WHERE key = 'seeded'`).get();
 if (!seeded) {
   const now = new Date().toISOString();
@@ -138,6 +187,21 @@ if (!seeded) {
   // التسلسل بيبدأ من ٢٢٦ زي مثال الوثيقة (TW-1-226) — غيّره من هنا لو عايز تبدأ من ١
   db.prepare(`INSERT INTO meta (key, value) VALUES ('seq', '226')`).run();
   db.prepare(`INSERT INTO meta (key, value) VALUES ('seeded', ?)`).run(now);
+}
+
+const userSeeded = db.prepare(`SELECT COUNT(*) AS n FROM users`).get().n > 0;
+if (!userSeeded) {
+// حسابات الدخول التجريبية (باسورد 123456) — التاجر والمندوب اللي في الشريحة الأولى
+const now2 = new Date().toISOString();
+db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, shop_name, work_area, status, created_at) VALUES (1, 'merchant', ?, '01001234567', ?, ?, ?, 'active', ?)`)
+  .run('إلكترونيات القاهرة', DEMO_HASH, 'إلكترونيات القاهرة', 'مدينة نصر', now2);
+db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, work_area, status, created_at) VALUES (2, 'courier', ?, '01009876543', ?, ?, 'active', ?)`)
+  .run('محمد سيد', DEMO_HASH, 'مدينة نصر', now2);
+db.prepare(`UPDATE merchants SET user_id = 1 WHERE id = 1`).run();
+db.prepare(`UPDATE couriers SET user_id = 2 WHERE id = 1`).run();
+
+  db.prepare(`UPDATE merchants SET user_id = 1 WHERE id = 1`).run();
+  db.prepare(`UPDATE couriers SET user_id = 2 WHERE id = 1`).run();
 }
 
 module.exports = { db, DB_PATH };

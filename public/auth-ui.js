@@ -1,0 +1,335 @@
+'use strict';
+/* توصيلة — واجهة الدخول والتسجيل والتوثيق (الشريحة ٢) */
+
+const AUTH = {
+  role: 'merchant',
+  mode: 'login', // login | signup | otp | forgot | reset | docs | pending | rejected
+  phone: '',
+  otpPreview: '',
+  error: '',
+  docs: {},
+  reason: '',
+  resetCode: '',
+  form: {},
+};
+
+// نحفظ اللي بيتكتب في الفورم في الحالة، عشان أي إعادة رسم ما تضيّعش القيم
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t && t.id && document.getElementById('authScreen').contains(t)) AUTH.form[t.id] = t.value;
+});
+
+function authEl() {
+  return document.getElementById('authScreen');
+}
+
+function authShell(inner) {
+  return `<div class="auth-card">
+    <div class="auth-head">
+      <div class="auth-brand">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="M3 7v10l9 5 9-5V7M12 12v10"/><path d="M9 5.5 18 10"/></svg>
+        <span>توصيلة</span>
+      </div>
+      <button class="auth-back" id="authBack">رجوع</button>
+    </div>
+    ${inner}
+  </div>`;
+}
+
+function renderAuth() {
+  const el = authEl();
+  el.hidden = false;
+  const roleLabel = AUTH.role === 'courier' ? 'مندوب' : 'تاجر';
+  let html = '';
+
+  if (AUTH.mode === 'login') {
+    html = authShell(`
+      <h2 class="auth-title">تسجيل الدخول — ${roleLabel}</h2>
+      <p class="auth-sub">برقم الموبايل وكلمة السر (قرار ٢٢).</p>
+      <div class="field"><label>رقم الموبايل</label><input id="aPhone" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx" value="${AUTH.form.aPhone || AUTH.phone || ''}" /></div>
+      <div class="field"><label>كلمة السر</label><input id="aPass" type="password" placeholder="••••••" /></div>
+      <div class="auth-actions">
+        <button class="btn" id="aLogin">دخول</button>
+      </div>
+      <div class="auth-links">
+        <button id="aForgot">نسيت كلمة السر؟</button>
+        <button id="aSignup">إنشاء حساب ${roleLabel}</button>
+      </div>
+      <div class="auth-note">للتجربة: التاجر 01001234567 · المندوب 01009876543 · كلمة السر 123456</div>
+    `);
+  } else if (AUTH.mode === 'signup') {
+    html = authShell(`
+      <h2 class="auth-title">إنشاء حساب ${roleLabel}</h2>
+      <p class="auth-sub">الاسم والموبايل وكلمة السر، وبعدها كود تأكيد على واتساب.</p>
+      <div class="field"><label>الاسم <span class="req">*</span></label><input id="sName" placeholder="الاسم الكامل" value="${AUTH.form.sName || ''}" /></div>
+      ${AUTH.role === 'merchant'
+        ? `<div class="field"><label>اسم المحل / النشاط <span class="req">*</span></label><input id="sShop" placeholder="اسم المحل" value="${AUTH.form.sShop || ''}" /></div>`
+        : `<div class="field"><label>نوع المركبة</label><input id="sVehicle" placeholder="موتوسيكل" /></div>`}
+      <div class="field"><label>منطقة العمل</label><input id="sArea" placeholder="مدينة نصر" value="${AUTH.form.sArea || ''}" /></div>
+      <div class="field"><label>رقم الموبايل <span class="req">*</span></label><input id="sPhone" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx" value="${AUTH.form.sPhone || ''}" /></div>
+      <div class="field"><label>كلمة السر <span class="req">*</span></label><input id="sPass" type="password" placeholder="٦ حروف على الأقل" /></div>
+      <div class="auth-actions"><button class="btn" id="sSubmit">التالي: كود التأكيد</button></div>
+      <div class="auth-links"><button id="aToLogin">عندي حساب — دخول</button><span></span></div>
+    `);
+  } else if (AUTH.mode === 'otp') {
+    html = authShell(`
+      <h2 class="auth-title">تأكيد رقم الواتساب</h2>
+      <p class="auth-sub">بعتنالك كود ٦ أرقام على واتساب رقم ${AUTH.phone}.</p>
+      <div class="otp-preview">${AUTH.otpPreview}</div>
+      <div class="auth-note">محاكاة محلية: في الإنتاج الكود بيوصل على واتساب ومش بيظهر هنا. دلوقتي ظاهر فوق للتجربة.</div>
+      <div class="field" style="margin-top:10px"><label>الكود</label><input id="aOtp" dir="ltr" inputmode="numeric" maxlength="6" placeholder="______" /></div>
+      <div class="auth-actions"><button class="btn" id="aVerify">تأكيد</button></div>
+    `);
+  } else if (AUTH.mode === 'forgot') {
+    html = authShell(`
+      <h2 class="auth-title">نسيت كلمة السر</h2>
+      <p class="auth-sub">اكتب رقمك وهنبعت كود على واتساب.</p>
+      <div class="field"><label>رقم الموبايل</label><input id="fPhone" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx" value="${AUTH.form.aPhone || AUTH.phone || ''}" /></div>
+      <div class="auth-actions"><button class="btn" id="fSend">ابعت الكود</button></div>
+    `);
+  } else if (AUTH.mode === 'reset') {
+    html = authShell(`
+      <h2 class="auth-title">كلمة سر جديدة</h2>
+      <div class="otp-preview">${AUTH.otpPreview}</div>
+      <div class="auth-note">محاكاة محلية: الكود بيظهر هنا بدل واتساب.</div>
+      <div class="field" style="margin-top:10px"><label>الكود</label><input id="rCode" dir="ltr" maxlength="6" /></div>
+      <div class="field"><label>كلمة السر الجديدة</label><input id="rPass" type="password" /></div>
+      <div class="auth-actions"><button class="btn" id="rSubmit">تعيين كلمة السر</button></div>
+    `);
+  } else if (AUTH.mode === 'docs') {
+    const need = [
+      ['id_front', 'بطاقة الرقم القومي (وش)'],
+      ['id_back', 'بطاقة الرقم القومي (ضهر)'],
+      ['selfie', 'صورة سيلفي'],
+      ['license', 'رخصة القيادة'],
+      ['vehicle_license', 'رخصة المركبة'],
+    ];
+    html = authShell(`
+      <h2 class="auth-title">مستندات التوثيق</h2>
+      <p class="auth-sub">المستندات الخمسة مطلوبة (بند ٢٩). الدعم بيراجعها وبعدها تقدر تقبل أوردرات.</p>
+      <div class="doc-grid">
+        ${need
+          .map(
+            ([k, label]) =>
+              `<label class="doc-pick ${AUTH.docs[k] ? 'done' : ''}" for="doc_${k}">${AUTH.docs[k] ? '✓ ' : ''}${label}</label>
+               <input id="doc_${k}" data-doc="${k}" type="file" accept="image/*" style="display:none" onchange="window.__docPick && window.__docPick(this)" />`
+          )
+          .join('')}
+      </div>
+      <div class="auth-actions"><button class="btn" id="dSubmit">إرسال للتوثيق</button></div>
+    `);
+  } else if (AUTH.mode === 'pending') {
+    html = authShell(`
+      <h2 class="auth-title">قيد المراجعة</h2>
+      <p class="auth-sub">مستنداتك وصلت وهي بانتظار مراجعة الدعم. مش هتقدر تقبل أوردرات لحد ما التوثيق يتم.</p>
+      <div class="auth-note">الدعم بيشوف الطلبات الأقدم الأول.</div>
+      <div class="auth-actions"><button class="btn ghost" id="aRefresh">تحديث الحالة</button><button class="btn ghost" id="aLogout">تسجيل خروج</button></div>
+    `);
+  } else if (AUTH.mode === 'rejected') {
+    html = authShell(`
+      <h2 class="auth-title">التوثيق اترفض</h2>
+      <p class="auth-sub">السبب: ${AUTH.reason || 'غير محدد'}</p>
+      <div class="auth-actions"><button class="btn" id="aRetry">إعادة رفع المستندات</button></div>
+    `);
+  }
+
+  el.innerHTML = html;
+  bindAuth();
+}
+
+window.__docPick = function (input) {
+  const f = input.files && input.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    AUTH.docs[input.dataset.doc] = r.result;
+    renderAuth();
+  };
+  r.readAsDataURL(f);
+};
+
+function bindAuth() {
+  const root = authEl();
+  const on = (id, ev, fn) => {
+    const n = root.querySelector('#' + id);
+    if (n) n.addEventListener(ev, fn);
+  };
+
+  on('authBack', 'click', () => {
+    authEl().hidden = true;
+    showRole(null);
+  });
+
+  on('aLogin', 'click', async () => {
+    try {
+      const phone = ((root.querySelector('#aPhone') || {}).value || AUTH.form.aPhone || '').trim();
+      const password = (root.querySelector('#aPass') || {}).value || AUTH.form.aPass || '';
+      await api('/api/auth/login', { phone, password });
+      await afterLogin();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
+  on('aSignup', 'click', () => {
+    AUTH.mode = 'signup';
+    AUTH.form = {};
+    renderAuth();
+  });
+  on('aToLogin', 'click', () => {
+    AUTH.mode = 'login';
+    AUTH.form = {};
+    renderAuth();
+  });
+  on('aForgot', 'click', () => {
+    AUTH.mode = 'forgot';
+    AUTH.form = {};
+    renderAuth();
+  });
+
+  on('sSubmit', 'click', async () => {
+    try {
+      const val = (id) => (((root.querySelector('#' + id) || {}).value) || AUTH.form[id] || '').trim();
+      const body = {
+        role: AUTH.role,
+        name: val('sName'),
+        shop_name: AUTH.role === 'merchant' ? val('sShop') : undefined,
+        vehicle: AUTH.role === 'courier' ? val('sVehicle') : undefined,
+        work_area: val('sArea'),
+        phone: val('sPhone'),
+        password: (root.querySelector('#sPass') || {}).value || AUTH.form.sPass || '',
+      };
+      const r = await api('/api/auth/signup', body);
+      AUTH.phone = body.phone;
+      AUTH.otpPreview = r.otp_preview;
+      AUTH.mode = 'otp';
+      AUTH.form = {};
+      renderAuth();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
+  on('aVerify', 'click', async () => {
+    try {
+      await api('/api/auth/verify', { phone: AUTH.phone, code: (root.querySelector('#aOtp') || {}).value || AUTH.form.aOtp || '' });
+      await afterLogin();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
+  on('fSend', 'click', async () => {
+    try {
+      const phone = ((root.querySelector('#fPhone') || {}).value || AUTH.form.fPhone || '').trim();
+      const r = await api('/api/auth/forgot', { phone });
+      AUTH.phone = phone;
+      AUTH.otpPreview = r.otp_preview;
+      AUTH.mode = 'reset';
+      AUTH.form = {};
+      renderAuth();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
+  on('rSubmit', 'click', async () => {
+    try {
+      await api('/api/auth/reset', {
+        phone: AUTH.phone,
+        code: (root.querySelector('#rCode') || {}).value || AUTH.form.rCode || '',
+        password: (root.querySelector('#rPass') || {}).value || AUTH.form.rPass || '',
+      });
+      toast('كلمة السر اتغيرت — سجّل دخول');
+      AUTH.mode = 'login';
+      renderAuth();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
+  root.querySelectorAll('[data-doc]').forEach((n) =>
+    n.addEventListener('change', () => {
+      const f = n.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        AUTH.docs[n.dataset.doc] = r.result;
+        renderAuth();
+      };
+      r.readAsDataURL(f);
+    })
+  );
+
+  on('dSubmit', 'click', async () => {
+    try {
+      const readFile = (input) =>
+        new Promise((resolve) => {
+          const f = input && input.files && input.files[0];
+          if (!f) return resolve(null);
+          const fr = new FileReader();
+          fr.onload = () => resolve(fr.result);
+          fr.readAsDataURL(f);
+        });
+      for (const k of ['id_front', 'id_back', 'selfie', 'license', 'vehicle_license']) {
+        if (!AUTH.docs[k]) {
+          const input = root.querySelector('#doc_' + k);
+          const data = await readFile(input);
+          if (data) AUTH.docs[k] = data;
+        }
+      }
+      await api('/api/courier/docs', AUTH.docs);
+      AUTH.mode = 'pending';
+      renderAuth();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
+  on('aRefresh', 'click', async () => {
+    await afterLogin();
+  });
+  on('aLogout', 'click', async () => {
+    await api('/api/auth/logout', {});
+    S.me = null;
+    AUTH.mode = 'login';
+    AUTH.form = {};
+    renderAuth();
+  });
+  on('aRetry', 'click', () => {
+    AUTH.docs = {};
+    AUTH.form = {};
+    AUTH.mode = 'docs';
+    renderAuth();
+  });
+}
+
+async function afterLogin() {
+  const r = await api('/api/auth/me');
+  S.me = r.user;
+  S.myCourier = r.courier;
+  authEl().hidden = true;
+  if (!S.me) return renderAuth();
+
+  if (S.me.role === 'courier') {
+    if (!S.myCourier || !S.myCourier.verified) {
+      const d = r.docs || null;
+      if (d && d.status === 'rejected') {
+        AUTH.mode = 'rejected';
+        AUTH.reason = d.reason || '';
+        authEl().hidden = false;
+        return renderAuth();
+      }
+      if (d && d.status === 'pending') {
+        AUTH.mode = 'pending';
+        authEl().hidden = false;
+        return renderAuth();
+      }
+      AUTH.mode = 'docs';
+      authEl().hidden = false;
+      return renderAuth();
+    }
+  }
+  await refresh();
+  showStageForRole(S.me.role === 'courier' ? 'courier' : 'merchant');
+}
