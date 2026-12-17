@@ -15,6 +15,7 @@ const ICON = {
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   life: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>',
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></svg>',
   empty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg>',
 };
 
@@ -36,12 +37,14 @@ const S = {
   merchant: { view: 'list', draft: null, orderId: null },
   courier: { view: 'available', orderId: null, code: '', tab: 'available' },
   support: {},
+  notif: { items: [], unread: 0 },
+  settings: { lang: 'ar', notify_offers: 1, notify_negotiation: 1, notify_settlements: 1, notify_news: 1 },
 };
 
 // ---------------------------------------------------------------- helpers
-async function api(path, body) {
+async function api(path, body, method) {
   const res = await fetch(path, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: method || (body === undefined ? 'GET' : 'POST'),
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -61,7 +64,49 @@ function toast(msg, isErr) {
 
 async function refresh() {
   S.data = await api('/api/bootstrap');
+  await loadNotifs();
+  await loadSettings();
+  await loadWallet();
   renderAll();
+}
+
+async function loadNotifs() {
+  try {
+    const r = await api('/api/notifications');
+    S.notif = { items: r.items || [], unread: r.unread || 0 };
+  } catch (e) {
+    S.notif = { items: [], unread: 0 };
+  }
+}
+
+async function loadSettings() {
+  try {
+    const r = await api('/api/settings');
+    S.settings = r.settings;
+  } catch (e) {}
+}
+
+async function loadWallet() {
+  try {
+    S.data.wallet = await api('/api/wallet');
+  } catch (e) {}
+}
+
+async function openAccount(role) {
+  await loadWallet();
+  await loadSettings();
+  if (role === 'merchant') {
+    S.merchant.view = 'account';
+    renderMerchant();
+  } else {
+    S.courier.view = 'account';
+    renderCourier();
+  }
+}
+
+function bellBtn() {
+  const n = (S.notif && S.notif.unread) || 0;
+  return `<button class="bell" id="bell" title="الإشعارات">${ICON.bell}${n ? `<span class="bell-count">${ar(n)}</span>` : ''}</button>`;
 }
 
 function el(id) {
@@ -117,6 +162,10 @@ function renderMerchant() {
   else if (v === 'published') html = merchantPublished();
   else if (v === 'detail') html = merchantDetail();
   else if (v === 'wallet') html = merchantWallet();
+  else if (v === 'account') html = accountScreen('merchant');
+  else if (v === 'notifications') html = notificationsView('merchant');
+  else if (v === 'faq') html = staticPage('merchant', 'faq');
+  else if (v === 'terms') html = staticPage('merchant', 'terms');
   root.innerHTML = html;
   bindMerchant(root);
 }
@@ -126,7 +175,7 @@ function shell(inner, activeTab) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">تاجر</span>
+      <div class="appbar-side">${bellBtn()}<span class="role-chip">تاجر</span></div>
     </header>
     <div class="body">${inner}</div>
     ${bottomNav(activeTab, 'merchant')}
@@ -533,6 +582,7 @@ function merchantDetail() {
 }
 
 function bindMerchant(root) {
+  bindShared(root, 'merchant');
   root.querySelectorAll('[data-open]').forEach((n) =>
     n.addEventListener('click', async () => {
       S.merchant.orderId = Number(n.dataset.open);
@@ -549,7 +599,7 @@ function bindMerchant(root) {
         S.merchant.draft = newDraft();
         S.merchant.view = 'ship';
       }
-      if (k === 'account') return openWallet('merchant');
+      if (k === 'account') return openAccount('merchant');
       renderMerchant();
     })
   );
@@ -794,6 +844,10 @@ function renderCourier() {
   else if (v === 'return') html = courierReturn();
   else if (v === 'mine') html = courierMine();
   else if (v === 'wallet') html = courierWallet();
+  else if (v === 'account') html = accountScreen('courier');
+  else if (v === 'notifications') html = notificationsView('courier');
+  else if (v === 'faq') html = staticPage('courier', 'faq');
+  else if (v === 'terms') html = staticPage('courier', 'terms');
   root.innerHTML = html;
   bindCourier(root);
 }
@@ -803,7 +857,7 @@ function courierShell(inner, active) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">مندوب</span>
+      <div class="appbar-side">${bellBtn()}<span class="role-chip">مندوب</span></div>
     </header>
     <div class="body">${inner}</div>
     ${bottomNav(active, 'courier')}
@@ -859,6 +913,198 @@ async function openWallet(role) {
   }
 }
 
+const NOTIF_TYPE = {
+  offer: { label: 'عرض', cls: 'blue' },
+  accept: { label: 'قبول', cls: 'green' },
+  counter: { label: 'تفاوض', cls: 'navy' },
+  pickup: { label: 'استلام', cls: '' },
+  delivery: { label: 'تسليم', cls: 'green' },
+  dispute: { label: 'نزاع', cls: 'red' },
+  news: { label: 'خبر', cls: 'gray' },
+};
+
+function notificationsView(role) {
+  const items = (S.notif && S.notif.items) || [];
+  const unread = (S.notif && S.notif.unread) || 0;
+  const rows = items.length
+    ? items
+        .map((n) => {
+          const t = NOTIF_TYPE[n.type] || { label: n.type, cls: 'gray' };
+          return `<div class="notif-row ${n.read_at ? '' : 'unread'}" data-notif-read="${n.id}">
+            <div style="flex:1">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <span class="chip ${t.cls}">${t.label}</span>
+                <b style="font-size:12px">${n.title}</b>
+              </div>
+              ${n.body ? `<div class="notif-body">${n.body}</div>` : ''}
+              <div class="tl-time">${timeOf(n.at)}</div>
+            </div>
+            <button class="notif-del" data-notif-del="${n.id}" title="مسح الإشعار">✕</button>
+          </div>`;
+        })
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش إشعارات.<br>أول ما يحصل حاجة على أوردراتك هتلاقيها هنا.</div></div>`;
+
+  const inner = `
+    <div class="card-head" style="padding:0 2px">
+      <div><h2 class="page-title" style="margin:0">الإشعارات</h2>
+      <p class="page-sub">${unread ? ar(unread) + ' إشعار غير مقروء' : 'كله مقروء'}</p></div>
+      ${unread ? '<button class="btn ghost small" id="readAll">تحديد الكل كمقروء</button>' : ''}
+    </div>
+    <div class="card">${rows}</div>
+    <button class="btn ghost" data-goto="${role === 'merchant' ? 'list' : 'available'}">رجوع</button>
+    <div style="height:6px"></div>`;
+  return role === 'merchant' ? shell(inner, 'list') : courierShell(inner, 'available');
+}
+
+function toggleChip(key, on) {
+  return `<button class="chip-btn ${on ? 'on' : ''}" data-set="${key}">${on ? 'مفعّل' : 'مقفول'}</button>`;
+}
+
+function accountScreen(role) {
+  const w = S.data.wallet ? (role === 'merchant' ? S.data.wallet.merchant : S.data.wallet.courier) : null;
+  const st = S.settings || {};
+  const inner = `
+    <h2 class="page-title">حسابي</h2>
+    <p class="page-sub">محفظتك وإعداداتك وسياسات المنصة.</p>
+
+    <div class="card">
+      <div class="card-head"><span class="card-title">المحفظة</span><span class="chip">${role === 'merchant' ? 'تاجر' : 'مندوب'}</span></div>
+      <div style="font-size:22px;font-weight:900">${w ? money(w.balance) : '—'}</div>
+      ${w && Number(w.locked) > 0 ? `<div class="kv"><span>محجوز لضمانات شغّالة</span><b>${money(w.locked)}</b></div>` : ''}
+      <button class="btn ghost small" style="margin-top:8px" data-goto="wallet">عرض المحفظة</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="card-title">الإعدادات</span></div>
+      <div class="kv"><span>اللغة</span><b>${st.lang === 'en' ? 'English' : 'العربية (الأساس)'}</b></div>
+      <div class="chip-grid" style="margin-top:6px"><button class="chip-btn" data-set="lang">تبديل اللغة</button></div>
+      <div class="kv" style="margin-top:10px"><span>إشعارات العروض والقبول</span>${toggleChip('notify_offers', st.notify_offers)}</div>
+      <div class="kv"><span>إشعارات التفاوض والعرض المضاد</span>${toggleChip('notify_negotiation', st.notify_negotiation)}</div>
+      <div class="kv"><span>إشعارات التسويات والنزاعات</span>${toggleChip('notify_settlements', st.notify_settlements)}</div>
+      <div class="kv"><span>أخبار توصيلة</span>${toggleChip('notify_news', st.notify_news)}</div>
+      <span class="hint">الإشعارات اللي بتتقفل مش بتتسجل خالص — مش بتتخزن وتتشال.</span>
+    </div>
+
+    <div class="card">
+      <button class="btn ghost small" data-goto="faq">الدعم والأسئلة الشائعة</button>
+      <button class="btn ghost small" style="margin-top:6px" data-goto="terms">الشروط والسياسات</button>
+    </div>
+
+    <button class="btn ghost" id="logout">تسجيل الخروج</button>
+    <div style="height:6px"></div>`;
+  return role === 'merchant' ? shell(inner, 'account') : courierShell(inner, 'account');
+}
+
+function staticPage(role, kind) {
+  const faq = `
+    <h2 class="page-title">الدعم والأسئلة الشائعة</h2>
+    <p class="page-sub">إجابات سريعة على اللي بيتكرر.</p>
+    <div class="card">
+      <div class="kv"><span>المندوب مشي بالطرد؟</span><b>افتح الأوردر وكلّم الدعم</b></div>
+      <div class="kv"><span>العميل مش عنده الكود؟</span><b>المندوب يسجّل المشكلة والدعم يأكد بالمكالمة</b></div>
+      <div class="kv"><span>الضمان بيترجع إمتى؟</span><b>أول ما الدعم يأكد التسليم</b></div>
+      <div class="kv"><span>الرصيد المحجوز</span><b>بيظهر في «محفظتي» مع الحركات</b></div>
+    </div>
+    <div class="card">
+      <div class="card-label">التواصل</div>
+      <div class="kv"><span>الدعم</span><b dir="ltr">support@tawseela.app</b></div>
+      <div class="kv"><span>مواعيد</span><b>يوميًا ٩ص — ٩م</b></div>
+      <span class="hint">أرقام الدعم الحقيقية تتحدد قبل الإطلاق — دي بيانات تجريبية.</span>
+    </div>
+    <button class="btn ghost" data-goto="account">رجوع</button>`;
+
+  const terms = `
+    <h2 class="page-title">الشروط والسياسات</h2>
+    <p class="page-sub">النسخة المختصرة اللي بتظهر جوه التطبيق.</p>
+    <div class="card">
+      <div class="card-title" style="margin-bottom:6px">شروط الاستخدام</div>
+      <p class="page-sub">توصيلة بتوصل الطرد من التاجر للمستلم عن طريق مندوب مستقل. الأوردر بيتقفل «مكتمل» بعد تأكيد التسليم، أو «مرتجع» بعد كود الإرجاع.</p>
+    </div>
+    <div class="card">
+      <div class="card-title" style="margin-bottom:6px">سياسة الخصوصية</div>
+      <p class="page-sub">موقع المندوب بيتشارك أثناء الرحلة بس، وبيظهر للتاجر ولصفحة تتبع المستلم. سجل الرحلات بيتحفظ ٩٠ يوم للإدارة.</p>
+    </div>
+    <div class="card">
+      <div class="card-title" style="margin-bottom:6px">سياسة الإلغاء</div>
+      <p class="page-sub">المندوب مسؤول عن الطرد من لحظة الاستلام لحد التسليم. مفيش تعويض أو خصم بيفرضه التطبيق في v1 — التسوية بين التاجر والمندوب بره التطبيق.</p>
+    </div>
+    <button class="btn ghost" data-goto="account">رجوع</button>`;
+
+  const inner = kind === 'faq' ? faq : terms;
+  return role === 'merchant' ? shell(inner, 'account') : courierShell(inner, 'account');
+}
+
+function bindShared(root, role) {
+  const rerender = () => (role === 'merchant' ? renderMerchant() : renderCourier());
+  const setView = (v) => {
+    if (role === 'merchant') S.merchant.view = v;
+    else S.courier.view = v;
+  };
+  const bl = root.querySelector('#bell');
+  if (bl)
+    bl.addEventListener('click', async () => {
+      await loadNotifs();
+      setView('notifications');
+      rerender();
+    });
+  root.querySelectorAll('[data-notif-read]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      await api(`/api/notifications/${n.dataset.notifRead}/read`, {});
+      await loadNotifs();
+      rerender();
+    })
+  );
+  root.querySelectorAll('[data-notif-del]').forEach((n) =>
+    n.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      await api(`/api/notifications/${n.dataset.notifDel}`, {}, 'DELETE');
+      await loadNotifs();
+      rerender();
+    })
+  );
+  const ra = root.querySelector('#readAll');
+  if (ra)
+    ra.addEventListener('click', async () => {
+      await api('/api/notifications/read-all', {});
+      await loadNotifs();
+      rerender();
+    });
+  const lo = root.querySelector('#logout');
+  if (lo)
+    lo.addEventListener('click', async () => {
+      await api('/api/auth/logout', {});
+      location.reload();
+    });
+  root.querySelectorAll('[data-goto]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const v = n.dataset.goto;
+      if (v === 'wallet') await loadWallet();
+      if (v === 'account') await loadSettings();
+      setView(v);
+      rerender();
+    })
+  );
+  root.querySelectorAll('[data-set]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const key = n.dataset.set;
+      const cur = S.settings || {};
+      let patch;
+      if (key === 'lang') patch = { lang: cur.lang === 'ar' ? 'en' : 'ar' };
+      else patch = { [key]: Number(cur[key]) ? 0 : 1 };
+      try {
+        const r = await api('/api/settings', patch, 'PATCH');
+        S.settings = r.settings;
+        if (key === 'lang' && r.settings.lang === 'en')
+          toast('الواجهة عربي في النسخة دي — التفضيل اتسجل والترجمة لسه مش مبنية');
+        rerender();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
+}
+
 function walletBody(w) {
   if (!w) return '<div class="empty">مفيش محفظة</div>';
   const txs = w.txs.length
@@ -869,10 +1115,13 @@ function walletBody(w) {
         )
         .join('')
     : '<div class="hint">مفيش حركات لسه.</div>';
+  const cash = w.cash_collected;
   return `<div class="card">
       <div class="card-label">الرصيد المتاح</div>
       <div style="font-size:26px;font-weight:900">${money(w.balance)}</div>
       <div class="kv"><span>محجوز لضمانات شغّالة</span><b>${money(w.locked)}</b></div>
+      ${cash === undefined ? '' : `<div class="kv"><span>كاش معاك من المستلم</span><b>${money(cash)}</b></div>
+      <span class="hint">تحصيل من الأوردرات المكتملة (COD + الأجرة) — كاش بره المحفظة ومش محسوب في الرصيد.</span>`}
     </div>
     <div class="card">
       <div class="card-head"><span class="card-title">آخر الحركات</span><span class="chip">${ar(w.txs.length)}</span></div>
@@ -1107,6 +1356,7 @@ function courierMine() {
 }
 
 function bindCourier(root) {
+  bindShared(root, 'courier');
   root.querySelectorAll('[data-open-c]').forEach((n) =>
     n.addEventListener('click', async () => {
       S.courier.orderId = Number(n.dataset.openC);
@@ -1126,7 +1376,7 @@ function bindCourier(root) {
       const k = n.dataset.nav;
       if (k === 'available') S.courier.view = 'available';
       if (k === 'mine') S.courier.view = currentTrip() ? 'trip' : 'mine';
-      if (k === 'account') return openWallet('courier');
+      if (k === 'account') return openAccount('courier');
       renderCourier();
     })
   );

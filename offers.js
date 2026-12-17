@@ -4,6 +4,7 @@
 // أقصى ٥ عروض لكل طرف على الأوردر نفسه (قرار ٢/٦٨)، وأول قبول يقفل الطلب ويسحب باقي العروض.
 const { db } = require('./db');
 const auth = require('./auth');
+const notifications = require('./notify');
 
 const nowIso = () => new Date().toISOString();
 const OFFER_TTL_MIN = 120;
@@ -105,6 +106,13 @@ async function handle(req, res, url, readBody, sendJson) {
     ).run(id, c.id, price, b.eta_min ? Number(b.eta_min) : null, b.note || null, nowIso(), expires);
     if (order.status === 'published') db.prepare(`UPDATE orders SET status = 'offers' WHERE id = ?`).run(id);
     logEvent(id, 'offer', 'courier', `${c.name} قدّم عرض بسعر ${price} ج`);
+    notifications.notify(
+      notifications.merchantUserId(order),
+      id,
+      'offer',
+      'عرض جديد على أوردرك',
+      `${c.name} قدّم ${price} ج${b.eta_min ? ' — وصول خلال ' + b.eta_min + ' دقيقة' : ''}. العرض صالح ساعتين.`
+    );
     return sendJson(res, 201, { ok: true, offers: offersForOrder(id) });
   }
 
@@ -124,6 +132,13 @@ async function handle(req, res, url, readBody, sendJson) {
     if (me.role === 'merchant' && offer.side === 'courier') {
       assignOrder(order, offer, offer.price);
       logEvent(order.id, 'assigned', 'merchant', `التاجر قبل عرض ${offer.price} ج — الأوردر اتعيّن للمندوب`);
+      notifications.notify(
+        notifications.courierUserId({ courier_id: offer.courier_id }),
+        order.id,
+        'accept',
+        'التاجر قبل عرضك',
+        `الأوردر ${order.number} بقى ليك بسعر ${offer.price} ج. خد كود الاستلام من التاجر.`
+      );
       return sendJson(res, 200, { ok: true, order: db.prepare(`SELECT * FROM orders WHERE id = ?`).get(order.id) });
     }
     if (me.role === 'courier' && offer.side === 'merchant') {
@@ -131,6 +146,13 @@ async function handle(req, res, url, readBody, sendJson) {
       if (!c || c.id !== offer.courier_id) return sendJson(res, 403, { error: 'العرض ده مش ليك' });
       assignOrder(order, offer, offer.price);
       logEvent(order.id, 'assigned', 'courier', `المندوب قبل عرض التاجر ${offer.price} ج — الأوردر اتعيّن`);
+      notifications.notify(
+        notifications.merchantUserId(order),
+        order.id,
+        'accept',
+        'المندوب قبل عرضك',
+        `الأوردر ${order.number} اتعيّن بسعر ${offer.price} ج.`
+      );
       return sendJson(res, 200, { ok: true, order: db.prepare(`SELECT * FROM orders WHERE id = ?`).get(order.id) });
     }
     return sendJson(res, 403, { error: 'مش مسموح تقبل العرض ده' });
@@ -173,6 +195,9 @@ async function handle(req, res, url, readBody, sendJson) {
       `INSERT INTO offers (order_id, courier_id, side, price, eta_min, note, status, parent_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`
     ).run(offer.order_id, courierId, side, price, b.eta_min ? Number(b.eta_min) : null, b.note || null, offerId, nowIso(), expires);
     logEvent(offer.order_id, 'counter', side === 'merchant' ? 'merchant' : 'courier', `عرض مضاد بسعر ${price} ج`);
+    const co = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(offer.order_id);
+    const target = side === 'merchant' ? notifications.courierUserId({ courier_id: courierId }) : notifications.merchantUserId(co);
+    notifications.notify(target, offer.order_id, 'counter', 'عرض مضاد', `عرض مضاد بسعر ${price} ج على الأوردر ${co.number}.`);
     return sendJson(res, 200, { ok: true, offers: offersForOrder(offer.order_id) });
   }
 

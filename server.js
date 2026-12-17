@@ -72,6 +72,8 @@ function tx(walletId, orderId, type, amount, direction, note) {
     .run(walletId, orderId || null, type, amount, direction, note || null, nowIso());
 }
 
+const notifications = require('./notify');
+
 function newCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
@@ -150,7 +152,7 @@ function bootstrap() {
     .map((o) => getOrder(o.id));
 
   const available = db
-    .prepare(`SELECT * FROM orders WHERE status = 'published' ORDER BY id DESC`)
+    .prepare(`SELECT * FROM orders WHERE status IN ('published', 'offers') ORDER BY id DESC`)
     .all()
     .map((o) => getOrder(o.id));
 
@@ -199,11 +201,77 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, guaranteed: true, cost: parts.total, parts });
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/notifications') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const items = db
+      .prepare(`SELECT * FROM notifications WHERE user_id = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 100`)
+      .all(me.id);
+    const unread = db
+      .prepare(`SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND deleted_at IS NULL AND read_at IS NULL`)
+      .get(me.id).c;
+    return sendJson(res, 200, { items, unread });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/notifications/read-all') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    db.prepare(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL`).run(nowIso(), me.id);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && /^\/api\/notifications\/\d+\/read$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const nid = Number(url.pathname.split('/')[3]);
+    const n = db.prepare(`SELECT * FROM notifications WHERE id = ? AND user_id = ?`).get(nid, me.id);
+    if (!n) return sendJson(res, 404, { error: 'الإشعار مش موجود' });
+    if (!n.read_at) db.prepare(`UPDATE notifications SET read_at = ? WHERE id = ?`).run(nowIso(), nid);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'DELETE' && /^\/api\/notifications\/\d+$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const nid = Number(url.pathname.split('/')[3]);
+    const n = db.prepare(`SELECT * FROM notifications WHERE id = ? AND user_id = ?`).get(nid, me.id);
+    if (!n) return sendJson(res, 404, { error: 'الإشعار مش موجود' });
+    db.prepare(`UPDATE notifications SET deleted_at = ? WHERE id = ?`).run(nowIso(), nid);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/settings') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    return sendJson(res, 200, { settings: notifications.prefsOf(me.id) });
+  }
+
+  if ((req.method === 'PATCH' || req.method === 'POST') && url.pathname === '/api/settings') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const cur = notifications.prefsOf(me.id);
+    const b2 = await readBody(req);
+    const lang = ['ar', 'en'].includes(b2.lang) ? b2.lang : cur.lang;
+    const bit = (k) => (b2[k] === undefined ? cur[k] : b2[k] ? 1 : 0);
+    db.prepare(
+      `UPDATE user_settings SET lang = ?, notify_offers = ?, notify_negotiation = ?, notify_settlements = ?, notify_news = ? WHERE user_id = ?`
+    ).run(lang, bit('notify_offers'), bit('notify_negotiation'), bit('notify_settlements'), bit('notify_news'), me.id);
+    return sendJson(res, 200, { settings: notifications.prefsOf(me.id) });
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/wallet') {
     const w = walletOf(1), c = walletOf(2);
     return sendJson(res, 200, {
       merchant: { ...w, txs: db.prepare(`SELECT * FROM wallet_tx WHERE wallet_id = ? ORDER BY id DESC LIMIT 20`).all(w.id) },
-      courier: { ...c, txs: db.prepare(`SELECT * FROM wallet_tx WHERE wallet_id = ? ORDER BY id DESC LIMIT 20`).all(c.id) },
+      courier: {
+        ...c,
+        txs: db.prepare(`SELECT * FROM wallet_tx WHERE wallet_id = ? ORDER BY id DESC LIMIT 20`).all(c.id),
+        cash_collected: db
+          .prepare(
+            `SELECT COALESCE(SUM(cod_amount + COALESCE(agreed_price, suggested_price)), 0) AS v FROM orders WHERE courier_id = ? AND status = 'completed'`
+          )
+          .get(notifications.courierIdOf(c.user_id) || 0).v,
+      },
     });
   }
 
@@ -285,6 +353,8 @@ async function handleApi(req, res, url) {
       .run(orderId, String(b.reason).trim(), b.description || null, nowIso());
     db.prepare(`UPDATE orders SET status = 'disputed' WHERE id = ?`).run(orderId);
     logEvent(orderId, 'dispute', 'support', `الدعم فتح نزاع: ${String(b.reason).trim()}`);
+    notifications.notify(notifications.merchantUserId(order), orderId, 'dispute', 'نزاع مفتوح على الأوردر', `الدعم فتح نزاع: ${String(b.reason).trim()}`);
+    notifications.notify(notifications.courierUserId(order), orderId, 'dispute', 'نزاع مفتوح على الأوردر', `الدعم فتح نزاع: ${String(b.reason).trim()}`);
     return sendJson(res, 201, { ok: true });
   }
 
@@ -303,6 +373,11 @@ async function handleApi(req, res, url) {
     if (!String(b.decision || '').trim()) return sendJson(res, 400, { error: 'القرار إجباري' });
     db.prepare(`UPDATE disputes SET status = 'resolved', decision = ?, resolved_at = ? WHERE id = ?`).run(String(b.decision).trim(), nowIso(), id);
     logEvent(d.order_id, 'dispute_resolved', 'support', `قرار النزاع: ${String(b.decision).trim()}`);
+    const doo = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(d.order_id);
+    if (doo) {
+      notifications.notify(notifications.merchantUserId(doo), d.order_id, 'dispute', 'قرار النزاع', `القرار: ${String(b.decision).trim()}`);
+      notifications.notify(notifications.courierUserId(doo), d.order_id, 'dispute', 'قرار النزاع', `القرار: ${String(b.decision).trim()}`);
+    }
     return sendJson(res, 200, { ok: true });
   }
 
@@ -409,6 +484,13 @@ async function handleApi(req, res, url) {
       }
       db.prepare(`UPDATE orders SET status = 'on_way', picked_up_at = ? WHERE id = ?`).run(nowIso(), id);
       logEvent(id, 'picked_up', 'courier', 'تم الاستلام من التاجر بكود الاستلام — المندوب في الطريق');
+      notifications.notify(
+        notifications.merchantUserId(order),
+        id,
+        'pickup',
+        'المندوب استلم الطرد',
+        `الأوردر ${order.number} اتحرك — تقدر تتابع الموقع من صفحة التتبع.`
+      );
       return sendJson(res, 200, { order: getOrder(id) });
     }
 
@@ -424,6 +506,13 @@ async function handleApi(req, res, url) {
         .run(text, photoPath, nowIso(), id);
       logEvent(id, 'delivered_no_code', 'courier', `تسليم من غير كود — المشكلة: ${text}`);
       logEvent(id, 'ticket', 'system', 'تذكرة دعم اتفتحت تلقائيًا: تأكيد التسليم بمكالمة للعميل');
+      notifications.notify(
+        notifications.merchantUserId(order),
+        id,
+        'delivery',
+        'تسليم من غير كود — بانتظار تأكيد الدعم',
+        `الأوردر ${order.number}: المندوب كتب «${text}». الدعم بيتأكد من العميل بالمكالمة.`
+      );
       return sendJson(res, 200, { order: getOrder(id) });
     }
 
@@ -450,6 +539,24 @@ async function handleApi(req, res, url) {
         }
       }
       logEvent(id, 'completed', 'support', 'الدعم أكد التسليم بمكالمة للعميل — الأوردر اتقفل');
+      notifications.notify(
+        notifications.merchantUserId(order),
+        id,
+        'delivery',
+        'الأوردر اتقفل — تم التسليم',
+        order.guaranteed
+          ? `الأوردر ${order.number} خلص، ومبلغ COD اتحول من الحجز لمحفظتك.`
+          : `الأوردر ${order.number} خلص. الأجرة والـ COD كاش بره التطبيق.`
+      );
+      notifications.notify(
+        notifications.courierUserId(order),
+        id,
+        'delivery',
+        'تم تأكيد التسليم',
+        order.guaranteed
+          ? `الحجز اتفك على الأوردر ${order.number} — الباقي ونسبة ١.٥٪ رجعوا لمحفظتك.`
+          : `الأوردر ${order.number} اتقفل بعد تأكيد الدعم.`
+      );
       return sendJson(res, 200, { order: getOrder(id) });
     }
 

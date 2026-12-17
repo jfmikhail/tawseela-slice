@@ -1,0 +1,60 @@
+'use strict';
+// توصيلة — الإشعارات وتفضيلات المستخدم (الشريحة ٧)
+// القواعد من الوثيقة: مركز إشعارات قايمة واحدة من غير فلتر وكل صف عليه شارة نوعه (قرار ١١٥)،
+// الجرس في الشريط العلوي بعدّاد رقمي للإشعارات غير المقروءة (قرار ١٢٣ / v1.51)،
+// ومفيش حذف تلقائي — المستخدم هو اللي بيمسح بإيده (ND-45).
+const { db } = require('./db');
+
+const nowIso = () => new Date().toISOString();
+
+// نوع الإشعار ← مفتاح التفضيل في الإعدادات
+const PREF = {
+  offer: 'offers',
+  accept: 'offers',
+  counter: 'negotiation',
+  pickup: 'offers',
+  delivery: 'offers',
+  return: 'offers',
+  dispute: 'settlements',
+  settlement: 'settlements',
+  news: 'news',
+};
+
+function prefsOf(userId) {
+  let s = db.prepare(`SELECT * FROM user_settings WHERE user_id = ?`).get(userId);
+  if (!s) {
+    db.prepare(
+      `INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (?, 'ar', 1, 1, 1, 1)`
+    ).run(userId);
+    s = db.prepare(`SELECT * FROM user_settings WHERE user_id = ?`).get(userId);
+  }
+  return s;
+}
+
+function notify(userId, orderId, type, title, body) {
+  if (!userId) return null;
+  const p = prefsOf(userId);
+  const key = 'notify_' + (PREF[type] || 'offers');
+  if (!p[key]) return null;
+  return db
+    .prepare(`INSERT INTO notifications (user_id, order_id, type, title, body, at) VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(userId, orderId || null, type, title, body || null, nowIso());
+}
+
+function merchantUserId(order) {
+  const m = db.prepare(`SELECT user_id FROM merchants WHERE id = ?`).get(order.merchant_id || 1);
+  return m ? m.user_id : null;
+}
+
+function courierUserId(order) {
+  if (!order || !order.courier_id) return null;
+  const c = db.prepare(`SELECT user_id FROM couriers WHERE id = ?`).get(order.courier_id);
+  return c ? c.user_id : null;
+}
+
+function courierIdOf(userId) {
+  const c = db.prepare(`SELECT id FROM couriers WHERE user_id = ?`).get(userId);
+  return c ? c.id : null;
+}
+
+module.exports = { notify, prefsOf, merchantUserId, courierUserId, courierIdOf, PREF };

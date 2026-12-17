@@ -186,6 +186,27 @@ CREATE TABLE IF NOT EXISTS disputes (
   resolved_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  order_id INTEGER,
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT,
+  read_at TEXT,
+  deleted_at TEXT,
+  at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id INTEGER PRIMARY KEY,
+  lang TEXT NOT NULL DEFAULT 'ar',
+  notify_offers INTEGER NOT NULL DEFAULT 1,
+  notify_negotiation INTEGER NOT NULL DEFAULT 1,
+  notify_settlements INTEGER NOT NULL DEFAULT 1,
+  notify_news INTEGER NOT NULL DEFAULT 1
+);
+
 CREATE TABLE IF NOT EXISTS wallets (
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL,
@@ -261,6 +282,8 @@ db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, work_area, 
 db.prepare(`UPDATE merchants SET user_id = 1 WHERE id = 1`).run();
 db.prepare(`UPDATE couriers SET user_id = 2 WHERE id = 1`).run();
 
+  db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (1, 'ar', 1, 1, 1, 1)`).run();
+  db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (2, 'ar', 1, 1, 1, 1)`).run();
   db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (1, 'merchant', 2500, 0)`).run();
   db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (2, 'courier', 3000, 0)`).run();
   db.prepare(`UPDATE merchants SET user_id = 1 WHERE id = 1`).run();

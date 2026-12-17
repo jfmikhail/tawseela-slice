@@ -503,3 +503,32 @@ p.page-sub { font-size: 11.5px; color: var(--muted); margin: 0; line-height: 1.7
 .doc-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .doc-pick { border:1px dashed #ddd0b6; border-radius:11px; padding:10px 8px; font-size:10.5px; font-weight:800; color:var(--muted); text-align:center; cursor:pointer; background:#fffdf8; }
 .doc-pick.done { border-color: var(--green); color: var(--green); background: var(--green-tint); }
+
+/* الشريحة ٧ — الجرس ومركز الإشعارات */
+.appbar-side { display: flex; align-items: center; gap: 8px; }
+.bell {
+  position: relative;
+  width: 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; border: 1px solid #eee6d8; border-radius: 12px;
+  color: var(--navy); cursor: pointer;
+}
+.bell svg { width: 17px; height: 17px; }
+.bell-count {
+  position: absolute; top: -6px; left: -6px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--red); color: #fff; font-size: 10px; font-weight: 900;
+  border-radius: 9px;
+}
+.notif-row {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 9px 0; border-top: 1px dashed #f0e9dd; cursor: pointer;
+}
+.notif-row:first-child { border-top: 0; }
+.notif-row.unread { background: #fffdf3; }
+.notif-body { font-size: 11px; font-weight: 700; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+.notif-del {
+  background: none; border: none; color: var(--muted);
+  font-size: 14px; cursor: pointer; padding: 2px 4px; line-height: 1;
+}
