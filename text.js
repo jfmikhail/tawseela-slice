@@ -16,6 +16,7 @@ function arabize(text) {
     });
   };
   keep(/TW-\d+-\d+/g);
+  keep(/\b[A-Z][A-Z0-9_-]{2,}\b/g); // أكواد الخصم والحملات (EID25، WELCOME50) تفضل لاتيني
   keep(/#\d+/g);
   keep(/\b01\d{9}\b/g);
   keep(/\b\d{4}-\d{2}-\d{2}\b/g);

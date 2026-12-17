@@ -689,7 +689,7 @@ function merchantReview() {
        </div>
        <div class="kv"><span>القيمة المعلنة</span><b>${d.declared_value ? money(d.declared_value) : 'مش محددة'}</b></div>
        <div class="kv"><span>تكلفة الضمان</span><b>${d.guarantee ? money(insuranceCost(d.declared_value)) : '—'}</b></div>
-       <div class="kv"><span>لو الطرد رجع (مرتجع)</span><b>١٫٥ × الأجرة = ${money(Math.round(Number(d.price || q.price || 0) * 1.5 * 100) / 100)}</b></div>
+       <div class="kv"><span>لو الطرد رجع (مرتجع)</span><b>١٫٥ × الأجرة = ${money(Math.round(Number((d.discount ? d.discount.final_fare : d.price || q.price) || 0) * 1.5 * 100) / 100)}</b></div>
        <span class="hint">١٫٥٪ من القيمة المعلنة + ١ ج لكل ١٠٠٠ ج. بتتخصم من محفظتك وقت التفعيل، والمندوب بيحجز القيمة من رصيده لحد التسليم. وفي حالة المرتجع أجرة الإرجاع ١٫٥ ضعف الأجرة العادية.</span>
        ${d.declared_value ? '' : '<div class="notice" style="margin-top:8px">لازم تحدد القيمة المعلنة في خطوة الشحنة الأول عشان تقدر تفعّل الضمان.</div>'}
      </div>
