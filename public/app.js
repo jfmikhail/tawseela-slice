@@ -1781,6 +1781,27 @@ function bindCourier(root) {
       const r = pad.getBoundingClientRect();
       return { x: ((ev.clientX - r.left) / r.width) * pad.width, y: ((ev.clientY - r.top) / r.height) * pad.height };
     };
+    const start = (ev) => {
+      drawing = true;
+      const p0 = pos(ev);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+    };
+    const move = (ev) => {
+      if (!drawing) return;
+      const p0 = pos(ev);
+      ctx.lineTo(p0.x, p0.y);
+      ctx.stroke();
+      pad.dataset.drawn = '1';
+      S.courier.sig = pad.toDataURL('image/png');
+    };
+    const end = () => {
+      drawing = false;
+      if (pad.dataset.drawn === '1') S.courier.sig = pad.toDataURL('image/png');
+    };
+    ['pointerdown', 'mousedown', 'touchstart'].forEach((t) => pad.addEventListener(t, start));
+    ['pointermove', 'mousemove', 'touchmove'].forEach((t) => pad.addEventListener(t, move));
+    ['pointerup', 'mouseup', 'touchend', 'pointerleave'].forEach((t) => pad.addEventListener(t, end));
     pad.addEventListener('pointerdown', (ev) => {
       drawing = true;
       const p0 = pos(ev);
@@ -1802,6 +1823,7 @@ function bindCourier(root) {
     if (clr)
       clr.addEventListener('click', () => {
         ctx.clearRect(0, 0, pad.width, pad.height);
+        delete pad.dataset.drawn;
         S.courier.sig = null;
       });
   }
@@ -1812,8 +1834,10 @@ function bindCourier(root) {
       const code = String(S.courier.deliverCode || '').trim();
       if (!o) return;
       if (!code) return toast('اكتب كود التسليم أو امسح الـQR', true);
+      const padEl = document.getElementById('sigPad');
+      const sig = padEl && padEl.dataset.drawn === '1' ? padEl.toDataURL('image/png') : S.courier.sig || null;
       try {
-        await api('/api/orders/' + o.id + '/deliver', { code, signature: S.courier.sig || null });
+        await api('/api/orders/' + o.id + '/deliver', { code, signature: sig });
         toast('التسليم اتأكد — الأوردر اتقفل');
         S.courier.deliverCode = '';
         S.courier.sig = null;
@@ -2143,7 +2167,15 @@ api('/api/auth/me')
     S.myCourier = r.courier;
   })
   .catch(() => {})
-  .finally(() => refresh().catch((e) => toast(e.message, true)));
+  .finally(async () => {
+    try {
+      await refresh();
+    } catch (e) {
+      toast(e.message, true);
+    }
+    // الجلسة بتفضل مفتوحة لحد الخروج (قرار ١٨٨/٣١٧)
+    if (S.me && S.me.role) showRole(S.me.role === 'support' ? 'support' : S.me.role);
+  });
 
 
 // ---------------------------------------------------------------- توثيق المناديب (دور الدعم)
