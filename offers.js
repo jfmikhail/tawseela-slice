@@ -41,12 +41,28 @@ function logEvent(orderId, type, actor, text) {
     .run(orderId, nowIso(), type, actor, text);
 }
 
+function lockGuarantee(order) {
+  if (!order.guaranteed) return;
+  const cw = db.prepare(`SELECT * FROM wallets WHERE user_id = (SELECT user_id FROM couriers WHERE id = ?)`).get(order.courier_id);
+  if (!cw) return;
+  const amount = Number(order.declared_value || 0);
+  if (cw.balance < amount) {
+    db.prepare(`UPDATE orders SET guaranteed = 0, insurance_cost = 0 WHERE id = ?`).run(order.id);
+    return;
+  }
+  db.prepare(`UPDATE orders SET locked_amount = ? WHERE id = ?`).run(amount, order.id);
+  db.prepare(`UPDATE wallets SET balance = balance - ?, locked = locked + ? WHERE id = ?`).run(amount, amount, cw.id);
+  db.prepare(`INSERT INTO wallet_tx (wallet_id, order_id, type, amount, direction, note, at) VALUES (?, ?, 'lock', ?, 'out', ?, ?)`)
+    .run(cw.id, order.id, amount, 'حجز قيمة الطرد للأوردر المضمون', new Date().toISOString());
+}
+
 function assignOrder(order, offer, agreedPrice) {
   db.prepare(`UPDATE orders SET status = 'assigned', courier_id = ?, agreed_price = ?, accepted_at = ? WHERE id = ?`)
     .run(offer.courier_id, agreedPrice, nowIso(), order.id);
   db.prepare(`UPDATE offers SET status = 'accepted', decided_at = ? WHERE id = ?`).run(nowIso(), offer.id);
   db.prepare(`UPDATE offers SET status = 'withdrawn', decided_at = ? WHERE order_id = ? AND status = 'pending' AND id != ?`)
     .run(nowIso(), order.id, offer.id);
+  lockGuarantee({ ...order, courier_id: offer.courier_id });
 }
 
 async function handle(req, res, url, readBody, sendJson) {

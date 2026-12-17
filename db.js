@@ -186,6 +186,25 @@ CREATE TABLE IF NOT EXISTS disputes (
   resolved_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS wallets (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  balance REAL NOT NULL DEFAULT 0,
+  locked REAL NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS wallet_tx (
+  id INTEGER PRIMARY KEY,
+  wallet_id INTEGER NOT NULL,
+  order_id INTEGER,
+  type TEXT NOT NULL,
+  amount REAL NOT NULL,
+  direction TEXT NOT NULL,
+  note TEXT,
+  at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -200,6 +219,9 @@ CREATE TABLE IF NOT EXISTS meta (
   const cols = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
   if (!cols.includes('tracking_token')) db.exec('ALTER TABLE orders ADD COLUMN tracking_token TEXT');
   if (!cols.includes('return_code')) db.exec('ALTER TABLE orders ADD COLUMN return_code TEXT');
+  if (!cols.includes('guaranteed')) db.exec('ALTER TABLE orders ADD COLUMN guaranteed INTEGER NOT NULL DEFAULT 0');
+  if (!cols.includes('insurance_cost')) db.exec('ALTER TABLE orders ADD COLUMN insurance_cost REAL NOT NULL DEFAULT 0');
+  if (!cols.includes('locked_amount')) db.exec('ALTER TABLE orders ADD COLUMN locked_amount REAL NOT NULL DEFAULT 0');
 }
 for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
   const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
@@ -239,6 +261,8 @@ db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, work_area, 
 db.prepare(`UPDATE merchants SET user_id = 1 WHERE id = 1`).run();
 db.prepare(`UPDATE couriers SET user_id = 2 WHERE id = 1`).run();
 
+  db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (1, 'merchant', 2500, 0)`).run();
+  db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (2, 'courier', 3000, 0)`).run();
   db.prepare(`UPDATE merchants SET user_id = 1 WHERE id = 1`).run();
   db.prepare(`UPDATE couriers SET user_id = 2 WHERE id = 1`).run();
 }

@@ -56,6 +56,22 @@ function durationMin(km) {
   return Math.max(8, Math.round(km * 3.6));
 }
 
+// تكلفة الضمان (v2): 1.5% من القيمة المعلنة + جزء ثابت = القيمة ÷ 1000 مقرّبة لأعلى بحد أدنى ١ ج
+function insuranceParts(declared) {
+  const pct = Math.ceil(declared * 0.015 * 4) / 4;
+  const fixed = Math.max(1, Math.ceil(declared / 1000));
+  return { pct, fixed, total: Math.round((pct + fixed) * 100) / 100 };
+}
+
+function walletOf(userId) {
+  return db.prepare(`SELECT * FROM wallets WHERE user_id = ?`).get(userId) || null;
+}
+
+function tx(walletId, orderId, type, amount, direction, note) {
+  db.prepare(`INSERT INTO wallet_tx (wallet_id, order_id, type, amount, direction, note, at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run(walletId, orderId || null, type, amount, direction, note || null, nowIso());
+}
+
 function newCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
@@ -160,6 +176,36 @@ function bootstrap() {
 // ---------------------------------------------------------------------------
 async function handleApi(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', 'orders', ':id', 'accept']
+
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/guarantee$/.test(url.pathname)) {
+    const id = Number(url.pathname.split('/')[3]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    if (order.courier_id) return sendJson(res, 409, { error: 'الضمان بيتحدد قبل تعيين مندوب' });
+    const b = await readBody(req);
+    if (!b.enabled) {
+      db.prepare(`UPDATE orders SET guaranteed = 0, insurance_cost = 0 WHERE id = ?`).run(id);
+      return sendJson(res, 200, { ok: true, guaranteed: false });
+    }
+    const declared = Number(order.declared_value || 0);
+    if (!declared) return sendJson(res, 400, { error: 'الضمان محتاج قيمة معلنة للأوردر' });
+    const parts = insuranceParts(declared);
+    const w = walletOf(1);
+    if (!w || w.balance < parts.total) return sendJson(res, 402, { error: 'رصيد المحفظة مش كافي لتكلفة الضمان' });
+    db.prepare(`UPDATE wallets SET balance = balance - ? WHERE id = ?`).run(parts.total, w.id);
+    tx(w.id, id, 'insurance', parts.total, 'out', 'تكلفة ضمان الطرد');
+    db.prepare(`UPDATE orders SET guaranteed = 1, insurance_cost = ? WHERE id = ?`).run(parts.total, id);
+    logEvent(id, 'guarantee', 'merchant', `التاجر فعّل الضمان بتكلفة ${parts.total} ج`);
+    return sendJson(res, 200, { ok: true, guaranteed: true, cost: parts.total, parts });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/wallet') {
+    const w = walletOf(1), c = walletOf(2);
+    return sendJson(res, 200, {
+      merchant: { ...w, txs: db.prepare(`SELECT * FROM wallet_tx WHERE wallet_id = ? ORDER BY id DESC LIMIT 20`).all(w.id) },
+      courier: { ...c, txs: db.prepare(`SELECT * FROM wallet_tx WHERE wallet_id = ? ORDER BY id DESC LIMIT 20`).all(c.id) },
+    });
+  }
 
   if (req.method === 'POST' && url.pathname === '/api/quote') {
     const b = await readBody(req);
@@ -386,6 +432,23 @@ async function handleApi(req, res, url) {
         return sendJson(res, 409, { error: 'الأوردر مش مستني تأكيد' });
       }
       db.prepare(`UPDATE orders SET status = 'completed', closed_at = ? WHERE id = ?`).run(nowIso(), id);
+      if (order.guaranteed && Number(order.locked_amount || 0) > 0) {
+        const declared = Number(order.locked_amount || 0);
+        const cod = Number(order.cod_amount || 0);
+        const cw = db.prepare(`SELECT * FROM wallets WHERE user_id = (SELECT user_id FROM couriers WHERE id = ?)`).get(order.courier_id);
+        const mw = walletOf(1);
+        if (cw) {
+          db.prepare(`UPDATE wallets SET locked = locked - ? WHERE id = ?`).run(declared, cw.id);
+          const back = Math.round(((declared - cod) + declared * 0.015) * 100) / 100;
+          db.prepare(`UPDATE wallets SET balance = balance + ? WHERE id = ?`).run(back, cw.id);
+          tx(cw.id, id, 'release', Math.round((declared - cod) * 100) / 100, 'in', 'فرق الطرد بعد خصم COD');
+          tx(cw.id, id, 'insurance_share', Math.round(declared * 0.015 * 100) / 100, 'in', 'نسبة ١.٥٪ من الضمان');
+        }
+        if (mw) {
+          db.prepare(`UPDATE wallets SET balance = balance + ? WHERE id = ?`).run(cod, mw.id);
+          tx(mw.id, id, 'cod', cod, 'in', 'الباقي من COD من المبلغ المحجوز');
+        }
+      }
       logEvent(id, 'completed', 'support', 'الدعم أكد التسليم بمكالمة للعميل — الأوردر اتقفل');
       return sendJson(res, 200, { order: getOrder(id) });
     }

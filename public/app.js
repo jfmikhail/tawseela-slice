@@ -92,6 +92,7 @@ function newDraft() {
     size: '',
     weight_kg: '',
     declared_value: '',
+    guarantee: false,
     payment_status: 'cod',
     cod_amount: '',
     handling_tags: [],
@@ -115,6 +116,7 @@ function renderMerchant() {
   else if (v === 'review') html = merchantReview();
   else if (v === 'published') html = merchantPublished();
   else if (v === 'detail') html = merchantDetail();
+  else if (v === 'wallet') html = merchantWallet();
   root.innerHTML = html;
   bindMerchant(root);
 }
@@ -168,6 +170,7 @@ function merchantList() {
           <div class="order-side">
             ${statusChip(o.status)}
             <span class="order-price">${money(o.agreed_price || o.suggested_price)}</span>
+            ${o.guaranteed ? '<span class="chip navy">مضمون</span>' : ''}
           </div>
         </div>`
         )
@@ -348,6 +351,14 @@ function merchantAddr() {
   );
 }
 
+function insuranceCost(declared) {
+  const v = Number(declared || 0);
+  if (!v) return 0;
+  const pct = Math.ceil(v * 0.015 * 4) / 4;
+  const fixed = Math.max(1, Math.ceil(v / 1000));
+  return Math.round((pct + fixed) * 100) / 100;
+}
+
 function merchantReview() {
   const d = S.merchant.draft;
   const q = d.quote || { distance_km: 0, duration_min: 0, price: 0 };
@@ -372,6 +383,17 @@ function merchantReview() {
          <input id="price" type="number" min="0" step="5" value="${q.price}" />
          <span class="hint">السعر استرشادي من المسافة — تقدر تعدّله قبل النشر.</span>
        </div>
+     </div>
+
+     <div class="card">
+       <div class="card-head">
+         <span class="card-title">ضمان الطرد</span>
+         <button class="chip-btn ${d.guarantee ? 'on' : ''}" id="gToggle">${d.guarantee ? 'مفعّل' : 'تفعيل'}</button>
+       </div>
+       <div class="kv"><span>القيمة المعلنة</span><b>${d.declared_value ? money(d.declared_value) : 'مش محددة'}</b></div>
+       <div class="kv"><span>تكلفة الضمان</span><b>${d.guarantee ? money(insuranceCost(d.declared_value)) : '—'}</b></div>
+       <span class="hint">١.٥٪ من القيمة المعلنة + ١ ج لكل ١٠٠٠ ج. بتتخصم من محفظتك وقت التفعيل، والمندوب بيحجز القيمة من رصيده لحد التسليم.</span>
+       ${d.declared_value ? '' : '<div class="notice" style="margin-top:8px">لازم تحدد القيمة المعلنة في خطوة الشحنة الأول عشان تقدر تفعّل الضمان.</div>'}
      </div>
 
      <div class="notice">بنشر الأوردر، أنت موافق تستلم الطرد لو التسليم فشل. ده شرط النشر.</div>
@@ -447,6 +469,7 @@ function merchantDetail() {
        <div class="kv"><span>الهاتف</span><b dir="ltr">${o.drop_phone}</b></div>
        <div class="kv"><span>السعر المتفق عليه</span><b>${money(o.agreed_price || o.suggested_price)}</b></div>
        <div class="kv"><span>الدفع</span><b>${paymentLabel(o)}</b></div>
+       <div class="kv"><span>الضمان</span><b>${o.guaranteed ? 'مفعّل — تكلفة ' + money(o.insurance_cost) : 'مش مفعّل'}</b></div>
      </div>
 
      ${
@@ -519,14 +542,14 @@ function bindMerchant(root) {
     })
   );
   root.querySelectorAll('[data-nav]').forEach((n) =>
-    n.addEventListener('click', () => {
+    n.addEventListener('click', async () => {
       const k = n.dataset.nav;
       if (k === 'list') S.merchant.view = 'list';
       if (k === 'create') {
         S.merchant.draft = newDraft();
         S.merchant.view = 'ship';
       }
-      if (k === 'account') toast('شاشة الحساب بره نطاق الشريحة');
+      if (k === 'account') return openWallet('merchant');
       renderMerchant();
     })
   );
@@ -702,13 +725,21 @@ function bindMerchant(root) {
         S.merchant.view = 'addr';
         renderMerchant();
       });
-    const pub = root.querySelector('#publish');
+    const gt = root.querySelector('#gToggle');
+  if (gt)
+    gt.addEventListener('click', () => {
+      const d = S.merchant.draft;
+      if (!d.guarantee && !Number(d.declared_value)) return toast('حدد القيمة المعلنة الأول', true);
+      d.guarantee = !d.guarantee;
+      renderMerchant();
+    });
+  const pub = root.querySelector('#publish');
     if (pub)
       pub.addEventListener('click', async () => {
         const price = Number(root.querySelector('#price').value);
         try {
           pub.disabled = true;
-          await api('/api/orders', {
+          const created = await api('/api/orders', {
             shipment_type: d.shipment_type,
             custom_type: d.custom_type,
             size: d.size,
@@ -731,6 +762,13 @@ function bindMerchant(root) {
             drop_lng: d.drop.lng,
             price_override: price,
           });
+          if (S.merchant.draft.guarantee && Number(S.merchant.draft.declared_value) > 0) {
+            try {
+              await api(`/api/orders/${created.order.id}/guarantee`, { enabled: true });
+            } catch (e) {
+              toast(e.message, true);
+            }
+          }
           await refresh();
           S.merchant.view = 'published';
           renderMerchant();
@@ -755,6 +793,7 @@ function renderCourier() {
   else if (v === 'waiting') html = courierWaiting();
   else if (v === 'return') html = courierReturn();
   else if (v === 'mine') html = courierMine();
+  else if (v === 'wallet') html = courierWallet();
   root.innerHTML = html;
   bindCourier(root);
 }
@@ -801,6 +840,63 @@ function courierAvailable() {
      <p class="page-sub">${list.length ? `${ar(list.length)} أوردر مفتوح — مرتبة بالأحدث` : 'مفيش أوردرات مفتوحة'}</p>
      ${rows}`,
     'available'
+  );
+}
+
+async function openWallet(role) {
+  try {
+    S.data.wallet = await api('/api/wallet');
+  } catch (e) {
+    toast(e.message, true);
+    return;
+  }
+  if (role === 'merchant') {
+    S.merchant.view = 'wallet';
+    renderMerchant();
+  } else {
+    S.courier.view = 'wallet';
+    renderCourier();
+  }
+}
+
+function walletBody(w) {
+  if (!w) return '<div class="empty">مفيش محفظة</div>';
+  const txs = w.txs.length
+    ? w.txs
+        .map(
+          (t) =>
+            `<div class="kv"><span>${t.note || t.type}</span><b dir="ltr" style="color:${t.direction === 'in' ? 'var(--green)' : 'var(--red)'}">${t.direction === 'in' ? '+' : '−'}${money(t.amount)}</b></div>`
+        )
+        .join('')
+    : '<div class="hint">مفيش حركات لسه.</div>';
+  return `<div class="card">
+      <div class="card-label">الرصيد المتاح</div>
+      <div style="font-size:26px;font-weight:900">${money(w.balance)}</div>
+      <div class="kv"><span>محجوز لضمانات شغّالة</span><b>${money(w.locked)}</b></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span class="card-title">آخر الحركات</span><span class="chip">${ar(w.txs.length)}</span></div>
+      ${txs}
+    </div>`;
+}
+
+function merchantWallet() {
+  const w = S.data.wallet ? S.data.wallet.merchant : null;
+  return shell(
+    `<h2 class="page-title">المحفظة</h2>
+     <p class="page-sub">محاكاة محفظة داخلية — مفيش بوابة دفع حقيقية في النسخة دي.</p>
+     ${walletBody(w)}`,
+    'account'
+  );
+}
+
+function courierWallet() {
+  const w = S.data.wallet ? S.data.wallet.courier : null;
+  return courierShell(
+    `<h2 class="page-title">محفظتي</h2>
+     <p class="page-sub">الرصيد المحجوز بيرجعلك بعد تأكيد التسليم.</p>
+     ${walletBody(w)}`,
+    'account'
   );
 }
 
@@ -1026,11 +1122,11 @@ function bindCourier(root) {
       renderCourier();
     });
   root.querySelectorAll('[data-nav]').forEach((n) =>
-    n.addEventListener('click', () => {
+    n.addEventListener('click', async () => {
       const k = n.dataset.nav;
       if (k === 'available') S.courier.view = 'available';
       if (k === 'mine') S.courier.view = currentTrip() ? 'trip' : 'mine';
-      if (k === 'account') toast('شاشة الحساب بره نطاق الشريحة');
+      if (k === 'account') return openWallet('courier');
       renderCourier();
     })
   );
