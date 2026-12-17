@@ -583,6 +583,7 @@ function merchantDetail() {
          <span style="font-weight:800;font-size:12px">كود الإرجاع</span>
          <span class="digits" style="font-size:20px;letter-spacing:3px">${o.return_code || '—'}</span>
        </div>
+       ${qrBox('امسح الـQR بدل ما تكتب الكود', o.return_code)}
        <span class="hint">ادّي الكود للمندوب لما يرجّع الطرد — الأوردر بيتقفل «مرتجع» بعد إدخال الكود (قرار ٤٨/١١٠).</span>
      </div>`
          : ''
@@ -625,7 +626,8 @@ function merchantDetail() {
               <div><div style="font-size:10.5px;font-weight:800;color:#8a7434">كود الاستلام — إديه للمندوب</div>
               <div class="digits">${o.pickup_code}</div></div>
               ${ICON.box}
-            </div>`
+            </div>
+            ${qrBox('المندوب يمسح الـQR عند الاستلام', o.pickup_code)}`
          : ''
      }
 
@@ -971,11 +973,67 @@ function courierShell(inner, active) {
   `;
 }
 
+function qrSvg(text, cell) {
+  if (typeof qrcode !== 'function' || text == null || text === '') return '';
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(String(text));
+    qr.make();
+    return qr.createSvgTag({ cellSize: cell || 3, margin: 1, scalable: true });
+  } catch (e) {
+    return '';
+  }
+}
+
+function qrBox(label, code) {
+  const svg = qrSvg(code);
+  if (!svg) return '';
+  return `<div class="qr-box"><div class="qr-svg">${svg}</div><div class="qr-label">${label}</div><div class="qr-code" dir="ltr">${code}</div></div>`;
+}
+
+async function scanQR(onText) {
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices) {
+    toast('المتصفح ده مش بيدعم مسح QR — اكتب الكود الست أرقام اللي مع التاجر', true);
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const video = document.createElement('video');
+    video.setAttribute('playsinline', '');
+    video.srcObject = stream;
+    await video.play();
+    const det = new BarcodeDetector({ formats: ['qr_code'] });
+    toast('وجّه الكاميرا ناحية كود الـQR');
+    const tick = async () => {
+      try {
+        const found = await det.detect(video);
+        if (found && found.length) {
+          stream.getTracks().forEach((t) => t.stop());
+          onText(String(found[0].rawValue).trim());
+          return;
+        }
+      } catch (e) {
+        /* نكمل المحاولة */
+      }
+      if (video.srcObject) requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (e) {
+    toast('مش قادرين نفتح الكاميرا — اكتب الكود', true);
+  }
+}
+
 function merchantStars() {
   const p = S.data.profiles && S.data.profiles.merchant;
   const avg = p && p.combined ? p.combined.avg : null;
   if (!avg) return '<span class="chip">لسه مفيش تقييمات</span>';
   return `<span class="star-inline" dir="ltr">${starNum(avg)} ★</span>`;
+}
+
+function offerWindowEnd(o) {
+  if (!o || !o.created_at) return '—';
+  const end = new Date(new Date(o.created_at).getTime() + 7 * 24 * 60 * 60 * 1000);
+  return end.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
 }
 
 function shortType(o) {
@@ -1001,6 +1059,7 @@ function courierCard(o, withButton) {
     <div class="kv"><span>السعر</span><b>${money(o.suggested_price)}</b></div>
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
     <div class="kv"><span>الطرد</span><b>${ar(o.weight_kg)} كجم · ${o.size || '—'}</b></div>
+    <div class="kv"><span>مفتوح للعروض لحد</span><b>${offerWindowEnd(o)}</b></div>
     ${(o.handling_tags || '').trim() ? `<div class="chips-inline">${String(o.handling_tags).split(',').filter(Boolean).map((t) => `<span class="chip warn">${t.trim()}</span>`).join('')}</div>` : ''}
     ${o.distance_from_you_km != null ? `<div class="kv"><span>منك</span><b>${ar(o.distance_from_you_km)} كم للاستلام</b></div>` : ''}
     ${myOffersOn(o.id) ? `<button class="btn ghost small" style="margin-top:7px" data-myoffers="${o.id}">عروضي (${ar(myOffersOn(o.id))})</button>` : ''}
@@ -1561,6 +1620,7 @@ function courierTrip() {
          <input id="pickupCode" inputmode="numeric" maxlength="6" dir="ltr" placeholder="______" value="${S.courier.code}" />
          <span class="hint">الكود من التاجر عند الاستلام.</span>
        </div>
+       <button class="btn ghost" style="margin-top:8px" id="scanPickup">مسح QR بدل الكتابة</button>
        <button class="btn" style="margin-top:10px" id="confirmPickup">تأكيد الاستلام</button>
      </div>
      <div style="height:6px"></div>`,
@@ -1672,6 +1732,14 @@ function bindCourier(root) {
         { timeout: 8000 }
       );
     });
+  const scan = root.querySelector('#scanPickup');
+  if (scan)
+    scan.addEventListener('click', () =>
+      scanQR((v) => {
+        S.courier.code = v;
+        renderCourier();
+      })
+    );
   root.querySelectorAll('[data-myoffers]').forEach((n) =>
     n.addEventListener('click', (ev) => {
       ev.stopPropagation();

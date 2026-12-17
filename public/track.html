@@ -50,6 +50,7 @@
   <div id="app"><div class="card"><p class="sub">بنجهّز بيانات الشحنة…</p></div></div>
   <div class="note">الصفحة دي بتتفتح من غير تحميل تطبيق. الموقع بيتشارك أثناء الرحلة بس.</div>
 </div>
+<script src="/vendor/qrcode.js"></script>
 <script>
 const token = location.pathname.split('/').pop();
 const STATUS = { published:'منشور', offers:'له عروض', assigned:'معيّن', on_way:'في الطريق', pending_support:'بانتظار تأكيد الدعم', completed:'مكتمل' };
@@ -105,7 +106,8 @@ function render() {
     </div>` : ''}
     <div class="card">
       <div class="kv"><span>كود التسليم</span><b style="letter-spacing:3px" dir="ltr">${o.delivery_code}</b></div>
-      <p class="sub">${done ? 'التسليم تم — الكود بيفضل معروض على الصفحة (قرار ٨٣).' : 'ادّي الكود للمندوب وقت التسليم لو احتاجه.'}</p>
+      <div class="qr-wrap" id="qrWrap"></div>
+      <p class="sub">${done ? 'التسليم تم — الكود بيفضل معروض على الصفحة (قرار ٨٣).' : 'ادّي الكود للمندوب وقت التسليم لو احتاجه، أو خليه يمسح الـQR.'}</p>
     </div>
     <div class="card">
       <div class="tl">${d.events.map(e => `<div class="row"><span class="dot"></span><div><b>${e.text}</b><div class="sub">${time(e.at)}</div></div></div>`).join('')}</div>
@@ -144,6 +146,16 @@ function render() {
       alert(e.message);
     }
   }));
+  (function fillQr() {
+    var wrap = document.getElementById('qrWrap');
+    if (!wrap || typeof qrcode !== 'function' || !o.delivery_code) return;
+    try {
+      var qr = qrcode(0, 'M');
+      qr.addData(String(o.delivery_code));
+      qr.make();
+      wrap.innerHTML = '<div class="qr-svg">' + qr.createSvgTag({ cellSize: 3, margin: 1, scalable: true }) + '</div>';
+    } catch (e) {}
+  })();
 }
 
 async function load() {
@@ -155,6 +167,18 @@ async function load() {
 }
 
 load().catch(() => { document.getElementById('app').innerHTML = '<div class="card"><p class="sub">حصل خطأ في تحميل البيانات.</p></div>'; });
+</script>
+<script>
+  (function () {
+    var wrap = document.getElementById('qrWrap');
+    if (!wrap || typeof qrcode !== 'function' || !window.__deliveryCode) return;
+    try {
+      var qr = qrcode(0, 'M');
+      qr.addData(String(window.__deliveryCode));
+      qr.make();
+      wrap.innerHTML = '<div class="qr-svg">' + qr.createSvgTag({ cellSize: 3, margin: 1, scalable: true }) + '</div>';
+    } catch (e) {}
+  })();
 </script>
 </body>
 </html>

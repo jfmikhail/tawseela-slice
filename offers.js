@@ -13,7 +13,29 @@ const MAX_PER_SIDE = 5;
 
 function expireStale() {
   const now = nowIso();
+  const dead = db.prepare(`SELECT * FROM offers WHERE status = 'pending' AND expires_at < ?`).all(now);
+  if (!dead.length) return;
   db.prepare(`UPDATE offers SET status = 'expired' WHERE status = 'pending' AND expires_at < ?`).run(now);
+  for (const f of dead) {
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(f.order_id);
+    if (!order) continue;
+    if (f.side === 'courier') {
+      notifications.notify(
+        notifications.merchantUserId(order),
+        order.id,
+        'offer',
+        'عرض انسحب',
+        `عرض المندوب على الأوردر ${order.number} انسحب تلقائيًا بعد ساعتين (قرار ٦٧).`
+      );
+    }
+    notifications.notify(
+      notifications.courierUserId(order),
+      order.id,
+      'offer',
+      'عرضك انسحب',
+      `عرضك على الأوردر ${order.number} انسحب تلقائيًا بعد ساعتين (قرار ٦٧).`
+    );
+  }
 }
 
 function offersForOrder(orderId) {
