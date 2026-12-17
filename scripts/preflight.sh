@@ -5,13 +5,10 @@ set -e
 cd "$(dirname "$0")/.."
 
 echo "١) فحص صياغة الملفات"
-node --check server.js
-node --check db.js
-node --check seed.js
-node --check offers.js
-node --check notify.js
-node --check text.js
-node --check public/app.js 2>/dev/null || node -e "new Function(require('fs').readFileSync('public/app.js','utf8'))"
+for f in server.js db.js seed.js offers.js notify.js text.js auth.js ratings.js reset.js; do
+  node --check "$f"
+done
+node -e "new Function(require('fs').readFileSync('public/app.js','utf8'))"
 
 echo "٢) إقلاع على داتا فاضية"
 pkill -f "node server.js" 2>/dev/null || true
@@ -32,4 +29,28 @@ if [ "$CODE" != "200" ]; then
   tail -20 /tmp/preflight.log
   exit 1
 fi
+
+echo "٤) تأكيد إن الداتا التجريبية اتزرعت فعلًا"
+node -e '
+const { db } = require("./db.js");
+const q = (sql) => db.prepare(sql).get().n;
+const checks = [
+  ["أوردرات", "SELECT COUNT(*) AS n FROM orders", 5],
+  ["رسائل شات", "SELECT COUNT(*) AS n FROM order_messages", 1],
+  ["نقاط موقع", "SELECT COUNT(*) AS n FROM order_locations", 1],
+  ["تذاكر مفتوحة", "SELECT COUNT(*) AS n FROM tickets WHERE status = '"'"'open'"'"'", 1],
+  ["نزاع عليه أدلة", "SELECT COUNT(*) AS n FROM disputes d JOIN order_messages m ON m.order_id = d.order_id", 1],
+  ["عروض منسحبة/منتهية", "SELECT COUNT(*) AS n FROM offers WHERE status IN ('"'"'expired'"'"','"'"'withdrawn'"'"')", 1],
+  ["حركات محفظة", "SELECT COUNT(*) AS n FROM wallet_tx", 1],
+];
+let bad = 0;
+for (const [label, sql, min] of checks) {
+  const n = q(sql);
+  const ok = n >= min;
+  if (!ok) bad++;
+  console.log(`   ${ok ? "✓" : "✗"} ${label}: ${n} (المطلوب ${min}+)`);
+}
+process.exit(bad ? 1 : 0);
+' || { echo "داتا ناقصة — البيلد مش جاهز"; exit 1; }
+
 echo "تمام — البيلد جاهز للتسليم"

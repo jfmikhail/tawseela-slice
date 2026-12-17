@@ -107,10 +107,38 @@ async function refresh() {
   renderAll();
 }
 
+// إشعارات المتصفح (قرار ١١٣/١٥١): بتظهر والتطبيق مفتوح — push والتطبيق مقفول محتاج VAPID + APK
+let lastNotifSeenId = null;
+function browserNotifAllowed() {
+  try {
+    return typeof Notification !== 'undefined' && Notification.permission === 'granted' && localStorage.getItem('tz_browser_notif') === '1';
+  } catch (e) {
+    return false;
+  }
+}
+function fireBrowserNotifs(items) {
+  if (!browserNotifAllowed()) return;
+  for (const n of items) {
+    try {
+      new Notification(n.title || 'توصيلة', { body: n.body || '', dir: 'rtl', lang: 'ar', tag: 'tz-' + n.id });
+    } catch (e) {
+      /* بعض المتصفحات بتمنع الإنشاء المباشر */
+    }
+  }
+}
 async function loadNotifs() {
   try {
     const r = await api('/api/notifications');
-    S.notif = { items: r.items || [], unread: r.unread || 0, bell: r.bell || 0 };
+    const items = r.items || [];
+    S.notif = { items, unread: r.unread || 0, bell: r.bell || 0 };
+    // أول تحميل بيسجل آخر رقم من غير ما يزعج المستخدم بالإشعارات القديمة
+    const maxId = items.reduce((m, n) => Math.max(m, n.id || 0), 0);
+    if (lastNotifSeenId === null) lastNotifSeenId = maxId;
+    else if (maxId > lastNotifSeenId) {
+      const fresh = items.filter((n) => (n.id || 0) > lastNotifSeenId);
+      lastNotifSeenId = maxId;
+      fireBrowserNotifs(fresh);
+    }
   } catch (e) {
     S.notif = { items: [], unread: 0, bell: 0 };
   }
@@ -1286,6 +1314,30 @@ function bindMerchant(root) {
         }
       });
   }
+  // إشعارات المتصفح: طلب الإذن وتشغيلها/إيقافها (قرار ١١٣)
+  root.querySelectorAll('#browserNotifBtn').forEach((b) =>
+    b.addEventListener('click', async () => {
+      try {
+        const on = localStorage.getItem('tz_browser_notif') === '1';
+        if (on) {
+          localStorage.setItem('tz_browser_notif', '0');
+          toast('إشعارات المتصفح اتوقفت');
+          renderAll();
+          return;
+        }
+        if (typeof Notification === 'undefined') return toast('المتصفح ده مش بيدعم الإشعارات', true);
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') return toast('لازم تسمح بالإشعارات من المتصفح', true);
+        localStorage.setItem('tz_browser_notif', '1');
+        new Notification('توصيلة', { body: 'إشعارات المتصفح اتفعّلت', dir: 'rtl', lang: 'ar' });
+        toast('إشعارات المتصفح اتفعّلت');
+        renderAll();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
+
 }
 
 // ---------------------------------------------------------------- courier
@@ -1924,6 +1976,16 @@ function accountScreen(role) {
       <div class="kv"><span>إشعارات التفاوض والعرض المضاد</span>${toggleChip('notify_negotiation', st.notify_negotiation)}</div>
       <div class="kv"><span>إشعارات التسويات والنزاعات</span>${toggleChip('notify_settlements', st.notify_settlements)}</div>
       <div class="kv"><span>أخبار توصيلة</span>${toggleChip('notify_news', st.notify_news)}</div>
+      <div class="kv" style="margin-top:10px"><span>إشعارات المتصفح</span><button class="btn ghost small" id="browserNotifBtn">${
+        (() => {
+          try {
+            return localStorage.getItem('tz_browser_notif') === '1' ? 'مفعّلة — إيقاف' : 'تشغيل';
+          } catch (e) {
+            return 'تشغيل';
+          }
+        })()
+      }</button></div>
+      <span class="hint">بتظهر والتطبيق مفتوح. الإشعارات والتطبيق مقفول محتاجة تطبيق الموبايل (push).</span>
       <span class="hint">الإشعارات اللي بتتقفل مش بتتسجل خالص — مش بتتخزن وتتشال.</span>
     </div>
 

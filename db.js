@@ -421,6 +421,42 @@ db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (3, 'cou
 // بتتزرع أول تشغيل، أو لو الجدول فاضي، أو لما حد يضغط «إعادة ضبط البيانات التجريبية».
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
+// جداول كانت بتتعمل في server.js بعد الزرع — مكانها هنا قبل الزرع (قاعدة: مفيش جدول بعد الزرع)
+// ---------------------------------------------------------------------------
+db.exec(`
+CREATE TABLE IF NOT EXISTS platform_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  apply_mode TEXT NOT NULL DEFAULT 'now',
+  apply_at TEXT,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target_type TEXT,
+  target_id INTEGER,
+  before_value TEXT,
+  after_value TEXT,
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS order_messages (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  sender TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'text',
+  body TEXT NOT NULL,
+  masked INTEGER NOT NULL DEFAULT 0,
+  at TEXT NOT NULL
+);
+`);
+
+// ---------------------------------------------------------------------------
 // ضمان الأعمدة قبل الزرع: أي عمود بيتكتب في seed لازم يكون موجود هنا.
 // (الديبلاي بيبني الداتا من الصفر، فأي عمود ناقص بيكسر الإقلاع.)
 // ---------------------------------------------------------------------------
@@ -482,8 +518,10 @@ const { seedDemo } = require('./seed');
       const info = seedDemo(db);
       console.log(`  البيانات التجريبية اتزرعت: ${info.orders} أوردر`);
     } catch (e) {
-      // الزرع فشل مايوقفش السيرفر — الديمو بيقوم والسيرفر بيشتغل، والزرع يتعاد من «إعادة ضبط البيانات»
-      console.error('  تحذير: زرع البيانات التجريبية فشل:', e.message);
+      // قاعدة: فشل الزرع بيفشل الإقلاع — البيلد اللي بيقوم بداتا ناقصة أسوأ من بيلد واقف
+      console.error('  خطأ فادح: زرع البيانات التجريبية فشل:', e.message);
+      console.error(e.stack);
+      throw e;
     }
   }
 }

@@ -197,14 +197,6 @@ function haversineKm(a, b) {
 }
 
 function ensurePlatformSettings() {
-  db.prepare(`CREATE TABLE IF NOT EXISTS platform_settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL,
-    apply_mode TEXT NOT NULL DEFAULT 'now',
-    apply_at TEXT,
-    updated_at TEXT NOT NULL,
-    updated_by TEXT
-  )`).run();
   // المفاتيح الأربعة (قرارات ٩٨/٩٩/١٠٠/١٠٦).
   // ملاحظة ديمو: المحفظة مفتوحة هنا عشان تبان في العرض (الوثيقة بتقول مقفولة عند الإطلاق)
   // — المفتاح شغّال: قفله من «إعدادات المنصة» بيشيل مدخل المحفظة من واجهة الطرفين.
@@ -245,17 +237,6 @@ function penaltyOf(userId) {
 
 function ensureAdminTables() {
   // قرار ٩٢: كل إجراء إداري له سطر تدقيق (أساس A16)
-  db.prepare(`CREATE TABLE IF NOT EXISTS audit_log (
-    id INTEGER PRIMARY KEY,
-    at TEXT NOT NULL,
-    actor TEXT NOT NULL,
-    action TEXT NOT NULL,
-    target_type TEXT,
-    target_id INTEGER,
-    before_value TEXT,
-    after_value TEXT,
-    note TEXT
-  )`).run();
   // قرار ١٢٥: عقوبة على الحساب (إنذار/إيقاف بمدة/حظر) — من غير أي خصم مالي
   for (const [col, def] of [
     ['penalty_type', 'TEXT'],
@@ -299,18 +280,7 @@ function audit(actor, action, targetType, targetId, before, after, note) {
     .run(nowIso(), actor, action, targetType, targetId || null, before || null, after || null, note || null);
 }
 
-function ensureMessagesTable() {
-  db.prepare(`CREATE TABLE IF NOT EXISTS order_messages (
-    id INTEGER PRIMARY KEY,
-    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-    sender TEXT NOT NULL,
-    kind TEXT NOT NULL DEFAULT 'text',
-    body TEXT NOT NULL,
-    masked INTEGER NOT NULL DEFAULT 0,
-    at TEXT NOT NULL
-  )`).run();
-}
-ensureMessagesTable();
+// جداول الرسائل/التدقيق/إعدادات المنصة بقت في db.js قبل الزرع — مفيش جدول بيتعمل هنا
 
 // قرار ٢٧ / ١٦٧: حجب أرقام الموبايل وروابط الدفع الخارجية قبل قبول العرض في الاتجاهين
 // بيشتغل كمان على الأرقام العربي-هندي (٠١٢٣…) عشان محدش يلف من الحجب
