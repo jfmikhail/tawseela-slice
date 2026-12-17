@@ -148,7 +148,11 @@ function bootstrap() {
     .all()
     .map((o) => getOrder(o.id));
 
-  return { merchant, courier, customers, addresses, merchantOrders, available, courierOrders, supportQueue };
+  const pendingReturns = db.prepare(`SELECT * FROM orders WHERE status = 'returning' ORDER BY id DESC`).all().map((o) => getOrder(o.id));
+  const openDisputes = db
+    .prepare(`SELECT d.*, o.number FROM disputes d JOIN orders o ON o.id = d.order_id WHERE d.status = 'open' ORDER BY d.id DESC`)
+    .all();
+  return { merchant, courier, customers, addresses, merchantOrders, available, courierOrders, supportQueue, pendingReturns, openDisputes };
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +205,59 @@ async function handleApi(req, res, url) {
       },
       courier, events, last_location: lastLoc,
     });
+  }
+
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/return\/start$/.test(url.pathname)) {
+    const id = Number(url.pathname.split('/')[3]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    if (!['on_way', 'pending_support'].includes(order.status)) return sendJson(res, 409, { error: 'الأوردر مش في مرحلة تسمح بالإرجاع' });
+    db.prepare(`UPDATE orders SET status = 'returning' WHERE id = ?`).run(id);
+    logEvent(id, 'return_started', 'courier', 'المندوب بدأ إرجاع الطرد للتاجر — بانتظار كود الإرجاع');
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/return\/confirm$/.test(url.pathname)) {
+    const id = Number(url.pathname.split('/')[3]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    if (order.status !== 'returning') return sendJson(res, 409, { error: 'الأوردر مش في مرحلة إرجاع' });
+    const b = await readBody(req);
+    if (String(b.code || '').trim() !== String(order.return_code)) return sendJson(res, 400, { error: 'كود الإرجاع غلط' });
+    db.prepare(`UPDATE orders SET status = 'returned', closed_at = ? WHERE id = ?`).run(nowIso(), id);
+    logEvent(id, 'returned', 'courier', 'الطرد رجع للتاجر بكود الإرجاع — الأوردر اتقفل «مرتجع»');
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/support/disputes') {
+    const b = await readBody(req);
+    const orderId = Number(b.order_id);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(orderId);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    if (!String(b.reason || '').trim()) return sendJson(res, 400, { error: 'سبب النزاع إجباري' });
+    db.prepare(`INSERT INTO disputes (order_id, reason, description, status, opened_at) VALUES (?, ?, ?, 'open', ?)`)
+      .run(orderId, String(b.reason).trim(), b.description || null, nowIso());
+    db.prepare(`UPDATE orders SET status = 'disputed' WHERE id = ?`).run(orderId);
+    logEvent(orderId, 'dispute', 'support', `الدعم فتح نزاع: ${String(b.reason).trim()}`);
+    return sendJson(res, 201, { ok: true });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/support/disputes') {
+    const rows = db
+      .prepare(`SELECT d.*, o.number FROM disputes d JOIN orders o ON o.id = d.order_id ORDER BY d.status = 'open' DESC, d.id DESC`)
+      .all();
+    return sendJson(res, 200, { disputes: rows });
+  }
+
+  if (req.method === 'POST' && /^\/api\/support\/disputes\/\d+$/.test(url.pathname)) {
+    const id = Number(url.pathname.split('/').pop());
+    const b = await readBody(req);
+    const d = db.prepare(`SELECT * FROM disputes WHERE id = ?`).get(id);
+    if (!d) return sendJson(res, 404, { error: 'النزاع مش موجود' });
+    if (!String(b.decision || '').trim()) return sendJson(res, 400, { error: 'القرار إجباري' });
+    db.prepare(`UPDATE disputes SET status = 'resolved', decision = ?, resolved_at = ? WHERE id = ?`).run(String(b.decision).trim(), nowIso(), id);
+    logEvent(d.order_id, 'dispute_resolved', 'support', `قرار النزاع: ${String(b.decision).trim()}`);
+    return sendJson(res, 200, { ok: true });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
@@ -259,6 +316,7 @@ async function handleApi(req, res, url) {
       delivery_code: newCode(),
       created_at: nowIso(),
       tracking_token: require('node:crypto').randomBytes(8).toString('hex'),
+      return_code: newCode(),
     };
     const names = Object.keys(cols);
     const info = db

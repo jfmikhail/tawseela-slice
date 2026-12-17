@@ -24,6 +24,9 @@ const STATUS = {
   assigned: { label: 'معيّن', cls: '' },
   on_way: { label: 'في الطريق', cls: 'blue' },
   pending_support: { label: 'معلّقة — بانتظار تأكيد الدعم', cls: 'red' },
+  returning: { label: 'إرجاع معلّق', cls: 'red' },
+  returned: { label: 'مرتجع', cls: 'gray' },
+  disputed: { label: 'قيد نزاع', cls: 'red' },
   completed: { label: 'مكتمل', cls: 'green' },
 };
 
@@ -750,6 +753,7 @@ function renderCourier() {
   else if (v === 'trip') html = courierTrip();
   else if (v === 'deliver') html = courierDeliver();
   else if (v === 'waiting') html = courierWaiting();
+  else if (v === 'return') html = courierReturn();
   else if (v === 'mine') html = courierMine();
   root.innerHTML = html;
   bindCourier(root);
@@ -896,6 +900,7 @@ function courierTrip() {
          <div class="notice" style="margin-top:8px">في المنتج بيتبعت تلقائي كل ٥ دقايق أثناء الرحلة (قرار ٧١) — هنا زرار يدوي للمحاكاة.</div>
        </div>
        <button class="btn" id="toDeliver">وصلت — تسليم</button>
+       <button class="btn ghost" id="toReturn">إرجاع الأوردر للتاجر</button>
        <div style="height:6px"></div>`,
       'mine'
     );
@@ -948,6 +953,25 @@ function courierDeliver() {
      <div class="notice">مفيش تحديد موقع في المسار ده.</div>
 
      <button class="btn" id="confirmDeliver" ${len ? '' : 'disabled'}>تأكيد التسليم</button>
+     <div style="height:6px"></div>`,
+    'mine'
+  );
+}
+
+function courierReturn() {
+  const o = currentTrip() || S.data.courierOrders.find((x) => x.status === 'returning');
+  if (!o) return courierAvailable();
+  return courierShell(
+    `<h2 class="page-title">إرجاع الطرد للتاجر</h2>
+     <p class="page-sub">${o.number}</p>
+     <div class="notice">الإرجاع بيقفل الأوردر «مرتجع» بعد ما التاجر يديك كود الإرجاع (قرار ٤٨/١١٠).</div>
+     <div class="card">
+       <div class="field">
+         <label>كود الإرجاع (٦ أرقام) <span class="req">*</span></label>
+         <input id="returnCode" dir="ltr" inputmode="numeric" maxlength="6" placeholder="______" />
+       </div>
+       <button class="btn" style="margin-top:10px" id="confirmReturn">تأكيد الإرجاع</button>
+     </div>
      <div style="height:6px"></div>`,
     'mine'
   );
@@ -1050,6 +1074,34 @@ function bindCourier(root) {
         toast(e.message, true);
       }
     });
+  const tr = root.querySelector('#toReturn');
+  if (tr)
+    tr.addEventListener('click', async () => {
+      const o = currentTrip();
+      try {
+        await api(`/api/orders/${o.id}/return/start`, {});
+        await refresh();
+        S.courier.view = 'return';
+        renderCourier();
+        toast('ابدأ الإرجاع — خد كود الإرجاع من التاجر');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  const cr = root.querySelector('#confirmReturn');
+  if (cr)
+    cr.addEventListener('click', async () => {
+      const o = currentTrip() || S.data.courierOrders.find((x) => x.status === 'returning');
+      try {
+        await api(`/api/orders/${o.id}/return/confirm`, { code: root.querySelector('#returnCode').value });
+        await refresh();
+        S.courier.view = 'mine';
+        renderCourier();
+        toast('الطرد رجع للتاجر — الأوردر اتقفل مرتجع');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
   const td = root.querySelector('#toDeliver');
   if (td)
     td.addEventListener('click', () => {
@@ -1101,8 +1153,10 @@ function renderSupport() {
   const tabs = `<div class="chip-grid" style="margin-bottom:6px">
       <button class="chip-btn ${supportTab === 'confirm' ? 'on' : ''}" data-stab="confirm">تأكيد التسليم</button>
       <button class="chip-btn ${supportTab === 'docs' ? 'on' : ''}" data-stab="docs">التوثيق</button>
+      <button class="chip-btn ${supportTab === 'disputes' ? 'on' : ''}" data-stab="disputes">النزاعات</button>
     </div>`;
   if (supportTab === 'docs') return renderSupportDocs(root, tabs);
+  if (supportTab === 'disputes') return renderSupportDisputes(root, tabs);
   const q = S.data.supportQueue;
   const rows = q.length
     ? q
@@ -1404,3 +1458,77 @@ document.addEventListener('click', async (ev) => {
     toast(e.message, true);
   }
 });
+
+
+// ---------------------------------------------------------------- النزاعات (شريحة ٥)
+function renderSupportDisputes(root, tabs) {
+  const list = S.data.openDisputes || [];
+  const orders = S.data.merchantOrders || [];
+  const rows = list
+    .map(
+      (d) => `<div class="card">
+      <div class="card-head"><b style="font-size:12px">${d.number}</b><span class="chip red">قيد نزاع</span></div>
+      <div class="kv"><span>السبب</span><b>${d.reason}</b></div>
+      ${d.description ? `<div class="kv"><span>الوصف</span><b style="max-width:180px;text-align:left">${d.description}</b></div>` : ''}
+      <div class="field" style="margin-top:8px"><input id="dec-${d.id}" placeholder="قرار النزاع (إجباري)" /></div>
+      <button class="btn small" style="margin-top:6px;width:100%" data-resolve="${d.id}">تسجيل القرار</button>
+    </div>`
+    )
+    .join('');
+
+  root.innerHTML = `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">دعم</span>
+    </header>
+    <div class="body">
+      ${tabs}
+      <h2 class="page-title">النزاعات</h2>
+      <p class="page-sub">الدعم هو اللي بيفتح النزاع (قرار ١٤٧) — مفيش فتح نزاع من ناحية الطرف.</p>
+      ${rows || `<div class="empty">${ICON.empty}<div>مفيش نزاعات مفتوحة.</div></div>`}
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">فتح نزاع</span></div>
+        <div class="field">
+          <label>الأوردر</label>
+          <select id="dispOrder">${orders.map((o) => `<option value="${o.id}">${o.number}</option>`).join('')}</select>
+        </div>
+        <div class="field" style="margin-top:8px"><label>السبب</label><input id="dispReason" placeholder="مثال: العميل بيقول الشحنة وصلت ناقصة" /></div>
+        <div class="field" style="margin-top:8px"><label>الوصف</label><textarea id="dispDesc" placeholder="تفاصيل إضافية"></textarea></div>
+        <button class="btn" style="margin-top:9px" id="openDispute">فتح النزاع</button>
+      </div>
+    </div>`;
+
+  root.querySelectorAll('[data-stab]').forEach((n) =>
+    n.addEventListener('click', () => {
+      supportTab = n.dataset.stab;
+      if (supportTab === 'docs') loadDocs();
+      else renderSupport();
+    })
+  );
+  root.querySelectorAll('[data-resolve]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const v = (root.querySelector('#dec-' + n.dataset.resolve) || {}).value || '';
+      if (!v.trim()) return toast('القرار إجباري', true);
+      await api(`/api/support/disputes/${n.dataset.resolve}`, { decision: v });
+      await refresh();
+      toast('القرار اتسجل');
+    })
+  );
+  const openBtn = root.querySelector('#openDispute');
+  if (openBtn)
+    openBtn.addEventListener('click', async () => {
+      try {
+        await api('/api/support/disputes', {
+          order_id: Number(root.querySelector('#dispOrder').value),
+          reason: root.querySelector('#dispReason').value,
+          description: root.querySelector('#dispDesc').value,
+        });
+        await refresh();
+        toast('النزاع اتفتح');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+}
