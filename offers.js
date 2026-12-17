@@ -75,11 +75,31 @@ function offersForOrder(orderId) {
     .all(orderId);
   remindWaiting(orderId);
   // تقييم المندوب من التقييمات الفعلية الظاهرة (مش العمود القديم في جدول المناديب)
-  return rows.map((row) => {
+  const enriched = rows.map((row) => {
     if (!row.courier_id) return { ...row, courier_rating: null };
     const r = ratings.ratingFor('courier', row.courier_id);
-    return { ...row, courier_rating: r.avg, courier_rating_count: r.count };
+    const trips = Number(row.courier_trips || 0);
+    const done = db
+      .prepare(`SELECT COUNT(*) AS n FROM orders WHERE courier_id = ? AND status = 'completed'`)
+      .get(row.courier_id).n;
+    const assigned = db
+      .prepare(`SELECT COUNT(*) AS n FROM orders WHERE courier_id = ? AND status IN ('assigned','on_way','completed','returned','pending_support')`)
+      .get(row.courier_id).n;
+    const completion = assigned ? Math.round((done / assigned) * 100) : 0;
+    return {
+      ...row,
+      courier_rating: r.avg,
+      courier_rating_count: r.count,
+      courier_completion: completion,
+      courier_new: trips < 10,
+    };
   });
+  // قرار ٦٦: التقييم الأعلى + نسبة الإتمام + دفعة للمندوب الجديد (أول ١٠ رحلات)
+  const score = (f) =>
+    (Number(f.courier_rating) || 0) * 10 +
+    (Number(f.courier_completion) || 0) / 10 +
+    (f.courier_new ? 3 : 0);
+  return enriched.sort((a, b) => score(b) - score(a));
 }
 
 function openOfferFor(orderId) {

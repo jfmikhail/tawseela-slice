@@ -654,11 +654,25 @@ function merchantDetail() {
                   (f) => `<div style="border-top:1px dashed #f0e9dd;padding-top:7px;margin-top:7px">
                     <div class="kv"><span>${f.side === 'courier' ? 'المندوب' : 'عرضك'}</span><b>${f.courier_name || '—'} · ${money2(f.price)}</b></div>
                     <div class="kv"><span>التقييم</span><b>${f.courier_rating ? ar(f.courier_rating) + ' ★ · ' + ar(f.courier_trips) + ' رحلة' : '—'}</b></div>
+                    <div class="kv"><span>نسبة الإتمام</span><b>${ar(f.courier_completion || 0)}٪${f.courier_new ? ' · مندوب جديد' : ''}</b></div>
                     <div class="kv"><span>ينتهي</span><b>${minutesLeft(f.expires_at)}</b></div>
                     ${f.side === 'courier' ? offerActions(f) : '<div class="chip">بانتظار رد المندوب</div>'}
                   </div>`
                 )
                 .join('')}
+            </div>`
+         : ''
+     }
+
+     ${
+       o.status === 'published' && !(S.merchant.offers || []).some((x) => x.status === 'pending')
+         ? `<div class="card">
+              <div class="card-head"><span class="card-title">مفيش عروض لسه</span><span class="chip">قرار ٦٥</span></div>
+              <span class="hint">جرّب ترفع السعر المقترح ١٠–٢٠٪ عشان يجذب مناديب أسرع.</span>
+              <div class="row2" style="margin-top:8px">
+                <button class="btn small" data-raise="15">ارفع ١٥٪</button>
+                <button class="btn ghost small" data-raise="20">ارفع ٢٠٪</button>
+              </div>
             </div>`
          : ''
      }
@@ -720,6 +734,20 @@ function merchantDetail() {
 
 function bindMerchant(root) {
   bindShared(root, 'merchant');
+  root.querySelectorAll('[data-raise]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const o = merchantCurrentOrder();
+      if (!o) return;
+      try {
+        await api('/api/orders/' + o.id + '/raise-price', { percent: Number(b.dataset.raise) });
+        await refresh();
+        toast('السعر اترفع والأوردر رجع للسوق');
+        renderMerchant();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
   const oc = root.querySelector('#openChatM');
   if (oc) oc.addEventListener('click', () => openChat('merchant'));
   const mChatSend = root.querySelector('#chatSend');

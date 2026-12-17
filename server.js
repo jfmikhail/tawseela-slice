@@ -530,6 +530,24 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
 
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/raise-price$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const id = Number(url.pathname.split('/')[3]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    if (order.status !== 'published') return sendJson(res, 409, { error: 'الأوردر مش منشور' });
+    const b = await readBody(req);
+    const pct = Number(b.percent) === 20 ? 20 : 15;
+    const next = Math.round((Number(order.suggested_price) * (1 + pct / 100)) / 5) * 5;
+    db.prepare(`UPDATE orders SET suggested_price = ? WHERE id = ?`).run(next, id);
+    logEvent(id, 'price_raised', 'merchant', `التاجر رفع السعر المقترح ${pct}% من ${order.suggested_price} ج لـ ${next} ج عشان يجذب عروض`);
+    for (const cu of db.prepare(`SELECT id FROM users WHERE role = 'courier' AND status = 'active'`).all()) {
+      notifications.notify(cu.id, id, 'news', 'سعر أعلى على أوردر', `الأوردر ${order.number} بقى ${next} ج — العرض متاح.`);
+    }
+    return sendJson(res, 200, { order: getOrder(id) });
+  }
+
   if (req.method === 'GET' && /^\/api\/orders\/\d+\/messages$/.test(url.pathname)) {
     const me = auth.currentUser(req);
     if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
