@@ -47,7 +47,11 @@ function roadDistanceKm(pickup, drop) {
 
 // السعر المقترح: ١٢ ج ثابت + ٦.٥ ج/كم، بحد أدنى ٢٥ ج، مقرّب لأقرب ٥ ج
 function suggestedPrice(km) {
-  const raw = 12 + 6.5 * km;
+  // السعر = (أساس + سعر الكم × المسافة) × معامل الزحمة، بحد أدنى ٢٥ ج، ومقرّب لأقرب ٥ ج
+  const hour = new Date().getHours();
+  const peak = (hour >= 7 && hour < 10) || (hour >= 16 && hour < 20);
+  const traffic = peak ? 1.15 : 1;
+  const raw = (12 + 6.5 * km) * traffic;
   const withMin = Math.max(25, raw);
   return Math.round(withMin / 5) * 5;
 }
@@ -399,6 +403,13 @@ async function handleApi(req, res, url) {
     const token = url.pathname.split('/').pop();
     const order = db.prepare(`SELECT * FROM orders WHERE tracking_token = ?`).get(token);
     if (!order) return sendJson(res, 404, { error: 'الرابط مش صحيح' });
+    // قرار ١٧٧/١٨٠: صلاحية الرابط ٣٠ يوم من الإنشاء
+    const createdMs = new Date(order.created_at).getTime();
+    if (Number.isFinite(createdMs) && Date.now() - createdMs > 30 * 24 * 60 * 60 * 1000) {
+      return sendJson(res, 410, { error: 'الرابط انتهت صلاحيته' });
+    }
+    // قرار ٨٣: كل دخول على صفحة التتبع بيتسجل في سجل تدقيق
+    logEvent(order.id, 'track_view', 'recipient', 'فتح صفحة التتبع من رابط المستلم');
     const courierRow = order.courier_id ? db.prepare(`SELECT id, name, phone FROM couriers WHERE id = ?`).get(order.courier_id) : null;
     const courierRating = courierRow ? ratings.ratingFor('courier', courierRow.id) : { avg: null, count: 0 };
     const courier = courierRow ? { name: courierRow.name, phone: courierRow.phone, rating: courierRating.avg, rating_count: courierRating.count } : null;
