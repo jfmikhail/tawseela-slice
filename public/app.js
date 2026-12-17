@@ -1886,12 +1886,12 @@ function accountScreen(role) {
       <button class="btn ghost small" style="margin-top:8px" data-goto="wallet">عرض المحفظة</button>
     </div>
 
-    ${role === 'courier' && S.data.penalty ? `<div class="card" style="border-color:#e5b4b4;background:#fdf3f3">
+    ${S.data.penalty ? `<div class="card" style="border-color:#e5b4b4;background:#fdf3f3">
       <div class="card-head"><span class="card-title">حسابك ${
         S.data.penalty.penalty_type === 'ban' ? 'محظور' : S.data.penalty.penalty_type === 'suspend' ? 'موقوف' : 'عليه إنذار'
       }</span><span class="chip red">${
         S.data.penalty.penalty_type === 'suspend' && S.data.penalty.penalty_until
-          ? 'لحد ' + S.data.penalty.penalty_until.slice(0, 10)
+          ? 'لحد ' + new Date(S.data.penalty.penalty_until).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })
           : S.data.penalty.penalty_type === 'ban'
             ? 'لحد ما المدير يقرر'
             : 'إنذار'
@@ -3739,6 +3739,20 @@ function renderSupportDisputes(root, tabs) {
       renderSupport();
     })
   );
+  const am = root.querySelector('#assignMgr');
+  if (am)
+    am.addEventListener('click', async () => {
+      try {
+        await api(`/api/support/disputes/${d.id}/assign`, { to: 'manager' });
+        await refresh();
+        const fresh = (S.data.openDisputes || []).find((x) => x.id === d.id);
+        disputeOpen = fresh || { ...d, assigned_role: 'manager' };
+        renderSupport();
+        toast('النزاع اتسند للمدير العام');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
   root.querySelectorAll('[data-open-order]').forEach((n) =>
     n.addEventListener('click', () => openOrderDetail(Number(n.dataset.openOrder)))
   );
@@ -3785,6 +3799,14 @@ function renderSupportDisputeDetail(root, tabs) {
       ${tabs}
       <h2 class="page-title">تفاصيل النزاع</h2>
       <p class="page-sub">${d.number} · ${d.reason} · ${slaLine(d)}</p>
+      <div class="card tight">
+        <div class="kv"><span>مسند لـ</span><b>${d.assigned_role === 'manager' ? 'المدير العام' : 'دعم فني'}</b></div>
+        ${
+          d.assigned_role === 'manager'
+            ? '<span class="hint">النزاع عند المدير العام (قرار ١٤٨/١٦١).</span>'
+            : '<button class="btn ghost small" style="width:100%;margin-top:6px" id="assignMgr">إسناد للمدير العام</button>'
+        }
+      </div>
       ${d.description ? `<div class="card"><div class="card-head"><span class="card-title">وصف النزاع</span></div><p class="page-sub">${d.description}</p></div>` : ''}
 
       <div class="card">
@@ -3793,12 +3815,23 @@ function renderSupportDisputeDetail(root, tabs) {
         <div class="kv" style="margin-top:8px"><span>كود الاستلام</span><b dir="ltr">${order ? order.pickup_code : '—'}</b></div>
         <div class="kv"><span>كود التسليم</span><b dir="ltr">${order ? order.delivery_code : '—'}</b></div>
         <div class="kv"><span>مسار الموقع</span><b>${order && order.locations && order.locations.length ? order.locations.length + ' نقطة' : 'مفيش'}</b></div>
+        ${order && order.pickup_photo ? `<div style="margin-top:8px"><div class="card-label">صورة الشحنة عند الاستلام</div><img src="${order.pickup_photo}" style="width:100%;border-radius:10px;margin-top:4px" /></div>` : ''}
+        ${order && order.photo_path ? `<div style="margin-top:8px"><div class="card-label">صورة إثبات التسليم</div><img src="${order.photo_path}" style="width:100%;border-radius:10px;margin-top:4px" /></div>` : ''}
         <button class="btn ghost small" style="margin-top:8px" data-open-order="${d.order_id}">افتح تفاصيل الطلب كاملة</button>
       </div>
 
       <div class="card">
         <div class="card-head"><span class="card-title">القرار</span></div>
         <div class="field"><label>نص القرار (إجباري)</label><input id="decText" placeholder="مثال: الأجرة تتحمل مناصفة، والطرد يرجع للتاجر" /></div>
+        <div class="field" style="margin-top:8px">
+          <label>مصير الأوردر (قرار ١٢٣)</label>
+          <select id="decNext">
+            <option value="return">الطرد يرجع للتاجر</option>
+            <option value="retry">محاولة توصيل تانية</option>
+            <option value="complete">إغلاق كمكتمل</option>
+            <option value="cancel">إلغاء الأوردر</option>
+          </select>
+        </div>
         <div class="field" style="margin-top:8px">
           <label>الطرف الخسران (قرار ١٢٠)</label>
           <select id="decLoser">
@@ -3855,6 +3888,7 @@ function renderSupportDisputeDetail(root, tabs) {
           action,
           suspend_days: Number((root.querySelector('#decDays') || {}).value || 7),
           penalty_reason,
+          next: (root.querySelector('#decNext') || {}).value || 'return',
         });
         await refresh();
         toast(

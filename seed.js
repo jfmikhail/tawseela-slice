@@ -356,7 +356,10 @@ function seedDemo(db, opts = {}) {
   event(o7, 1 * D + 8 * H, 'published', 'merchant', 'التاجر نشر الأوردر TW-1-232');
   event(o7, 1 * D + 4 * H, 'delivered', 'courier', 'التسليم اتأكد بكود التسليم');
   event(o7, 1 * D + 3 * H, 'dispute', 'support', 'الدعم فتح نزاع: المستلم بيقول الطرد ناقص');
-  db.prepare(`INSERT INTO disputes (order_id, reason, description, status, opened_at) VALUES (?, ?, ?, 'open', ?)`).run(
+  db.prepare(
+    `INSERT INTO disputes (order_id, reason, description, status, opened_at, assigned_to, assigned_role)
+     VALUES (?, ?, ?, 'open', ?, (SELECT id FROM users WHERE role = 'support' ORDER BY id LIMIT 1), 'support')`
+  ).run(
     o7,
     'المستلم بيقول الطرد ناقص',
     'المستلم استلم كرتونة فيها جهاز واحد بدل اتنين. المندوب بيقول استلمها مقفولة من التاجر.',
@@ -428,6 +431,22 @@ function seedDemo(db, opts = {}) {
   event(o9, 7 * H, 'published', 'merchant', 'التاجر نشر الأوردر TW-1-234');
   event(o9, 4 * H, 'picked_up', 'courier', 'المندوب استلم الطرد');
   event(o9, 45 * 60 * 1000, 'problem', 'courier', 'المستلم مش بيرد على التليفون وأنا واقف على الباب من نص ساعة');
+
+  // ---- شات محفوظ على الأوردر اللي عليه نزاع (أدلة للدعم — قرار ١٠٥)
+  try {
+    db.prepare(`INSERT INTO order_messages (order_id, sender, kind, body, masked, at) VALUES (?, 'merchant', 'text', ?, 0, ?)`).run(
+      o7,
+      'الكرتونة اتقفلت قدامك واتسلحت — راجعها قبل ما تمشي',
+      at(5 * H)
+    );
+    db.prepare(`INSERT INTO order_messages (order_id, sender, kind, body, masked, at) VALUES (?, 'courier', 'text', ?, 0, ?)`).run(
+      o7,
+      'استلمتها مقفولة زي ما هي وسلّمتها للعميل',
+      at(4 * H + 40 * 60 * 1000)
+    );
+  } catch (e) {
+    /* الجدول مش موجود */
+  }
 
   // ---- تذكرة دعم مفتوحة من أول ما الديمو يفتح (قرار ٥٧): المندوب مش قادر يوصل
   db.prepare(`UPDATE orders SET call_attempts = 6, arrived_at = ? WHERE id = ?`).run(at(50 * 60 * 1000), o9);

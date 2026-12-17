@@ -269,6 +269,17 @@ function ensureAdminTables() {
   } catch (e) {
     /* موجود */
   }
+  // قرار ١٤٨/١٦١: كل نزاع بيتسند افتراضي لدعم فني وقابل لإعادة الإسناد للمدير
+  try {
+    db.prepare(`ALTER TABLE disputes ADD COLUMN assigned_to INTEGER`).run();
+  } catch (e) {
+    /* موجود */
+  }
+  try {
+    db.prepare(`ALTER TABLE disputes ADD COLUMN assigned_role TEXT`).run();
+  } catch (e) {
+    /* موجود */
+  }
   // قرار ١٤٦: الأدمن بيرفع دليل جوه كونسول النزاعات
   try {
     db.prepare(`ALTER TABLE orders ADD COLUMN admin_evidence TEXT`).run();
@@ -922,8 +933,20 @@ async function handleApi(req, res, url) {
     const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(orderId);
     if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
     if (!String(b.reason || '').trim()) return sendJson(res, 400, { error: 'سبب النزاع إجباري' });
-    db.prepare(`INSERT INTO disputes (order_id, reason, description, status, opened_at) VALUES (?, ?, ?, 'open', ?)`)
-      .run(orderId, String(b.reason).trim(), b.description || null, nowIso());
+    // قرار ١٤٨: بيتسند تلقائي لدعم فني
+    const supportUser = db.prepare(`SELECT id FROM users WHERE role = 'support' ORDER BY id LIMIT 1`).get();
+    const assignee = supportUser || db.prepare(`SELECT id FROM users WHERE role = 'manager' ORDER BY id LIMIT 1`).get();
+    db.prepare(
+      `INSERT INTO disputes (order_id, reason, description, status, opened_at, assigned_to, assigned_role)
+       VALUES (?, ?, ?, 'open', ?, ?, ?)`
+    ).run(
+      orderId,
+      String(b.reason).trim(),
+      b.description || null,
+      nowIso(),
+      assignee ? assignee.id : null,
+      supportUser ? 'support' : 'manager'
+    );
     db.prepare(`UPDATE orders SET status = 'disputed' WHERE id = ?`).run(orderId);
     logEvent(orderId, 'dispute', 'support', `الدعم فتح نزاع: ${String(b.reason).trim()}`);
     notifications.notify(notifications.merchantUserId(order), orderId, 'dispute', 'نزاع مفتوح على الأوردر', `الدعم فتح نزاع: ${String(b.reason).trim()}`);
@@ -1228,6 +1251,24 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { disputes: rows });
   }
 
+  if (req.method === 'POST' && /^\/api\/support\/disputes\/\d+\/assign$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me || (me.role !== 'support' && me.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+    const did = Number(url.pathname.split('/')[4]);
+    const d = db.prepare(`SELECT * FROM disputes WHERE id = ?`).get(did);
+    if (!d) return sendJson(res, 404, { error: 'النزاع مش موجود' });
+    const b = await readBody(req);
+    const to = b.to === 'manager' ? 'manager' : 'support';
+    if (to === 'manager' && me.role !== 'manager' && me.role !== 'support') return sendJson(res, 403, { error: 'مش مسموح' });
+    const target =
+      to === 'manager'
+        ? db.prepare(`SELECT id FROM users WHERE role = 'manager' ORDER BY id LIMIT 1`).get()
+        : db.prepare(`SELECT id FROM users WHERE role = 'support' ORDER BY id LIMIT 1`).get();
+    db.prepare(`UPDATE disputes SET assigned_to = ?, assigned_role = ? WHERE id = ?`).run(target ? target.id : null, to, did);
+    logEvent(d.order_id, 'dispute_assigned', 'support', `النزاع اتسند لـ${to === 'manager' ? 'المدير العام' : 'الدعم الفني'}`);
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (req.method === 'POST' && /^\/api\/support\/disputes\/\d+$/.test(url.pathname)) {
     const id = Number(url.pathname.split('/').pop());
     const b = await readBody(req);
@@ -1238,6 +1279,19 @@ async function handleApi(req, res, url) {
     const loser = ['merchant', 'courier', 'none'].includes(b.loser) ? b.loser : 'none';
     const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(d.order_id);
 
+    // قرار ١٢٣: القرار بيحدد مصير الأوردر (إرجاع / محاولة تانية / إغلاق كمكتمل / إلغاء)
+    const next = ['return', 'retry', 'complete', 'cancel'].includes(b.next) ? b.next : null;
+    if (next) {
+      const map = { return: 'returning', retry: 'on_way', complete: 'completed', cancel: 'cancelled' };
+      const st = map[next];
+      if (st === 'completed') {
+        db.prepare(`UPDATE orders SET status = ?, closed_at = ? WHERE id = ?`).run(st, nowIso(), d.order_id);
+      } else {
+        db.prepare(`UPDATE orders SET status = ? WHERE id = ?`).run(st, d.order_id);
+      }
+      const label = { return: 'الطرد يرجع للتاجر', retry: 'محاولة توصيل تانية', complete: 'إغلاق كمكتمل', cancel: 'إلغاء الأوردر' }[next];
+      logEvent(d.order_id, 'dispute_next', 'support', `قرار النزاع: ${label}`);
+    }
     db.prepare(`UPDATE disputes SET status = 'resolved', decision = ?, loser = ?, resolved_at = ? WHERE id = ?`).run(
       decision,
       loser === 'none' ? null : loser,
