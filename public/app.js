@@ -5,6 +5,17 @@ const AR = '٠١٢٣٤٥٦٧٨٩';
 const ar = (v) => String(v).replace(/[0-9]/g, (d) => AR[+d]);
 // أرقام عربي-هندي مع فاصلة عشرية عربية (٣٫٥ بدل 3.5)
 const arNum = (v) => ar(String(v)).replace('.', '٫');
+// تحويل اللي المستخدم بيكتبه (عربي-هندي أو عربي) لرقم لاتيني
+const toLatin = (v) =>
+  String(v == null ? '' : v)
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[٬,]/g, '')
+    .replace('٫', '.')
+    .trim();
+const numOf = (sel, root) => {
+  const el = (root || document).querySelector(sel);
+  return Number(toLatin(el ? el.value : '0')) || 0;
+};
 const money = (v) => ar(Number(v).toLocaleString('en-US')) + ' ج';
 const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '');
 
@@ -356,7 +367,7 @@ function merchantShip() {
          </div>
          <div class="field">
            <label>الوزن (كجم) <span class="req">*</span></label>
-           <input id="weight" type="number" min="0.1" step="0.1" placeholder="٢.٥" value="${d.weight_kg}" />
+           <input id="weight" type="text" inputmode="decimal" placeholder="٢٫٥" value="${d.weight_kg ? arNum(d.weight_kg) : ''}" />
          </div>
        </div>
      </div>
@@ -364,7 +375,7 @@ function merchantShip() {
      <div class="card">
        <div class="field">
          <label>القيمة المعلنة (ج)</label>
-         <input id="declared" type="number" min="0" step="1" placeholder="١٬٥٠٠" value="${d.declared_value}" />
+         <input id="declared" type="text" inputmode="decimal" placeholder="١٬٥٠٠" value="${d.declared_value ? arNum(d.declared_value) : ''}" />
          <span class="hint">بتتسجل كمرجع للطرد — مش سقف مسؤولية.</span>
        </div>
      </div>
@@ -377,7 +388,7 @@ function merchantShip() {
        ${d.payment_status !== 'paid'
          ? `<div class="field" style="margin-top:9px">
               <label>المبلغ المتبقي اللي بيحصّله المندوب (COD)</label>
-              <input id="cod" type="number" min="0" step="1" placeholder="٠" value="${d.cod_amount}" />
+              <input id="cod" type="text" inputmode="decimal" placeholder="٠" value="${d.cod_amount ? arNum(d.cod_amount) : ''}" />
             </div>`
          : `<div class="notice" style="margin-top:9px">مدفوع بالكامل — COD صفر، المندوب مبيحصّلش حاجة من العميل.</div>`}
      </div>
@@ -540,7 +551,7 @@ function merchantReview() {
      <div class="card">
        <div class="field">
          <label>السعر المقترح (ج)</label>
-         <input id="price" type="number" min="0" step="5" value="${q.price}" />
+         <input id="price" type="text" inputmode="decimal" value="${arNum(q.price)}" />
          <span class="hint">السعر استرشادي من المسافة — تقدر تعدّله قبل النشر.</span>
        </div>
      </div>
@@ -621,6 +632,7 @@ function merchantDetail() {
        ${stepper(o.status)}
        ${o.last_location ? `<div class="kv" style="margin-top:6px"><span>آخر موقع للمندوب</span><b>${timeOf(o.last_location.at)}</b></div>` : ''}
        <a class="btn ghost small" style="display:block;text-align:center;margin-top:8px;text-decoration:none" href="/track/${o.tracking_token}" target="_blank">صفحة تتبع المستلم</a>
+       <button class="btn ghost small" id="shareSummary" style="margin-top:8px;width:100%">مشاركة ملخص الأوردر</button>
        ${o.picked_up_at && o.drop_phone ? `<a class="btn small" style="display:block;text-align:center;margin-top:6px;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/2${String(o.drop_phone).replace(/^0/, '')}?text=${encodeURIComponent('أوردرك ' + o.number + ' في الطريق — تابع: ' + location.origin + '/track/' + o.tracking_token)}">ابعت اللينك للمستلم على واتساب</a>` : ''}
      </div>
 
@@ -901,9 +913,11 @@ function bindMerchant(root) {
   const shareBtn = root.querySelector('#shareSummary');
   if (shareBtn)
     shareBtn.addEventListener('click', async () => {
-      const pub = S.merchant.published;
-      const o = pub || (S.data.merchantOrders || [])[0];
-      if (!o) return;
+      const o =
+        S.merchant.published ||
+        (S.data.merchantOrders || []).find((x) => x.id === S.merchant.orderId) ||
+        (S.data.merchantOrders || [])[0];
+      if (!o) return toast('مفيش أوردر للمشاركة', true);
       const lines = [
         `توصيلة — ملخص الأوردر ${o.number}`,
         `من: ${o.pickup_name} — ${o.pickup_address}`,
@@ -913,15 +927,34 @@ function bindMerchant(root) {
         o.cod_amount ? `الدفع عند الاستلام: ${o.cod_amount} ج` : 'مدفوع مقدمًا',
       ];
       const text = lines.join('\n');
-      try {
-        if (navigator.share) await navigator.share({ title: o.number, text });
-        else {
-          await navigator.clipboard.writeText(text);
-          toast('ملخص الأوردر اتنسخ');
+      // share الأول، وبعدين النسخ، وأخيرًا مربع نص المستخدم ينسخه بإيده
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: o.number, text });
+          return;
+        } catch (e) {
+          /* رفض أو مش مدعوم — نكمل للنسخ */
         }
-      } catch (e) {
-        toast('مش قادر أشارك من المتصفح ده', true);
       }
+      try {
+        await navigator.clipboard.writeText(text);
+        toast('ملخص الأوردر اتنسخ');
+        return;
+      } catch (e) {
+        /* النسخ كمان فشل — نعرض النص */
+      }
+      const box = document.createElement('div');
+      box.style.cssText =
+        'position:fixed;inset:auto 12px 90px 12px;z-index:9999;background:#fff;border:1px solid #e6dcc8;border-radius:14px;padding:12px;box-shadow:0 8px 30px rgba(0,0,0,.18)';
+      box.innerHTML =
+        '<div style="font-weight:800;font-size:12px;margin-bottom:6px">انسخ الملخص من هنا</div>' +
+        '<textarea id="shareText" style="width:100%;height:130px;border:1px solid #eee;border-radius:10px;padding:8px;font-family:inherit;font-size:12px"></textarea>' +
+        '<button class="btn small" style="margin-top:8px;width:100%" id="shareClose">تم</button>';
+      document.body.appendChild(box);
+      const ta = box.querySelector('#shareText');
+      ta.value = text;
+      ta.select();
+      box.querySelector('#shareClose').addEventListener('click', () => box.remove());
     });
   const nb = root.querySelector('#newOrder');
   if (nb)
@@ -971,15 +1004,15 @@ function bindMerchant(root) {
     const w = root.querySelector('#weight');
     if (w)
       w.addEventListener('input', () => {
-        d.weight_kg = w.value;
+        d.weight_kg = toLatin(w.value);
         const btn = root.querySelector('#toAddr');
         const ok = d.shipment_type && (d.shipment_type !== 'أخرى' || d.custom_type.trim()) && d.size && Number(d.weight_kg) > 0;
         btn.disabled = !ok;
       });
     const dv = root.querySelector('#declared');
-    if (dv) dv.addEventListener('input', () => (d.declared_value = dv.value));
+    if (dv) dv.addEventListener('input', () => (d.declared_value = toLatin(dv.value)));
     const cod = root.querySelector('#cod');
-    if (cod) cod.addEventListener('input', () => (d.cod_amount = cod.value));
+    if (cod) cod.addEventListener('input', () => (d.cod_amount = toLatin(cod.value)));
     const hn = root.querySelector('#handleNote');
     if (hn) hn.addEventListener('input', () => (d.handling_note = hn.value));
     const pi = root.querySelector('#photoInput');
@@ -1120,7 +1153,7 @@ function bindMerchant(root) {
   const pub = root.querySelector('#publish');
     if (pub)
       pub.addEventListener('click', async () => {
-        const price = Number(root.querySelector('#price').value);
+        const price = numOf('#price', root);
         try {
           pub.disabled = true;
           const created = await api('/api/orders', {
@@ -2052,7 +2085,7 @@ function offerActions(offer) {
     <button class="btn ghost small" data-reject-offer="${offer.id}">رفض</button>
   </div>
   <div id="cnt-${offer.id}" hidden style="margin-top:8px">
-    <div class="field"><input id="cntp-${offer.id}" type="number" step="5" placeholder="السعر الجديد" /></div>
+    <div class="field"><input id="cntp-${offer.id}" type="text" inputmode="decimal" placeholder="السعر الجديد" /></div>
     <button class="btn small" style="margin-top:6px" data-counter-send="${offer.id}">ابعت العرض المضاد</button>
   </div>`;
 }
@@ -2093,8 +2126,8 @@ function courierDetail() {
       action = `<div class="card">
         <div class="card-head"><span class="card-title">قدّم عرض</span><span class="card-label">${ar(used)} من ٥ عروض</span></div>
         <div class="row2">
-          <div class="field"><label>السعر (ج)</label><input id="offerPrice" type="number" step="5" value="${o.suggested_price}" /></div>
-          <div class="field"><label>زمن الوصول (دقيقة)</label><input id="offerEta" type="number" step="5" value="${o.duration_min}" /></div>
+          <div class="field"><label>السعر (ج)</label><input id="offerPrice" type="text" inputmode="decimal" value="${arNum(o.suggested_price)}" /></div>
+          <div class="field"><label>زمن الوصول (دقيقة)</label><input id="offerEta" type="text" inputmode="numeric" value="${arNum(o.duration_min)}" /></div>
         </div>
         <button class="btn" style="margin-top:9px" id="sendOffer">ابعت العرض</button>
         <div class="notice" style="margin-top:8px">العرض صالح ساعتين وبعدها بينسحب تلقائي (قرار ٦٧).</div>
@@ -3315,7 +3348,7 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('click', async (ev) => {
   if (!ev.target.closest('#sendOffer')) return;
   try {
-    const price = Number(document.getElementById('offerPrice').value);
+    const price = numOf('#offerPrice');
     const eta = Number(document.getElementById('offerEta').value);
     await api(`/api/orders/${S.courier.orderId}/offers`, { price, eta_min: eta });
     await loadOffers(S.courier.orderId, 'courier');
