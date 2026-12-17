@@ -261,6 +261,19 @@ for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
   if (!cols.includes(col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} INTEGER`);
 }
 
+// أعمدة الأدمن والعقوبات — لازم قبل تهيئة المستخدمين
+{
+  const ucols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  for (const [col, type] of [
+    ['admin_role', 'TEXT'],
+    ['penalty_type', 'TEXT'],
+    ['penalty_reason', 'TEXT'],
+    ['penalty_until', 'TEXT'],
+  ]) {
+    if (!ucols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
+  }
+}
+
 const seeded = db.prepare(`SELECT value FROM meta WHERE key = 'seeded'`).get();
 if (!seeded) {
   const now = new Date().toISOString();
@@ -327,6 +340,23 @@ db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (4, 'cou
 
 db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (3, 'ar', 1, 1, 1, 1)`).run();
 db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (3, 'courier', 1200, 0)`).run();
+
+  // مندوب موقوف (قرار ١٢٥) — عشان شاشة «موقوف + السبب والمدة» تبان في الديمو
+  db.prepare(`INSERT INTO couriers (id, name, phone, rating, trips, vehicle, verified) VALUES (4, ?, ?, ?, ?, ?, 1)`)
+    .run('حسن علي', '01004443322', 4.2, 47, 'موتوسيكل');
+  db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, work_area, status, created_at, penalty_type, penalty_reason, penalty_until) VALUES (7, 'courier', ?, '01004443322', ?, ?, 'active', ?, 'suspend', ?, ?)`)
+    .run('حسن علي', DEMO_HASH, 'الجيزة', now2, 'تأخير متكرر عن مواعيد التسليم', new Date(Date.now() + 7 * 86400000).toISOString());
+  db.prepare(`UPDATE couriers SET user_id = 7 WHERE id = 4`).run();
+  db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (7, 'ar', 1, 1, 1, 1)`).run();
+  db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (7, 'courier', 640, 0)`).run();
+
+  // حسابات الأدمن: دعم فني + مدير (قرار ١٣٧/١٤٢) — الباسورد 123456
+  db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, status, created_at, admin_role) VALUES (5, 'support', ?, '01000000001', ?, 'active', ?, 'support')`)
+    .run('منى الدعم الفني', DEMO_HASH, now2);
+  db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, status, created_at, admin_role) VALUES (6, 'support', ?, '01000000002', ?, 'active', ?, 'manager')`)
+    .run('طارق المدير', DEMO_HASH, now2);
+  db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (5, 'ar', 1, 1, 1, 1)`).run();
+  db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (6, 'ar', 1, 1, 1, 1)`).run();
 
   db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (1, 'ar', 1, 1, 1, 1)`).run();
   db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (2, 'ar', 1, 1, 1, 1)`).run();

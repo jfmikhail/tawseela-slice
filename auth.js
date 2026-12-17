@@ -28,6 +28,7 @@ function publicUser(u) {
     shop_name: u.shop_name,
     work_area: u.work_area,
     status: u.status,
+    admin_role: u.admin_role || null,
   };
 }
 

@@ -3,6 +3,8 @@
 
 const AR = '٠١٢٣٤٥٦٧٨٩';
 const ar = (v) => String(v).replace(/[0-9]/g, (d) => AR[+d]);
+// أرقام عربي-هندي مع فاصلة عشرية عربية (٣٫٥ بدل 3.5)
+const arNum = (v) => ar(String(v)).replace('.', '٫');
 const money = (v) => ar(Number(v).toLocaleString('en-US')) + ' ج';
 const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '');
 
@@ -1006,7 +1008,9 @@ function bindMerchant(root) {
         const q = sc.value.trim();
         const box = root.querySelector('#searchResults');
         if (!q) return (box.innerHTML = '');
-        const hits = S.data.customers.filter((c) => c.name.includes(q) || c.phone.includes(q));
+        // استبعاد اللي ظاهر فوق كاقتراحات سريعة عشان مفيش تكرار
+        const shownIds = new Set([...root.querySelectorAll('[data-customer]')].map((n) => Number(n.dataset.customer)));
+        const hits = S.data.customers.filter((c) => (c.name.includes(q) || c.phone.includes(q)) && !shownIds.has(c.id));
         box.innerHTML = hits.length
           ? `<div class="chip-grid" style="margin-top:8px">${hits
               .slice(0, showAllCust ? hits.length : 6)
@@ -2708,7 +2712,7 @@ function renderSupport() {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">دعم</span>
+      <span class="role-chip">${S.me && S.me.admin_role === 'manager' ? 'مدير' : 'دعم'}</span>
     </header>
     <div class="body">
       ${tabs}
@@ -2794,9 +2798,16 @@ function showRole(role) {
     return;
   }
 
-  if (role === 'support') {
-    // لوحة الدعم بتقرأ أحدث بيانات السيرفر قبل ما ترسم
-    refresh().then(() => showStageForRole('support')).catch(() => showStageForRole('support'));
+  if (role === 'support' || role === 'manager') {
+    // لوحة الدعم/المدير: دخول تلقائي بحساب تجريبي (قرار ٣٧/٩٢) ثم أحدث بيانات السيرفر
+    const phone = role === 'manager' ? '01000000002' : '01000000001';
+    api('/api/auth/login', { phone, password: '123456' })
+      .then((r) => {
+        S.me = r.user;
+        return refresh();
+      })
+      .then(() => showStageForRole('support'))
+      .catch(() => showStageForRole('support'));
     return;
   }
 
@@ -2901,7 +2912,7 @@ function adminShell(inner, tabs) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">دعم</span>
+      <span class="role-chip">${S.me && S.me.admin_role === 'manager' ? 'مدير' : 'دعم'}</span>
     </header>
     <div class="body">${tabs}${inner}</div>`;
 }
@@ -3028,7 +3039,7 @@ function renderSupportDocs(root, tabs) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">دعم</span>
+      <span class="role-chip">${S.me && S.me.admin_role === 'manager' ? 'مدير' : 'دعم'}</span>
     </header>
     <div class="body">
       ${tabs}
@@ -3096,7 +3107,7 @@ function renderSupportDocDetail(root, tabs) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">دعم</span>
+      <span class="role-chip">${S.me && S.me.admin_role === 'manager' ? 'مدير' : 'دعم'}</span>
     </header>
     <div class="body">
       ${tabs}
@@ -3335,7 +3346,7 @@ function renderSupportDisputes(root, tabs) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">دعم</span>
+      <span class="role-chip">${S.me && S.me.admin_role === 'manager' ? 'مدير' : 'دعم'}</span>
     </header>
     <div class="body">
       ${tabs}
@@ -3405,7 +3416,7 @@ function renderSupportDisputeDetail(root, tabs) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">دعم</span>
+      <span class="role-chip">${S.me && S.me.admin_role === 'manager' ? 'مدير' : 'دعم'}</span>
     </header>
     <div class="body">
       ${tabs}
@@ -3517,7 +3528,7 @@ function renderSupportOrder(root, tabs) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">دعم</span>
+      <span class="role-chip">${S.me && S.me.admin_role === 'manager' ? 'مدير' : 'دعم'}</span>
     </header>
     <div class="body">
       ${tabs}
@@ -3526,7 +3537,7 @@ function renderSupportOrder(root, tabs) {
 
       <div class="card">
         <div class="kv"><span>التاجر</span><b>${o.pickup_name}</b></div>
-        <div class="kv"><span>المندوب</span><b>${o.courier_id ? 'مندوب #' + o.courier_id : 'لسه مفيش'}</b></div>
+        <div class="kv"><span>المندوب</span><b>${o.courier_name || (o.courier_id ? 'مندوب #' + o.courier_id : 'لسه مفيش')}</b></div>
         <div class="kv"><span>المستلم</span><b>${o.drop_name} — ${o.drop_address}</b></div>
         <div class="kv"><span>الأجرة / COD</span><b>${money(o.agreed_price || o.suggested_price)} · ${money(o.cod_amount || 0)}</b></div>
         <div class="kv"><span>مين ألغى</span><b>${cancelActor(o)}</b></div>
@@ -3695,7 +3706,7 @@ function renderSupportFinance(root, tabs) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">دعم</span>
+      <span class="role-chip">${S.me && S.me.admin_role === 'manager' ? 'مدير' : 'دعم'}</span>
     </header>
     <div class="body">
       ${tabs}
@@ -3785,7 +3796,7 @@ function renderCourierFile(root, tabs) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">دعم</span>
+      <span class="role-chip">${S.me && S.me.admin_role === 'manager' ? 'مدير' : 'دعم'}</span>
     </header>
     <div class="body">
       ${tabs}
@@ -3862,7 +3873,7 @@ function supportPage(tabs, title, sub, inner) {
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
     <header class="appbar">
       <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <span class="role-chip">دعم</span>
+      <span class="role-chip">${S.me && S.me.admin_role === 'manager' ? 'مدير' : 'دعم'}</span>
     </header>
     <div class="body">
       ${tabs}
@@ -3888,8 +3899,8 @@ function renderSupportReports(root, tabs) {
     `<div class="card">
       ${row('طلبات النهارده', ar(r.today_orders))}
       ${row('إجمالي الطلبات', ar(r.total_orders))}
-      ${row('متوسط وقت التوصيل', `${r.avg_delivery_hours} ساعة`)}
-      ${row('نسبة الإلغاء', `${r.cancel_rate}%`)}
+      ${row('متوسط وقت التوصيل', `${arNum(r.avg_delivery_hours)} ساعة`)}
+      ${row('نسبة الإلغاء', `${arNum(r.cancel_rate)}٪`)}
       ${row('مرتجعة', ar(r.returned))}
       ${row('مكتملة', ar(r.completed))}
     </div>
@@ -4037,6 +4048,8 @@ function renderSupportBroadcast(root, tabs) {
     });
 }
 
+const USER_STATUS = { active: 'نشط', pending_docs: 'قيد التوثيق', pending: 'قيد المراجعة', rejected: 'مرفوض', suspended: 'موقوف', banned: 'محظور' };
+
 // A15 — المستخدمون والأدوار (قرار ١٣٧)
 function renderSupportUsers(root, tabs) {
   const list = adminUsers || [];
@@ -4048,7 +4061,7 @@ function renderSupportUsers(root, tabs) {
       return `<div class="card">
         <div class="card-head"><b style="font-size:12px">${u.name}</b><span style="display:flex;gap:4px">${pen}<span class="chip">${u.role === 'merchant' ? 'تاجر' : u.role === 'courier' ? 'مندوب' : 'دعم'}</span></span></div>
         <div class="kv"><span>الموبايل</span><b dir="ltr">${u.phone}</b></div>
-        <div class="kv"><span>الحالة</span><b>${u.status}</b></div>
+        <div class="kv"><span>الحالة</span><b>${USER_STATUS[u.status] || u.status}</b></div>
         ${u.admin_role ? `<div class="kv"><span>الدور الإداري</span><b>${u.admin_role === 'manager' ? 'مدير' : 'دعم فني'}</b></div>` : ''}
         ${u.penalty_reason ? `<div class="kv"><span>سبب العقوبة</span><b>${u.penalty_reason}</b></div>` : ''}
       </div>`;

@@ -109,6 +109,14 @@ function logEvent(orderId, type, actor, text) {
 function getOrder(id) {
   const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
   if (!order) return null;
+  if (order.courier_id) {
+    const c = db.prepare(`SELECT name, phone, vehicle FROM couriers WHERE id = ?`).get(order.courier_id);
+    if (c) {
+      order.courier_name = c.name;
+      order.courier_phone = c.phone;
+      order.courier_vehicle = c.vehicle;
+    }
+  }
   order.events = db.prepare(`SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC`).all(id);
   order.last_location = db.prepare(`SELECT at, lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(id) || null;
   return order;
@@ -565,7 +573,8 @@ async function handleApi(req, res, url) {
     const declared = Number(order.declared_value || 0);
     if (!declared) return sendJson(res, 400, { error: 'الضمان محتاج قيمة معلنة للأوردر' });
     const parts = insuranceParts(declared);
-    const w = walletOf(1);
+    const ownerMerchant = db.prepare(`SELECT user_id FROM merchants WHERE id = ?`).get(order.merchant_id);
+    const w = walletOf(ownerMerchant ? ownerMerchant.user_id : 1);
     if (!w || w.balance < parts.total) return sendJson(res, 402, { error: 'رصيد المحفظة مش كافي لتكلفة الضمان' });
     db.prepare(`UPDATE wallets SET balance = balance - ? WHERE id = ?`).run(parts.total, w.id);
     tx(w.id, id, 'insurance', parts.total, 'out', 'تكلفة ضمان الطرد');
@@ -644,7 +653,14 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/wallet') {
-    const w = walletOf(1), c = walletOf(2);
+    // محفظة اللي داخل بس — مكنش كده وكل مندوب كان بيشوف محفظة محمد سيد
+    const me = auth.currentUser(req);
+    const myM = me && me.role === 'merchant' ? auth.merchantOf(me.id) : null;
+    const myC = me && me.role === 'courier' ? auth.courierOf(me.id) : null;
+    const mUser = myM ? myM.user_id : 1;
+    const cUser = myC ? myC.user_id : 2;
+    const w = walletOf(mUser) || { id: 0, balance: 0, locked: 0 };
+    const c = walletOf(cUser) || { id: 0, balance: 0, locked: 0 };
     return sendJson(res, 200, {
       merchant: { ...w, txs: db.prepare(`SELECT * FROM wallet_tx WHERE wallet_id = ? ORDER BY id DESC LIMIT 20`).all(w.id) },
       courier: {
@@ -654,7 +670,7 @@ async function handleApi(req, res, url) {
           .prepare(
             `SELECT COALESCE(SUM(cod_amount + COALESCE(agreed_price, suggested_price)), 0) AS v FROM orders WHERE courier_id = ? AND status = 'completed'`
           )
-          .get(notifications.courierIdOf(c.user_id) || 0).v,
+          .get(notifications.courierIdOf(cUser) || 0).v,
       },
     });
   }
@@ -895,6 +911,9 @@ async function handleApi(req, res, url) {
 
   // ---------------------------------------------------------------- A14 الإشعارات والبث (قرار ١٣٦)
   if (req.method === 'POST' && url.pathname === '/api/support/broadcast') {
+    const actor = auth.currentUser(req);
+    const isManager = !!(actor && (actor.role === 'manager' || actor.admin_role === 'manager'));
+    if (!isManager) return sendJson(res, 403, { error: 'البث للمدير بس (قرار ١٣٦)' });
     const b = await readBody(req);
     const title = String(b.title || '').trim();
     const body = String(b.body || '').trim();
@@ -911,7 +930,7 @@ async function handleApi(req, res, url) {
     const when = b.send_at ? new Date(b.send_at).toISOString() : nowIso();
     const insert = db.prepare(`INSERT INTO notifications (user_id, order_id, type, title, body, at) VALUES (?, NULL, 'broadcast', ?, ?, ?)`);
     for (const u of users) insert.run(u, title, body, when);
-    audit(b.role === 'manager' ? 'manager' : 'support', 'broadcast', 'notification', null, null, JSON.stringify({ audience, count: users.length }), `${title} — ${body}`);
+    audit('manager', 'broadcast', 'notification', null, null, JSON.stringify({ audience, count: users.length }), `${title} — ${body}`);
     return sendJson(res, 201, { ok: true, recipients: users.length, scheduled_at: when });
   }
 
@@ -925,7 +944,9 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && url.pathname === '/api/support/users') {
     const b = await readBody(req);
-    if (b.role !== 'manager') return sendJson(res, 403, { error: 'حسابات الأدمن بيعملها المدير بس (قرار ١٣٧)' });
+    const actor = auth.currentUser(req);
+    const isManager = !!(actor && (actor.role === 'manager' || actor.admin_role === 'manager'));
+    if (!isManager) return sendJson(res, 403, { error: 'حسابات الأدمن بيعملها المدير بس (قرار ١٣٧)' });
     const name = String(b.name || '').trim();
     const phone = String(b.phone || '').trim();
     const adminRole = ['support', 'manager'].includes(b.admin_role) ? b.admin_role : 'support';
@@ -1081,7 +1102,9 @@ async function handleApi(req, res, url) {
         const days = [7, 14, 30].includes(Number(b.suspend_days)) ? Number(b.suspend_days) : 7;
         until = new Date(Date.now() + days * 86400000).toISOString();
       }
-      if (action === 'ban' && String(b.role || '') !== 'manager') {
+      const actor = auth.currentUser(req);
+      const isManager = !!(actor && (actor.role === 'manager' || actor.admin_role === 'manager'));
+      if (action === 'ban' && !isManager) {
         return sendJson(res, 403, { error: 'الحظر للمدير بس (قرار ١٢٥)' });
       }
       if (targetUser) {
@@ -1093,7 +1116,7 @@ async function handleApi(req, res, url) {
           targetUser
         );
         audit(
-          b.role === 'manager' ? 'manager' : 'support',
+          isManager ? 'manager' : 'support',
           'penalty_' + action,
           'user',
           targetUser,
@@ -1463,7 +1486,8 @@ async function handleApi(req, res, url) {
         const declared = Number(order.locked_amount || 0);
         const cod = Number(order.cod_amount || 0);
         const cw = db.prepare(`SELECT * FROM wallets WHERE user_id = (SELECT user_id FROM couriers WHERE id = ?)`).get(order.courier_id);
-        const mw = walletOf(1);
+        const ownerM = db.prepare(`SELECT user_id FROM merchants WHERE id = ?`).get(order.merchant_id);
+        const mw = walletOf(ownerM ? ownerM.user_id : 1);
         if (cw) {
           db.prepare(`UPDATE wallets SET locked = locked - ? WHERE id = ?`).run(declared, cw.id);
           const back = Math.round(((declared - cod) + declared * 0.015) * 100) / 100;
