@@ -35,7 +35,7 @@ const STATUS = {
 const S = {
   data: null,
   role: null,
-  merchant: { view: 'list', draft: null, orderId: null, listTab: 'active' },
+  merchant: { view: 'list', draft: null, orderId: null, listTab: 'active', editCustomer: false },
   courier: { view: 'available', orderId: null, code: '', tab: 'available', pos: null },
   support: {},
   notif: { items: [], unread: 0, bell: 0 },
@@ -428,12 +428,28 @@ function merchantAddr() {
 
      ${
        d.customer
-         ? `<div class="card">
-        <div class="card-head"><span class="card-title">${d.customer.name}</span><button class="btn ghost small" id="editCust">تعديل</button></div>
-        <div class="kv"><span>الهاتف</span><b dir="ltr">${d.customer.phone}</b></div>
-        <div class="kv"><span>العنوان</span><b>${d.customer.address_text}</b></div>
-        <div class="kv"><span>الدور / الشقة</span><b>${d.customer.building || '—'}</b></div>
-        <div class="kv"><span>علامة مميزة</span><b>${d.customer.landmark || '—'}</b></div>
+         ? S.merchant.editCustomer
+           ? `<div class="card">
+        <div class="card-head"><span class="card-title">تعديل بيانات ${d.customer.name}</span><span class="card-label">للأوردر ده بس</span></div>
+        <div class="field"><label>الاسم</label><input id="editName" value="${d.drop.name}" /></div>
+        <div class="field" style="margin-top:8px"><label>الهاتف</label><input id="editPhone" dir="ltr" value="${d.drop.phone}" /></div>
+        <div class="field" style="margin-top:8px"><label>العنوان</label><input id="editAddr" value="${d.drop.address}" /></div>
+        <div class="row2" style="margin-top:8px">
+          <div class="field"><label>الدور / الشقة</label><input id="editBuilding" value="${d.drop.building}" /></div>
+          <div class="field"><label>علامة مميزة</label><input id="editLandmark" value="${d.drop.landmark}" /></div>
+        </div>
+        <span class="hint">التعديل بيسري على الأوردر ده بس — العميل المحفوظ ومكانه ما بيتغيروش (قرار ١١٢).</span>
+        <div class="row2" style="margin-top:8px">
+          <button class="btn" id="saveEditCust">حفظ التعديل</button>
+          <button class="btn ghost" id="cancelEditCust">إلغاء</button>
+        </div>
+      </div>`
+           : `<div class="card">
+        <div class="card-head"><span class="card-title">${d.drop.name || d.customer.name}</span><button class="btn ghost small" id="editCust">تعديل</button></div>
+        <div class="kv"><span>الهاتف</span><b dir="ltr">${d.drop.phone || d.customer.phone}</b></div>
+        <div class="kv"><span>العنوان</span><b>${d.drop.address || d.customer.address_text}</b></div>
+        <div class="kv"><span>الدور / الشقة</span><b>${d.drop.building || d.customer.building || '—'}</b></div>
+        <div class="kv"><span>علامة مميزة</span><b>${d.drop.landmark || d.customer.landmark || '—'}</b></div>
       </div>`
          : `<div class="card">
         <div class="card-head"><span class="card-title">إضافة عميل جديد</span></div>
@@ -655,6 +671,31 @@ function merchantDetail() {
 
 function bindMerchant(root) {
   bindShared(root, 'merchant');
+  const ec = root.querySelector('#editCust');
+  if (ec)
+    ec.addEventListener('click', () => {
+      S.merchant.editCustomer = true;
+      renderMerchant();
+    });
+  const sc = root.querySelector('#saveEditCust');
+  if (sc)
+    sc.addEventListener('click', () => {
+      const d = S.merchant.draft;
+      d.drop.name = (root.querySelector('#editName') || {}).value || d.drop.name;
+      d.drop.phone = (root.querySelector('#editPhone') || {}).value || d.drop.phone;
+      d.drop.address = (root.querySelector('#editAddr') || {}).value || d.drop.address;
+      d.drop.building = (root.querySelector('#editBuilding') || {}).value || '';
+      d.drop.landmark = (root.querySelector('#editLandmark') || {}).value || '';
+      S.merchant.editCustomer = false;
+      renderMerchant();
+      toast('التعديل اتطبق على الأوردر ده بس');
+    });
+  const cc = root.querySelector('#cancelEditCust');
+  if (cc)
+    cc.addEventListener('click', () => {
+      S.merchant.editCustomer = false;
+      renderMerchant();
+    });
   root.querySelectorAll('[data-mtab]').forEach((b) =>
     b.addEventListener('click', () => {
       S.merchant.listTab = b.dataset.mtab;
@@ -1643,6 +1684,11 @@ function courierTrip() {
          <span class="hint">الكود من التاجر عند الاستلام.</span>
        </div>
        <button class="btn ghost" style="margin-top:8px" id="scanPickup">مسح QR بدل الكتابة</button>
+       <div style="border-top:1px dashed #f0e9dd;margin-top:10px;padding-top:10px">
+         <div class="card-label" style="margin-bottom:5px">كود الاستلام فشل؟ (قرار ١١٠)</div>
+         <textarea id="pickupReason" maxlength="200" placeholder="اكتب سبب التأكيد اليدوي…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit"></textarea>
+         <button class="btn ghost small" id="askSupportPickup" style="margin-top:6px">اطلب تأكيد الدعم للاستلام</button>
+       </div>
        <button class="btn" style="margin-top:10px" id="confirmPickup">تأكيد الاستلام</button>
      </div>
      <div style="height:6px"></div>`,
@@ -1877,6 +1923,23 @@ function bindCourier(root) {
       S.courier.text = '';
       S.courier.photo = null;
       renderCourier();
+    });
+  const ask = root.querySelector('#askSupportPickup');
+  if (ask)
+    ask.addEventListener('click', async () => {
+      const o = currentTrip();
+      const ta = root.querySelector('#pickupReason');
+      const reason = ta ? ta.value.trim() : '';
+      if (!o) return;
+      if (!reason) return toast('اكتب سبب التأكيد اليدوي', true);
+      try {
+        await api('/api/orders/' + o.id + '/pickup-support', { reason });
+        toast('الدعم أكد الاستلام — الأوردر بقى في الطريق');
+        await refresh();
+        renderCourier();
+      } catch (e) {
+        toast(e.message, true);
+      }
     });
   const scan = root.querySelector('#scanPickup');
   if (scan)

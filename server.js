@@ -535,6 +535,9 @@ async function handleApi(req, res, url) {
 
     const id = Number(info.lastInsertRowid);
     logEvent(id, 'created', 'merchant', `التاجر نشر الأوردر ${number} بسعر مقترح ${price} ج`);
+    for (const cu of db.prepare(`SELECT id FROM users WHERE role = 'courier' AND status = 'active'`).all()) {
+      notifications.notify(cu.id, id, 'news', 'أوردر جديد متاح', `أوردر ${number} على المسار — افتح تاب «متاحة».`);
+    }
     return sendJson(res, 201, { order: getOrder(id) });
   }
 
@@ -627,7 +630,24 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { order: getOrder(id) });
     }
 
+    if (action === 'pickup-support') {
+      if (order.status !== 'assigned') {
+        return sendJson(res, 409, { error: 'الأوردر مش في مرحلة الاستلام' });
+      }
+      const reason = String(b.reason || '').trim();
+      if (!reason) return sendJson(res, 400, { error: 'سبب التأكيد اليدوي إجباري' });
+      db.prepare(`UPDATE orders SET status = 'on_way', picked_up_at = ? WHERE id = ?`).run(nowIso(), id);
+      logEvent(id, 'picked_up_support', 'support', `الدعم أكد الاستلام يدويًا بسبب: ${reason} (بيتحسب «بدون كود» في التقارير)`);
+      logEvent(id, 'ticket', 'system', 'تذكرة دعم اتفتحت: كود الاستلام فشل وتأكيد الدعم');
+      notifications.notify(
+        notifications.merchantUserId(order), id, 'pickup', 'الدعم أكد استلام الطرد',
+        `الأوردر ${order.number}: كود الاستلام فشل، والدعم أكد الاستلام بسبب مكتوب.`
+      );
+      return sendJson(res, 200, { order: getOrder(id) });
+    }
+
     if (action === 'support-confirm') {
+
       if (order.status !== 'pending_support') {
         return sendJson(res, 409, { error: 'الأوردر مش مستني تأكيد' });
       }
