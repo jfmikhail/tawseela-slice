@@ -183,7 +183,10 @@ CREATE TABLE IF NOT EXISTS disputes (
   status TEXT NOT NULL DEFAULT 'open',
   decision TEXT,
   opened_at TEXT NOT NULL,
-  resolved_at TEXT
+  resolved_at TEXT,
+  loser TEXT,
+  assigned_to INTEGER,
+  assigned_role TEXT
 );
 
 CREATE TABLE IF NOT EXISTS ratings (
@@ -241,6 +244,18 @@ CREATE TABLE IF NOT EXISTS wallet_tx (
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+-- طلبات السحب (قرار ١٠٧): المندوب/التاجر يطلب سحب، والدعم/المدير يوافق
+CREATE TABLE IF NOT EXISTS withdrawals (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  amount REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  requested_at TEXT NOT NULL,
+  decided_at TEXT,
+  decided_by INTEGER,
+  note TEXT
 );
 
 -- إلغاءات الأطراف (قرار ٩٩): إلغاء المندوب بعد القبول بيتسجل، ٣ مرات في الأسبوع = إيقاف ٤٨ ساعة
@@ -405,12 +420,71 @@ db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (3, 'cou
 // البيانات التجريبية الكاملة (أوردرات بكل الحالات + مستندات + إشعارات)
 // بتتزرع أول تشغيل، أو لو الجدول فاضي، أو لما حد يضغط «إعادة ضبط البيانات التجريبية».
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// ضمان الأعمدة قبل الزرع: أي عمود بيتكتب في seed لازم يكون موجود هنا.
+// (الديبلاي بيبني الداتا من الصفر، فأي عمود ناقص بيكسر الإقلاع.)
+// ---------------------------------------------------------------------------
+{
+  const ensure = (table, col, type) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+  };
+  for (const [col, type] of [
+    ['tracking_token', 'TEXT'],
+    ['return_code', 'TEXT'],
+    ['guaranteed', 'INTEGER NOT NULL DEFAULT 0'],
+    ['insurance_cost', 'REAL NOT NULL DEFAULT 0'],
+    ['locked_amount', 'REAL NOT NULL DEFAULT 0'],
+    ['arrived_at', 'TEXT'],
+    ['call_attempts', 'INTEGER NOT NULL DEFAULT 0'],
+    ['no_code_near', 'INTEGER NOT NULL DEFAULT 0'],
+    ['pickup_photo', 'TEXT'],
+    ['priority', 'INTEGER NOT NULL DEFAULT 0'],
+    ['problem_text', 'TEXT'],
+    ['photo_path', 'TEXT'],
+    ['signature', 'TEXT'],
+  ]) {
+    ensure('orders', col, type);
+  }
+  for (const [col, type] of [
+    ['loser', 'TEXT'],
+    ['assigned_to', 'INTEGER'],
+    ['assigned_role', 'TEXT'],
+    ['resolved_at', 'TEXT'],
+    ['decision', 'TEXT'],
+  ]) {
+    ensure('disputes', col, type);
+  }
+  for (const [col, type] of [
+    ['penalty_type', 'TEXT'],
+    ['penalty_reason', 'TEXT'],
+    ['penalty_until', 'TEXT'],
+    ['admin_role', 'TEXT'],
+  ]) {
+    ensure('users', col, type);
+  }
+  for (const [col, type] of [
+    ['user_id', 'INTEGER'],
+    ['verified', 'INTEGER NOT NULL DEFAULT 0'],
+  ]) {
+    ensure('couriers', col, type);
+    ensure('merchants', col, type === 'INTEGER NOT NULL DEFAULT 0' ? 'INTEGER' : type);
+  }
+  ensure('notifications', 'deleted_at', 'TEXT');
+  ensure('notifications', 'read_at', 'TEXT');
+}
+
 const { seedDemo } = require('./seed');
 {
   const orderCount = db.prepare(`SELECT COUNT(*) AS n FROM orders`).get().n;
   if (orderCount === 0) {
-    const info = seedDemo(db);
-    console.log(`  البيانات التجريبية اتزرعت: ${info.orders} أوردر`);
+    try {
+      const info = seedDemo(db);
+      console.log(`  البيانات التجريبية اتزرعت: ${info.orders} أوردر`);
+    } catch (e) {
+      // الزرع فشل مايوقفش السيرفر — الديمو بيقوم والسيرفر بيشتغل، والزرع يتعاد من «إعادة ضبط البيانات»
+      console.error('  تحذير: زرع البيانات التجريبية فشل:', e.message);
+    }
   }
 }
 

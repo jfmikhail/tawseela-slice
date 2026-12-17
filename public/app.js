@@ -227,6 +227,7 @@ function renderMerchant() {
   else if (v === 'terms') html = staticPage('merchant', 'terms');
   root.innerHTML = html;
   bindMerchant(root);
+  if (v === 'wallet') bindWallet(root);
   if (v === 'verify') bindVerify(root);
   if (v === 'addresses') bindAddressBook(root);
   if (v === 'detail') startOfferTicker();
@@ -1339,6 +1340,7 @@ function renderCourier() {
   bindCourier(root);
   if (v === 'trip') startLocTimer();
   else stopLocTimer();
+  if (v === 'wallet') bindWallet(root);
   if (v === 'detail' && S.courier.orderId) watchDetail('courier', S.courier.orderId);
   else stopDetailPoll();
 }
@@ -2152,6 +2154,18 @@ function walletBody(w) {
       <span class="hint">تحصيل من الأوردرات المكتملة (COD + الأجرة) — كاش بره المحفظة ومش محسوب في الرصيد.</span>`}
     </div>
     <div class="card">
+      <div class="card-head"><span class="card-title">شحن وسحب</span><span class="chip gray">محاكاة</span></div>
+      <div class="row2">
+        <div class="field"><label>شحن (ج)</label><input id="topupAmt" type="text" inputmode="decimal" placeholder="١٠٠" /></div>
+        <button class="btn small" id="topupGo" style="align-self:end">شحن الرصيد</button>
+      </div>
+      <div class="row2" style="margin-top:8px">
+        <div class="field"><label>سحب (ج)</label><input id="wdAmt" type="text" inputmode="decimal" placeholder="٥٠" /></div>
+        <button class="btn ghost small" id="wdGo" style="align-self:end">طلب سحب</button>
+      </div>
+      ${(S.data.myWithdrawals || []).length ? `<div style="border-top:1px dashed #f0e9dd;margin-top:9px;padding-top:7px"><div class="card-label" style="margin-bottom:5px">طلبات السحب</div>${(S.data.myWithdrawals || []).map((x) => `<div class="kv"><span>${money(x.amount)}</span><b><span class="chip ${x.status === 'approved' ? 'green' : x.status === 'rejected' ? 'red' : 'blue'}">${x.status === 'approved' ? 'اتوافق' : x.status === 'rejected' ? 'اترفض' : 'بانتظار الدعم'}</span></b></div>`).join('')}</div>` : ''}
+    </div>
+    <div class="card">
       <div class="card-head"><span class="card-title">آخر الحركات</span><span class="chip">${ar(w.txs.length)}</span></div>
       ${txs}
     </div>`;
@@ -2175,6 +2189,41 @@ function courierWallet() {
      ${walletBody(w)}`,
     'account'
   );
+}
+
+function bindWallet(root) {
+  const t = root.querySelector('#topupGo');
+  if (t)
+    t.addEventListener('click', async () => {
+      const raw = toLatin((root.querySelector('#topupAmt') || {}).value || '').replace(/٫/g, '.');
+      const amount = Number(raw.replace(/[^\d.]/g, ''));
+      if (!amount) return toast('اكتب مبلغ', true);
+      try {
+        await api('/api/wallet/topup', { amount });
+        await refresh();
+        renderMerchant();
+        renderCourier();
+        toast('الرصيد اتشحن');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  const wd = root.querySelector('#wdGo');
+  if (wd)
+    wd.addEventListener('click', async () => {
+      const raw = toLatin((root.querySelector('#wdAmt') || {}).value || '').replace(/٫/g, '.');
+      const amount = Number(raw.replace(/[^\d.]/g, ''));
+      if (!amount) return toast('اكتب مبلغ', true);
+      try {
+        await api('/api/wallet/withdraw', { amount });
+        await refresh();
+        renderMerchant();
+        renderCourier();
+        toast('طلب السحب اتبعت للدعم');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
 }
 
 function money2(v) { return ar(Number(v).toLocaleString('en-US')) + ' ج'; }
@@ -2957,6 +3006,7 @@ function renderSupport() {
       <button class="chip-btn ${supportTab === 'live' ? 'on' : ''}" data-stab="live">الطلبات الحية</button>
       <button class="chip-btn ${supportTab === 'confirm' ? 'on' : ''}" data-stab="confirm">تأكيد التسليم</button>
       <button class="chip-btn ${supportTab === 'tickets' ? 'on' : ''}" data-stab="tickets">التذاكر</button>
+      <button class="chip-btn ${supportTab === 'withdrawals' ? 'on' : ''}" data-stab="withdrawals">طلبات السحب</button>
       <button class="chip-btn ${supportTab === 'docs' ? 'on' : ''}" data-stab="docs">التوثيق</button>
       <button class="chip-btn ${supportTab === 'disputes' ? 'on' : ''}" data-stab="disputes">النزاعات</button>
       <button class="chip-btn ${supportTab === 'finance' ? 'on' : ''}" data-stab="finance">المالية</button>
@@ -2971,6 +3021,7 @@ function renderSupport() {
   if (supportTab === 'overview') return renderSupportOverview(root, tabs);
   if (supportTab === 'live') return renderSupportLive(root, tabs);
   if (supportTab === 'tickets') return renderSupportTickets(root, tabs);
+  if (supportTab === 'withdrawals') return renderSupportWithdrawals(root, tabs);
   if (supportTab === 'docs' && docsOpen) return renderSupportDocDetail(root, tabs);
   if (supportTab === 'docs') return renderSupportDocs(root, tabs);
   if (supportTab === 'disputes' && disputeOpen) return renderSupportDisputeDetail(root, tabs);
@@ -3255,6 +3306,66 @@ function renderSupportOverview(root, tabs) {
     tabs
   );
   bindSupportTabs(root);
+}
+
+// قرار ١٠٧: طلبات سحب الرصيد — الدعم/المدير بيوافق أو يرفض بملاحظة إجبارية
+async function renderSupportWithdrawals(root, tabs) {
+  let list = [];
+  try {
+    const r = await api('/api/support/withdrawals');
+    list = r.withdrawals || [];
+  } catch (e) {
+    list = [];
+  }
+  const rows = list.length
+    ? list
+        .map(
+          (x) => `<div class="card">
+        <div class="card-head"><b style="font-size:12px">${x.name}</b>
+          <span class="chip ${x.status === 'approved' ? 'green' : x.status === 'rejected' ? 'red' : 'blue'}">${
+            x.status === 'approved' ? 'اتوافق' : x.status === 'rejected' ? 'اترفض' : 'بانتظار القرار'
+          }</span>
+        </div>
+        <div class="kv"><span>المبلغ</span><b>${money(x.amount)}</b></div>
+        <div class="kv"><span>الدور</span><b>${x.role === 'merchant' ? 'تاجر' : 'مندوب'}</b></div>
+        <div class="kv"><span>وقت الطلب</span><b>${timeOf(x.requested_at)}</b></div>
+        ${
+          x.status === 'pending'
+            ? `<div class="field" style="margin-top:8px"><label>ملاحظة القرار <span class="req">*</span></label>
+                 <input id="wdn-${x.id}" placeholder="مثال: اتحول على المحفظة" /></div>
+               <div class="row2" style="margin-top:6px">
+                 <button class="btn small" data-wd="${x.id}" data-approve="1">موافقة وصرف</button>
+                 <button class="btn ghost small" data-wd="${x.id}" data-approve="0">رفض</button>
+               </div>`
+            : x.note
+              ? `<div class="kv"><span>ملاحظة</span><b>${x.note}</b></div>`
+              : ''
+        }
+      </div>`
+        )
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش طلبات سحب.</div></div>`;
+  root.innerHTML = adminShell(
+    `<h2 class="page-title">طلبات السحب</h2>
+     <p class="page-sub">الصرف بيخصم من الرصيد المتاح وبيتسجل في حركة المحفظة وسجل التدقيق.</p>
+     ${rows}`,
+    tabs
+  );
+  bindSupportTabs(root);
+  root.querySelectorAll('[data-wd]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const id = n.dataset.wd;
+      const note = ((root.querySelector('#wdn-' + id) || {}).value || '').trim();
+      if (!note) return toast('ملاحظة القرار إجبارية', true);
+      try {
+        await api(`/api/support/withdrawals/${id}/decide`, { approve: n.dataset.approve === '1', note });
+        toast(n.dataset.approve === '1' ? 'الطلب اتصرف' : 'الطلب اترفض');
+        renderSupport();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
 }
 
 // قرار ٥٧/٥٨/٥٩/١١٩: تذاكر «مش قادر أوصل» — الدعم بيحسمها من التطبيق بعد مكالمة للطرفين
@@ -4461,6 +4572,19 @@ function renderSupportUsers(root, tabs) {
         <div class="kv"><span>الحالة</span><b>${USER_STATUS[u.status] || u.status}</b></div>
         ${u.admin_role ? `<div class="kv"><span>الدور الإداري</span><b>${u.admin_role === 'manager' ? 'مدير' : 'دعم فني'}</b></div>` : ''}
         ${u.penalty_reason ? `<div class="kv"><span>سبب العقوبة</span><b>${u.penalty_reason}</b></div>` : ''}
+        ${
+          u.role === 'merchant' || u.role === 'courier'
+            ? `<button class="btn ghost small" style="width:100%;margin-top:8px" data-adjust="${u.id}">تعديل الرصيد يدويًا</button>
+               <div id="adj-${u.id}" hidden style="margin-top:8px">
+                 <div class="row2">
+                   <div class="field"><label>المبلغ (ج)</label><input id="adjAmt-${u.id}" type="text" inputmode="decimal" placeholder="مثال: ١٠٠ أو -٥٠" /></div>
+                 </div>
+                 <div class="field" style="margin-top:6px"><label>السبب (إجباري)</label><input id="adjWhy-${u.id}" placeholder="مثال: تعويض عن نزاع" /></div>
+                 <button class="btn small" style="width:100%;margin-top:6px" data-adjust-go="${u.id}">تأكيد التعديل</button>
+                 <span class="hint">بيتسجل في سجل التدقيق وفي حركة المحفظة (قرار ٩٢).</span>
+               </div>`
+            : ''
+        }
       </div>`;
     })
     .join('');
@@ -4481,6 +4605,30 @@ function renderSupportUsers(root, tabs) {
     ${rows || '<div class="empty">' + ICON.empty + '<div>مفيش مستخدمين.</div></div>'}`
   );
   bindSupportTabs(root);
+  root.querySelectorAll('[data-adjust]').forEach((n) =>
+    n.addEventListener('click', () => {
+      const box = root.querySelector('#adj-' + n.dataset.adjust);
+      if (box) box.hidden = false;
+    })
+  );
+  root.querySelectorAll('[data-adjust-go]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const id = n.dataset.adjustGo;
+      const raw = ((root.querySelector('#adjAmt-' + id) || {}).value || '').trim();
+      const amount = Number(toLatin(raw).replace(/٫/g, '.').replace(/[^\d.\-]/g, ''));
+      const reason = ((root.querySelector('#adjWhy-' + id) || {}).value || '').trim();
+      if (!amount) return toast('اكتب مبلغ', true);
+      if (!reason) return toast('السبب إجباري', true);
+      try {
+        const r = await api(`/api/support/users/${id}/adjust`, { amount, reason });
+        await loadAdminUsers();
+        renderSupport();
+        toast(`الرصيد اتعدل: ${ar(r.before)} ج ← ${ar(r.after)} ج`);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
   const btn = root.querySelector('#nuCreate');
   if (btn)
     btn.addEventListener('click', async () => {

@@ -664,6 +664,7 @@ function bootstrap(user) {
     adminOverview,
     myOffers,
     profiles,
+    myWithdrawals: user ? db.prepare(`SELECT * FROM withdrawals WHERE user_id = ? ORDER BY id DESC LIMIT 10`).all(user.id) : [],
     tickets,
     courierTicket,
     noCodeWatch: noCodeWatch(),
@@ -1125,6 +1126,106 @@ async function handleApi(req, res, url) {
       .prepare(`SELECT id, role, name, phone, status, admin_role, penalty_type, penalty_reason, penalty_until, created_at FROM users ORDER BY id`)
       .all();
     return sendJson(res, 200, { users: rows });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/wallet/topup') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const b = await readBody(req);
+    const amount = Number(b.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return sendJson(res, 400, { error: 'اكتب مبلغ أكبر من صفر' });
+    const w = walletOf(me.id);
+    if (!w) return sendJson(res, 404, { error: 'مفيش محفظة' });
+    db.prepare(`UPDATE wallets SET balance = balance + ? WHERE id = ?`).run(amount, w.id);
+    db.prepare(`INSERT INTO wallet_tx (wallet_id, order_id, type, amount, direction, note, at) VALUES (?, NULL, 'topup', ?, 'in', ?, ?)`).run(
+      w.id,
+      amount,
+      'شحن رصيد (محاكاة — مفيش بوابة دفع)',
+      nowIso()
+    );
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/wallet/withdraw') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const b = await readBody(req);
+    const amount = Number(b.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return sendJson(res, 400, { error: 'اكتب مبلغ أكبر من صفر' });
+    const w = walletOf(me.id);
+    if (!w) return sendJson(res, 404, { error: 'مفيش محفظة' });
+    if (Number(w.balance) < amount) return sendJson(res, 400, { error: 'الرصيد المتاح أقل من المبلغ' });
+    const open = db.prepare(`SELECT id FROM withdrawals WHERE user_id = ? AND status = 'pending'`).get(me.id);
+    if (open) return sendJson(res, 409, { error: 'عندك طلب سحب مفتوح — استنى رد الدعم' });
+    db.prepare(`INSERT INTO withdrawals (user_id, amount, status, requested_at) VALUES (?, ?, 'pending', ?)`).run(me.id, amount, nowIso());
+    return sendJson(res, 201, { ok: true });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/support/withdrawals') {
+    const rows = db
+      .prepare(
+        `SELECT wr.*, u.name, u.phone, u.role FROM withdrawals wr JOIN users u ON u.id = wr.user_id
+          ORDER BY (wr.status = 'pending') DESC, wr.id DESC LIMIT 100`
+      )
+      .all();
+    return sendJson(res, 200, { withdrawals: rows });
+  }
+
+  if (req.method === 'POST' && /^\/api\/support\/withdrawals\/\d+\/decide$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me || (me.role !== 'support' && me.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+    const wid = Number(url.pathname.split('/')[4]);
+    const wr = db.prepare(`SELECT * FROM withdrawals WHERE id = ?`).get(wid);
+    if (!wr) return sendJson(res, 404, { error: 'الطلب مش موجود' });
+    if (wr.status !== 'pending') return sendJson(res, 409, { error: 'الطلب اتحسم خلاص' });
+    const b = await readBody(req);
+    const approve = !!b.approve;
+    const note = String(b.note || '').trim();
+    if (!note) return sendJson(res, 400, { error: 'ملاحظة القرار إجبارية' });
+    const w = walletOf(wr.user_id);
+    if (approve) {
+      if (!w || Number(w.balance) < Number(wr.amount)) return sendJson(res, 400, { error: 'الرصيد مش كافي للصرف' });
+      db.prepare(`UPDATE wallets SET balance = balance - ? WHERE id = ?`).run(wr.amount, w.id);
+      db.prepare(`INSERT INTO wallet_tx (wallet_id, order_id, type, amount, direction, note, at) VALUES (?, NULL, 'withdraw', ?, 'out', ?, ?)`).run(
+        w.id,
+        wr.amount,
+        `سحب رصيد — ${note}`,
+        nowIso()
+      );
+    }
+    db.prepare(`UPDATE withdrawals SET status = ?, decided_at = ?, decided_by = ?, note = ? WHERE id = ?`).run(
+      approve ? 'approved' : 'rejected',
+      nowIso(),
+      me.id,
+      note,
+      wid
+    );
+    audit(me.role, approve ? 'withdraw_approved' : 'withdraw_rejected', 'user', wr.user_id, JSON.stringify({ amount: wr.amount }), null, note);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && /^\/api\/support\/users\/\d+\/adjust$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me || (me.role !== 'support' && me.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+    const uid = Number(url.pathname.split('/')[4]);
+    const target = db.prepare(`SELECT * FROM users WHERE id = ?`).get(uid);
+    if (!target) return sendJson(res, 404, { error: 'المستخدم مش موجود' });
+    const b = await readBody(req);
+    const amount = Number(b.amount);
+    const reason = String(b.reason || '').trim();
+    if (!Number.isFinite(amount) || amount === 0) return sendJson(res, 400, { error: 'اكتب مبلغ مش صفر' });
+    if (!reason) return sendJson(res, 400, { error: 'سبب التعديل إجباري' });
+    const w = walletOf(uid);
+    if (!w) return sendJson(res, 404, { error: 'مفيش محفظة للحساب ده' });
+    const before = Number(w.balance);
+    const after = Math.round((before + amount) * 100) / 100;
+    if (after < 0) return sendJson(res, 400, { error: 'الرصيد ماينفعش يبقى بالسالب' });
+    db.prepare(`UPDATE wallets SET balance = ? WHERE id = ?`).run(after, w.id);
+    db.prepare(
+      `INSERT INTO wallet_tx (wallet_id, order_id, type, amount, direction, note, at) VALUES (?, NULL, 'manual_adjust', ?, ?, ?, ?)`
+    ).run(w.id, Math.abs(amount), amount > 0 ? 'in' : 'out', `تعديل يدوي من الدعم: ${reason}`, nowIso());
+    audit(me.role, 'wallet_adjust', 'user', uid, JSON.stringify({ balance: before }), JSON.stringify({ balance: after }), reason);
+    return sendJson(res, 200, { ok: true, before, after });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/support/users') {

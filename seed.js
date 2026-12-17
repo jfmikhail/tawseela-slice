@@ -17,6 +17,7 @@ function seedDemo(db, opts = {}) {
     DELETE FROM offers;
     DELETE FROM tickets;
     DELETE FROM cancels;
+    DELETE FROM withdrawals;
     DELETE FROM order_locations;
     DELETE FROM disputes;
     DELETE FROM ratings;
