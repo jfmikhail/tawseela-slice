@@ -10,6 +10,17 @@ const offers = require('./offers');
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const UPLOAD_DIR = path.join(__dirname, 'data', 'uploads');
+
+// حفظ صورة (data URL) على القرص وإرجاع مسارها — نفس اللي بيتعمل في توثيق الحسابات
+function saveDataUrl(dataUrl, prefix) {
+  const m = /^data:image\/(png|jpe?g|webp);base64,(.+)$/.exec(dataUrl || '');
+  if (!m) return null;
+  if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
+  const name = `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e4)}.${ext}`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, name), Buffer.from(m[2], 'base64'));
+  return `/uploads/${name}`;
+}
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const MIME = {
@@ -162,6 +173,51 @@ function haversineKm(a, b) {
   const la2 = (b.lat * Math.PI) / 180;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
   return Math.round(2 * R * Math.asin(Math.sqrt(h)) * 10) / 10;
+}
+
+function ensureAdminTables() {
+  // قرار ٩٢: كل إجراء إداري له سطر تدقيق (أساس A16)
+  db.prepare(`CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target_type TEXT,
+    target_id INTEGER,
+    before_value TEXT,
+    after_value TEXT,
+    note TEXT
+  )`).run();
+  // قرار ١٢٥: عقوبة على الحساب (إنذار/إيقاف بمدة/حظر) — من غير أي خصم مالي
+  for (const [col, def] of [
+    ['penalty_type', 'TEXT'],
+    ['penalty_reason', 'TEXT'],
+    ['penalty_until', 'TEXT'],
+  ]) {
+    try {
+      db.prepare(`ALTER TABLE users ADD COLUMN ${col} ${def}`).run();
+    } catch (e) {
+      /* موجود */
+    }
+  }
+  // قرار ١٢٠: النزاع بيخسره الطرف اللي الأدمن حكم ضده
+  try {
+    db.prepare(`ALTER TABLE disputes ADD COLUMN loser TEXT`).run();
+  } catch (e) {
+    /* موجود */
+  }
+  // قرار ١٤٦: الأدمن بيرفع دليل جوه كونسول النزاعات
+  try {
+    db.prepare(`ALTER TABLE orders ADD COLUMN admin_evidence TEXT`).run();
+  } catch (e) {
+    /* موجود */
+  }
+}
+ensureAdminTables();
+
+function audit(actor, action, targetType, targetId, before, after, note) {
+  db.prepare(`INSERT INTO audit_log (at, actor, action, target_type, target_id, before_value, after_value, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(nowIso(), actor, action, targetType, targetId || null, before || null, after || null, note || null);
 }
 
 function ensureMessagesTable() {
@@ -537,6 +593,113 @@ async function handleApi(req, res, url) {
     notifications.notify(notifications.merchantUserId(order), orderId, 'dispute', 'نزاع مفتوح على الأوردر', `الدعم فتح نزاع: ${String(b.reason).trim()}`);
     notifications.notify(notifications.courierUserId(order), orderId, 'dispute', 'نزاع مفتوح على الأوردر', `الدعم فتح نزاع: ${String(b.reason).trim()}`);
     return sendJson(res, 201, { ok: true });
+  }
+
+  if (req.method === 'GET' && /^\/api\/support\/orders\/\d+$/.test(url.pathname)) {
+    const oid = Number(url.pathname.split('/').pop());
+    const o = getOrder(oid);
+    if (!o) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const dispute = db.prepare(`SELECT * FROM disputes WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(oid) || null;
+    return sendJson(res, 200, {
+      order: o,
+      messages: messagesFor(oid),
+      dispute,
+      locations: db.prepare(`SELECT * FROM order_locations WHERE order_id = ? ORDER BY id`).all(oid),
+      admin_evidence: o.admin_evidence ? JSON.parse(o.admin_evidence) : [],
+    });
+  }
+
+  if (req.method === 'POST' && /^\/api\/support\/orders\/\d+\/evidence$/.test(url.pathname)) {
+    const oid = Number(url.pathname.split('/')[4]);
+    const o = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(oid);
+    if (!o) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const b = await readBody(req);
+    const path = saveDataUrl(b.photo, 'evidence');
+    if (!path) return sendJson(res, 400, { error: 'الصورة مش مفهومة' });
+    const list = o.admin_evidence ? JSON.parse(o.admin_evidence) : [];
+    list.push({ path, note: String(b.note || '').trim(), at: nowIso() });
+    db.prepare(`UPDATE orders SET admin_evidence = ? WHERE id = ?`).run(JSON.stringify(list), oid);
+    logEvent(oid, 'evidence', 'support', 'الدعم رفع دليل على الأوردر');
+    return sendJson(res, 201, { ok: true, count: list.length });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/support/disputes') {
+    const rows = db
+      .prepare(`SELECT d.*, o.number FROM disputes d JOIN orders o ON o.id = d.order_id ORDER BY d.status = 'open' DESC, d.id DESC`)
+      .all();
+    return sendJson(res, 200, { disputes: rows });
+  }
+
+  if (req.method === 'POST' && /^\/api\/support\/disputes\/\d+$/.test(url.pathname)) {
+    const id = Number(url.pathname.split('/').pop());
+    const b = await readBody(req);
+    const d = db.prepare(`SELECT * FROM disputes WHERE id = ?`).get(id);
+    if (!d) return sendJson(res, 404, { error: 'النزاع مش موجود' });
+    const decision = String(b.decision || '').trim();
+    if (!decision) return sendJson(res, 400, { error: 'القرار إجباري' });
+    const loser = ['merchant', 'courier', 'none'].includes(b.loser) ? b.loser : 'none';
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(d.order_id);
+
+    db.prepare(`UPDATE disputes SET status = 'resolved', decision = ?, loser = ?, resolved_at = ? WHERE id = ?`).run(
+      decision,
+      loser === 'none' ? null : loser,
+      nowIso(),
+      id
+    );
+    logEvent(d.order_id, 'dispute_resolved', 'support', `قرار النزاع: ${decision}${loser !== 'none' ? ` — الطرف الخسران: ${loser === 'merchant' ? 'التاجر' : 'المندوب'}` : ''}`);
+    notifications.notify(notifications.merchantUserId(order), d.order_id, 'dispute', 'قرار النزاع', `القرار: ${decision}`);
+    notifications.notify(notifications.courierUserId(order), d.order_id, 'dispute', 'قرار النزاع', `القرار: ${decision}`);
+
+    // قرار ٣٨/١٢٥: إجراء على الطرف الغلطان — من غير أي خصم مالي
+    let penalty = null;
+    const action = String(b.action || 'none');
+    if (loser !== 'none' && action !== 'none') {
+      const targetUser =
+        loser === 'merchant' ? notifications.merchantUserId(order) : notifications.courierUserId(order);
+      const reason = String(b.penalty_reason || decision).trim();
+      if (!reason) return sendJson(res, 400, { error: 'سبب العقوبة إجباري' });
+      let until = null;
+      if (action === 'suspend') {
+        const days = [7, 14, 30].includes(Number(b.suspend_days)) ? Number(b.suspend_days) : 7;
+        until = new Date(Date.now() + days * 86400000).toISOString();
+      }
+      if (action === 'ban' && String(b.role || '') !== 'manager') {
+        return sendJson(res, 403, { error: 'الحظر للمدير بس (قرار ١٢٥)' });
+      }
+      if (targetUser) {
+        const beforeRow = db.prepare(`SELECT penalty_type, penalty_reason, penalty_until FROM users WHERE id = ?`).get(targetUser);
+        db.prepare(`UPDATE users SET penalty_type = ?, penalty_reason = ?, penalty_until = ? WHERE id = ?`).run(
+          action,
+          reason,
+          until,
+          targetUser
+        );
+        audit(
+          b.role === 'manager' ? 'manager' : 'support',
+          'penalty_' + action,
+          'user',
+          targetUser,
+          JSON.stringify(beforeRow || {}),
+          JSON.stringify({ penalty_type: action, penalty_reason: reason, penalty_until: until }),
+          `نزاع #${id} — ${decision}`
+        );
+        notifications.notify(targetUser, d.order_id, 'dispute', action === 'ban' ? 'حظر الحساب' : action === 'suspend' ? 'إيقاف الحساب' : 'إنذار', reason);
+        penalty = { user_id: targetUser, action, until, reason };
+      }
+    }
+
+    // قاعدة قرار ١٢٠: نزاعان خسرانين في شهر = مراجعة حساب
+    let loserCount = 0;
+    if (loser === 'courier' && order && order.courier_id) {
+      const since = new Date(Date.now() - 30 * 86400000).toISOString();
+      loserCount = db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM disputes dd JOIN orders oo ON oo.id = dd.order_id
+            WHERE dd.loser = 'courier' AND oo.courier_id = ? AND dd.resolved_at >= ?`
+        )
+        .get(order.courier_id, since).n;
+    }
+    return sendJson(res, 200, { ok: true, loser, penalty, loser_count_30d: loserCount, needs_account_review: loserCount >= 2 });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/support/disputes') {

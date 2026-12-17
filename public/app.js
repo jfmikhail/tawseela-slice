@@ -2533,10 +2533,12 @@ function renderSupport() {
       <button class="chip-btn ${supportTab === 'docs' ? 'on' : ''}" data-stab="docs">التوثيق</button>
       <button class="chip-btn ${supportTab === 'disputes' ? 'on' : ''}" data-stab="disputes">النزاعات</button>
     </div>`;
+  if (supportOrder) return renderSupportOrder(root, tabs);
   if (supportTab === 'overview') return renderSupportOverview(root, tabs);
   if (supportTab === 'live') return renderSupportLive(root, tabs);
   if (supportTab === 'docs' && docsOpen) return renderSupportDocDetail(root, tabs);
   if (supportTab === 'docs') return renderSupportDocs(root, tabs);
+  if (supportTab === 'disputes' && disputeOpen) return renderSupportDisputeDetail(root, tabs);
   if (supportTab === 'disputes') return renderSupportDisputes(root, tabs);
   const q = S.data.supportQueue;
   const rows = q.length
@@ -2722,6 +2724,8 @@ function bindSupportTabs(root) {
     n.addEventListener('click', () => {
       supportTab = n.dataset.stab;
       docsOpen = null;
+      disputeOpen = null;
+      supportOrder = null;
       if (supportTab === 'docs') loadDocs();
       else renderSupport();
     })
@@ -2781,6 +2785,7 @@ function renderSupportLive(root, tabs) {
         <div class="kv"><span>آخر نقطة موقع</span><b>${o.last_location ? `<span dir="ltr">${o.last_location.lat.toFixed(4)}, ${o.last_location.lng.toFixed(4)}</span> · ${timeOf(o.last_location.at)}` : 'مفيش'}</b></div>
         <div class="kv"><span>السعر / COD</span><b>${money(o.agreed_price || o.suggested_price)} · ${money(o.cod_amount || 0)}</b></div>
         <div class="kv"><span>مين ألغى</span><b>${cancelActor(o)}</b></div>
+        <button class="btn ghost small" style="margin-top:8px" data-live-order="${o.id}">تفاصيل الطلب</button>
       </div>`
         )
         .join('')
@@ -2792,6 +2797,9 @@ function renderSupportLive(root, tabs) {
     tabs
   );
   bindSupportTabs(root);
+  root.querySelectorAll('[data-live-order]').forEach((n) =>
+    n.addEventListener('click', () => openOrderDetail(Number(n.dataset.liveOrder)))
+  );
 }
 
 function cancelActor(o) {
@@ -3102,20 +3110,44 @@ document.addEventListener('click', async (ev) => {
 
 
 // ---------------------------------------------------------------- النزاعات (شريحة ٥)
+// ---------------------------------------------------------------- النزاعات (A7) والقرار (A8) وتفاصيل الطلب (A3)
+const DISPUTE_REASONS = ['تأخير', 'ضياع', 'تلف', 'فرق فلوس', 'سلوك المندوب', 'أخرى'];
+let disputeOpen = null; // النزاع المفتوح في A8
+let supportOrder = null; // الأوردر المفتوح في A3
+
+function slaLine(d) {
+  const opened = new Date(d.opened_at).getTime();
+  const left = 24 - (Date.now() - opened) / 3600000;
+  if (d.status !== 'open') return `<span class="chip green">اتحسم</span>`;
+  return left > 0
+    ? `<span class="chip warn">الرد الأول فاضل ${Math.max(0, Math.round(left))} ساعة</span>`
+    : `<span class="chip red">تعدّى الـ٢٤ ساعة</span>`;
+}
+
+function openOrderDetail(id) {
+  supportOrder = id;
+  renderSupport();
+}
+
+// A7 — قائمة النزاعات
 function renderSupportDisputes(root, tabs) {
   const list = S.data.openDisputes || [];
   const orders = S.data.merchantOrders || [];
-  const rows = list
-    .map(
-      (d) => `<div class="card">
-      <div class="card-head"><b style="font-size:12px">${d.number}</b><span class="chip red">قيد نزاع</span></div>
+  const rows = list.length
+    ? list
+        .map(
+          (d) => `<div class="card">
+      <div class="card-head"><b style="font-size:13px">${d.number}</b><span style="display:flex;gap:4px"><span class="chip red">قيد نزاع</span>${slaLine(d)}</span></div>
       <div class="kv"><span>السبب</span><b>${d.reason}</b></div>
       ${d.description ? `<div class="kv"><span>الوصف</span><b style="max-width:180px;text-align:left">${d.description}</b></div>` : ''}
-      <div class="field" style="margin-top:8px"><input id="dec-${d.id}" placeholder="قرار النزاع (إجباري)" /></div>
-      <button class="btn small" style="margin-top:6px;width:100%" data-resolve="${d.id}">تسجيل القرار</button>
+      <div style="display:flex;gap:6px;margin-top:9px">
+        <button class="btn small" data-open-dispute="${d.id}">القرار</button>
+        <button class="btn ghost small" data-open-order="${d.order_id}">تفاصيل الطلب</button>
+      </div>
     </div>`
-    )
-    .join('');
+        )
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش نزاعات مفتوحة.</div></div>`;
 
   root.innerHTML = `
     <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
@@ -3126,51 +3158,274 @@ function renderSupportDisputes(root, tabs) {
     <div class="body">
       ${tabs}
       <h2 class="page-title">النزاعات</h2>
-      <p class="page-sub">الدعم هو اللي بيفتح النزاع (قرار ١٤٧) — مفيش فتح نزاع من ناحية الطرف.</p>
-      ${rows || `<div class="empty">${ICON.empty}<div>مفيش نزاعات مفتوحة.</div></div>`}
+      <p class="page-sub">الدعم هو اللي بيفتح النزاع (قرار ١٤٧) · الرد الأول خلال ٢٤ ساعة (قرار ٤١).</p>
+      ${rows}
 
       <div class="card">
         <div class="card-head"><span class="card-title">فتح نزاع</span></div>
         <div class="field">
           <label>الأوردر</label>
-          <select id="dispOrder">${orders.map((o) => `<option value="${o.id}">${o.number}</option>`).join('')}</select>
+          <select id="dispOrder">${orders.map((o) => `<option value="${o.id}">${o.number} — ${o.drop_name}</option>`).join('')}</select>
         </div>
-        <div class="field" style="margin-top:8px"><label>السبب</label><input id="dispReason" placeholder="مثال: العميل بيقول الشحنة وصلت ناقصة" /></div>
-        <div class="field" style="margin-top:8px"><label>الوصف</label><textarea id="dispDesc" placeholder="تفاصيل إضافية"></textarea></div>
+        <div class="field" style="margin-top:8px">
+          <label>السبب (قايمة مقفولة — قرار ١٢٠)</label>
+          <select id="dispReason">${DISPUTE_REASONS.map((r) => `<option>${r}</option>`).join('')}</select>
+        </div>
+        <div class="field" style="margin-top:8px"><label>الوصف</label><textarea id="dispDesc" placeholder="تفاصيل إضافية (لو السبب «أخرى» اكتبه هنا)"></textarea></div>
         <button class="btn" style="margin-top:9px" id="openDispute">فتح النزاع</button>
       </div>
     </div>`;
 
-  root.querySelectorAll('[data-stab]').forEach((n) =>
+  bindSupportTabs(root);
+  root.querySelectorAll('[data-open-dispute]').forEach((n) =>
     n.addEventListener('click', () => {
-      supportTab = n.dataset.stab;
-      docsOpen = null;
-      if (supportTab === 'docs') loadDocs();
-      else renderSupport();
+      disputeOpen = list.find((d) => String(d.id) === String(n.dataset.openDispute)) || null;
+      renderSupport();
     })
   );
-  root.querySelectorAll('[data-resolve]').forEach((n) =>
-    n.addEventListener('click', async () => {
-      const v = (root.querySelector('#dec-' + n.dataset.resolve) || {}).value || '';
-      if (!v.trim()) return toast('القرار إجباري', true);
-      await api(`/api/support/disputes/${n.dataset.resolve}`, { decision: v });
-      await refresh();
-      toast('القرار اتسجل');
-    })
+  root.querySelectorAll('[data-open-order]').forEach((n) =>
+    n.addEventListener('click', () => openOrderDetail(Number(n.dataset.openOrder)))
   );
   const openBtn = root.querySelector('#openDispute');
   if (openBtn)
     openBtn.addEventListener('click', async () => {
       try {
+        const reasonSel = root.querySelector('#dispReason').value;
+        const desc = (root.querySelector('#dispDesc') || {}).value || '';
         await api('/api/support/disputes', {
           order_id: Number(root.querySelector('#dispOrder').value),
-          reason: root.querySelector('#dispReason').value,
-          description: root.querySelector('#dispDesc').value,
+          reason: reasonSel === 'أخرى' ? desc || 'أخرى' : reasonSel,
+          description: desc,
         });
+        await refresh();
+        toast('النزاع اتفتح — الطلب اتقفل لحد الحسم');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+}
+
+// A8 — تفاصيل النزاع والقرار
+function renderSupportDisputeDetail(root, tabs) {
+  const d = disputeOpen;
+  if (!d) return renderSupportDisputes(root, tabs);
+  const order = (S.data.merchantOrders || []).find((o) => o.id === d.order_id) || null;
+  const messages = (order && order.messages) || [];
+  const chatRows = messages.length
+    ? messages
+        .map(
+          (m) => `<div class="kv"><span>${m.sender === 'merchant' ? 'التاجر' : 'المندوب'}</span><b style="max-width:190px;text-align:left">${m.body}</b></div>`
+        )
+        .join('')
+    : '<span class="hint">مفيش رسائل في الشات.</span>';
+
+  root.innerHTML = `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">دعم</span>
+    </header>
+    <div class="body">
+      ${tabs}
+      <h2 class="page-title">تفاصيل النزاع</h2>
+      <p class="page-sub">${d.number} · ${d.reason} · ${slaLine(d)}</p>
+      ${d.description ? `<div class="card"><div class="card-head"><span class="card-title">وصف النزاع</span></div><p class="page-sub">${d.description}</p></div>` : ''}
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">الأدلة</span><span class="chip">${messages.length} رسالة</span></div>
+        ${chatRows}
+        <div class="kv" style="margin-top:8px"><span>كود الاستلام</span><b dir="ltr">${order ? order.pickup_code : '—'}</b></div>
+        <div class="kv"><span>كود التسليم</span><b dir="ltr">${order ? order.delivery_code : '—'}</b></div>
+        <div class="kv"><span>مسار الموقع</span><b>${order && order.locations && order.locations.length ? order.locations.length + ' نقطة' : 'مفيش'}</b></div>
+        <button class="btn ghost small" style="margin-top:8px" data-open-order="${d.order_id}">افتح تفاصيل الطلب كاملة</button>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">القرار</span></div>
+        <div class="field"><label>نص القرار (إجباري)</label><input id="decText" placeholder="مثال: الأجرة تتحمل مناصفة، والطرد يرجع للتاجر" /></div>
+        <div class="field" style="margin-top:8px">
+          <label>الطرف الخسران (قرار ١٢٠)</label>
+          <select id="decLoser">
+            <option value="none">مفيش طرف غلطان</option>
+            <option value="courier">المندوب</option>
+            <option value="merchant">التاجر</option>
+          </select>
+        </div>
+        <div class="field" style="margin-top:8px">
+          <label>إجراء على الطرف الغلطان (قرار ٣٨/١٢٥ — من غير خصم مالي)</label>
+          <select id="decAction">
+            <option value="none">مفيش</option>
+            <option value="warning">إنذار</option>
+            <option value="suspend">إيقاف</option>
+            <option value="ban">حظر (المدير بس)</option>
+          </select>
+        </div>
+        <div class="field" style="margin-top:8px;display:none" id="daysWrap">
+          <label>مدة الإيقاف</label>
+          <select id="decDays"><option value="7">٧ أيام</option><option value="14">١٤ يوم</option><option value="30">٣٠ يوم</option></select>
+        </div>
+        <div class="field" style="margin-top:8px"><label>سبب العقوبة (إجباري لو فيه إجراء)</label><input id="decPenaltyReason" placeholder="السبب اللي هيظهر للطرف" /></div>
+        <button class="btn" style="margin-top:9px" id="saveDecision">تسجيل القرار</button>
+        <span class="hint">الحظر بيوقف مستحقات المندوب لحد ما المدير يقرر (قرار ١٢٥). مفيش أي خصم أو تعويض من التطبيق (قرار ٣٨).</span>
+      </div>
+      <button class="btn ghost" id="backDisputes">رجوع للنزاعات</button>
+    </div>`;
+
+  bindSupportTabs(root);
+  const back = root.querySelector('#backDisputes');
+  if (back)
+    back.addEventListener('click', () => {
+      disputeOpen = null;
+      renderSupport();
+    });
+  root.querySelectorAll('[data-open-order]').forEach((n) =>
+    n.addEventListener('click', () => openOrderDetail(Number(n.dataset.openOrder)))
+  );
+  const act = root.querySelector('#decAction');
+  const days = root.querySelector('#daysWrap');
+  if (act && days) act.addEventListener('change', () => (days.style.display = act.value === 'suspend' ? '' : 'none'));
+  const save = root.querySelector('#saveDecision');
+  if (save)
+    save.addEventListener('click', async () => {
+      const decision = (root.querySelector('#decText') || {}).value || '';
+      if (!decision.trim()) return toast('القرار إجباري', true);
+      const action = act.value;
+      const penalty_reason = (root.querySelector('#decPenaltyReason') || {}).value || '';
+      if (action !== 'none' && !penalty_reason.trim()) return toast('سبب العقوبة إجباري', true);
+      try {
+        const r = await api(`/api/support/disputes/${d.id}`, {
+          decision,
+          loser: root.querySelector('#decLoser').value,
+          action,
+          suspend_days: Number((root.querySelector('#decDays') || {}).value || 7),
+          penalty_reason,
+        });
+        await refresh();
+        toast(
+          r.needs_account_review
+            ? 'القرار اتسجل — المندوب خسر نزاعين في ٣٠ يوم، محتاج مراجعة حساب'
+            : 'القرار اتسجل'
+        );
+        disputeOpen = null;
+        renderSupport();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+}
+
+// A3 — تفاصيل الطلب الموحّدة (بيانات + شات كدليل + مين ألغى + دليل الأدمن + تأكيد يدوي)
+function renderSupportOrder(root, tabs) {
+  const id = supportOrder;
+  const o = (S.data.merchantOrders || []).find((x) => x.id === id) || (S.data.liveOrders || []).find((x) => x.id === id);
+  if (!o) {
+    supportOrder = null;
+    return renderSupport();
+  }
+  const messages = o.messages || [];
+  const dispute = (S.data.openDisputes || []).find((d) => d.order_id === id) || null;
+  const locked = !!dispute;
+  const chatRows = messages.length
+    ? messages
+        .map((m) => `<div class="kv"><span>${m.sender === 'merchant' ? 'التاجر' : 'المندوب'}</span><b style="max-width:190px;text-align:left">${m.body}</b></div>`)
+        .join('')
+    : '<span class="hint">مفيش رسائل.</span>';
+
+  root.innerHTML = `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">دعم</span>
+    </header>
+    <div class="body">
+      ${tabs}
+      <h2 class="page-title">تفاصيل الطلب</h2>
+      <p class="page-sub">${o.number} · ${statusChip(o.status)}</p>
+
+      <div class="card">
+        <div class="kv"><span>التاجر</span><b>${o.pickup_name}</b></div>
+        <div class="kv"><span>المندوب</span><b>${o.courier_id ? 'مندوب #' + o.courier_id : 'لسه مفيش'}</b></div>
+        <div class="kv"><span>المستلم</span><b>${o.drop_name} — ${o.drop_address}</b></div>
+        <div class="kv"><span>الأجرة / COD</span><b>${money(o.agreed_price || o.suggested_price)} · ${money(o.cod_amount || 0)}</b></div>
+        <div class="kv"><span>مين ألغى</span><b>${cancelActor(o)}</b></div>
+        <div class="kv"><span>كود الاستلام / التسليم</span><b dir="ltr">${o.pickup_code} / ${o.delivery_code}</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">الشات كدليل</span><span class="chip">${messages.length} رسالة</span></div>
+        ${chatRows}
+        ${locked ? '<span class="hint">الشات مقفول للكتابة طول ما فيه نزاع مفتوح (قرار ١٤٦).</span>' : ''}
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">دليل الأدمن</span></div>
+        <div class="field"><input id="evNote" placeholder="وصف الدليل (اختياري)" /></div>
+        <input id="evPhoto" type="file" accept="image/*" style="margin-top:8px" />
+        <button class="btn ghost small" style="margin-top:8px" id="uploadEvidence">ارفع الدليل</button>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">الإجراء</span></div>
+        ${o.status === 'pending_support' ? `<button class="btn dark small" data-confirm="${o.id}">اتأكد التسليم بمكالمة</button>` : '<span class="hint">التأكيد اليدوي بيظهر لما الأوردر يبقى «بانتظار الدعم».</span>'}
+        <button class="btn ghost small" style="margin-top:6px" data-new-dispute="${o.id}">افتح نزاع على الأوردر</button>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">الخط الزمني</span></div>
+        ${(o.events || [])
+          .slice()
+          .reverse()
+          .map((e) => `<div class="kv"><span dir="ltr">${(e.at || '').slice(11, 16)}</span><b style="max-width:210px;text-align:left">${e.text}</b></div>`)
+          .join('')}
+      </div>
+      <button class="btn ghost" id="backFromOrder">رجوع</button>
+    </div>`;
+
+  bindSupportTabs(root);
+  const back = root.querySelector('#backFromOrder');
+  if (back)
+    back.addEventListener('click', () => {
+      supportOrder = null;
+      renderSupport();
+    });
+  root.querySelectorAll('[data-confirm]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      try {
+        await api(`/api/orders/${n.dataset.confirm}/support-confirm`, {});
+        await refresh();
+        toast('الأوردر اتقفل — التأكيد اليدوي اتسجل');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
+  root.querySelectorAll('[data-new-dispute]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      try {
+        await api('/api/support/disputes', { order_id: Number(n.dataset.newDispute), reason: 'أخرى', description: 'نزاع مفتوح من شاشة تفاصيل الطلب' });
         await refresh();
         toast('النزاع اتفتح');
       } catch (e) {
         toast(e.message, true);
       }
+    })
+  );
+  const up = root.querySelector('#uploadEvidence');
+  if (up)
+    up.addEventListener('click', async () => {
+      const inp = root.querySelector('#evPhoto');
+      const f = inp && inp.files[0];
+      if (!f) return toast('اختار صورة الأول', true);
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          await api(`/api/support/orders/${o.id}/evidence`, { photo: reader.result, note: (root.querySelector('#evNote') || {}).value || '' });
+          await refresh();
+          toast('الدليل اترفع');
+        } catch (e) {
+          toast(e.message, true);
+        }
+      };
+      reader.readAsDataURL(f);
     });
 }
