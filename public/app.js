@@ -28,6 +28,7 @@ const STATUS = {
 
 const S = {
   data: null,
+  role: null,
   merchant: { view: 'list', draft: null, orderId: null },
   courier: { view: 'available', orderId: null, code: '', tab: 'available' },
   support: {},
@@ -1030,6 +1031,55 @@ function renderAll() {
   renderCourier();
   renderSupport();
 }
+
+// ---------------------------------------------------------------- اختيار الدور
+const ROLE_INDEX = { merchant: 0, courier: 1, support: 2 };
+
+function showRole(role) {
+  const picker = document.getElementById('rolePicker');
+  const stage = document.getElementById('stage');
+  const bar = document.getElementById('stageBar');
+  const panes = Array.from(document.querySelectorAll('#stage .pane'));
+
+  if (!role) {
+    S.role = null;
+    picker.hidden = false;
+    stage.hidden = true;
+    bar.hidden = true;
+    stage.classList.remove('solo');
+    panes.forEach((p) => p.classList.remove('is-hidden'));
+    return;
+  }
+
+  S.role = role;
+  allView = false;
+  picker.hidden = true;
+  stage.hidden = false;
+  bar.hidden = false;
+  stage.classList.add('solo');
+  panes.forEach((p, i) => p.classList.toggle('is-hidden', i !== ROLE_INDEX[role]));
+  renderAll();
+}
+
+document.querySelectorAll('[data-role-pick]').forEach((n) =>
+  n.addEventListener('click', () => showRole(n.dataset.rolePick))
+);
+document.getElementById('switchRole').addEventListener('click', () => showRole(null));
+
+let allView = false;
+document.getElementById('showAll').addEventListener('click', (e) => {
+  const stage = document.getElementById('stage');
+  const panes = Array.from(document.querySelectorAll('#stage .pane'));
+  allView = !allView;
+  if (allView) {
+    stage.classList.remove('solo');
+    panes.forEach((p) => p.classList.remove('is-hidden'));
+    e.target.textContent = 'عرض دور واحد';
+  } else {
+    e.target.textContent = 'عرض الشاشات الثلاثة';
+    showRole(S.role || 'merchant');
+  }
+});
 
 document.getElementById('resetBtn').addEventListener('click', async () => {
   await api('/api/reset', {});
