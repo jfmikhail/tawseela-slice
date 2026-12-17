@@ -56,4 +56,10 @@ for (const [label, sql, min] of checks) {
 process.exit(bad ? 1 : 0);
 ' || { echo "داتا ناقصة — البيلد مش جاهز"; exit 1; }
 
+echo "٥) نشر أوردر بعد إعادة الضبط (تصادم أرقام الأوردر)"
+node scripts/preflight-publish.js || { echo "النشر بعد إعادة الضبط فشل"; exit 1; }
+
+echo "٦) عدّادات النظرة العامة = قايمة الطلبات الحية"
+node scripts/preflight-counters.js || { echo "العدّادات مش مطابقة للقايمة"; exit 1; }
+
 echo "تمام — البيلد جاهز للتسليم"

@@ -1,4 +1,15 @@
 'use strict';
+
+// رسالة خطأ آمنة: لو النص جاي من قاعدة البيانات (إنجليزي/SQL) بنستبدله برسالة عربية عامة
+function safeErr(e) {
+  const m = String((e && e.message) || '');
+  if (!m || /constraint|SQLITE|no such|syntax error|UNIQUE|NOT NULL|FOREIGN/i.test(m)) {
+    console.error('[خطأ في طلب]', m || e);
+    return 'حصل خطأ — راجع البيانات وجرّب تاني';
+  }
+  return m;
+}
+
 // توصيلة — التقييمات (قسم ٨)
 // القواعد من الوثيقة (v1.26–v1.30 + قرارات 93–97 و104 و109):
 // - المستلم يقيّم المندوب والتاجر بعد التسليم من صفحة التتبع، والتاجر يقيّم المندوب بعد إغلاق الأوردر،
@@ -190,7 +201,7 @@ async function handle(req, res, url, readBody, sendJson) {
     try {
       saveRating(order, role, to, b);
     } catch (e) {
-      return sendJson(res, 400, { error: e.message });
+      return sendJson(res, 400, { error: safeErr(e) });
     }
     return sendJson(res, 200, { state: orderState(order, role) });
   }
@@ -207,7 +218,7 @@ async function handle(req, res, url, readBody, sendJson) {
     try {
       saveRating(order, 'recipient', to, b);
     } catch (e) {
-      return sendJson(res, 400, { error: e.message });
+      return sendJson(res, 400, { error: safeErr(e) });
     }
     return sendJson(res, 200, { ok: true, state: orderState(order, 'recipient') });
   }

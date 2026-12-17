@@ -3390,12 +3390,23 @@ document.getElementById('showAll').addEventListener('click', (e) => {
 });
 
 document.getElementById('resetBtn').addEventListener('click', async () => {
-  await api('/api/reset', {});
-  S.merchant.view = 'list';
-  S.merchant.draft = null;
-  S.courier.view = 'available';
-  await refresh();
-  toast('البيانات التجريبية اتصفّرت واتزرعت من جديد');
+  try {
+    await api('/api/reset', {});
+    S.merchant.view = 'list';
+    S.merchant.draft = null;
+    S.merchant.orderId = null;
+    S.courier.view = 'available';
+    S.courier.orderId = null;
+    supportOrder = null;
+    docsOpen = null;
+    disputeOpen = null;
+    supportTab = 'overview';
+    await refresh(); // بيجيب البوتستراب الجديد ويعيد رسم كل الشاشات (العدّادات والقوايم من نفس الرد)
+    renderAll();
+    toast('البيانات التجريبية اتصفّرت واتزرعت من جديد');
+  } catch (e) {
+    toast(e.message, true);
+  }
 });
 
 api('/api/auth/me')

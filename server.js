@@ -97,9 +97,15 @@ function newCode() {
 }
 
 function nextOrderNumber() {
+  // الرقم بيتولد من أعلى حاجة بين العدّاد المحفوظ وأعلى رقم موجود فعليًا في الأوردرات —
+  // عشان إعادة ضبط البيانات التجريبية ما تعملش تصادم (UNIQUE constraint) على أول نشر.
   const row = db.prepare(`SELECT value FROM meta WHERE key = 'seq'`).get();
-  const seq = Number(row.value) + 1;
-  db.prepare(`UPDATE meta SET value = ? WHERE key = 'seq'`).run(String(seq));
+  const saved = Number(row ? row.value : 0) || 0;
+  const maxRow = db
+    .prepare(`SELECT MAX(CAST(substr(number, 6) AS INTEGER)) AS m FROM orders WHERE number LIKE 'TW-1-%'`)
+    .get();
+  const seq = Math.max(saved, Number((maxRow && maxRow.m) || 0)) + 1;
+  db.prepare(`INSERT INTO meta (key, value) VALUES ('seq', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(String(seq));
   return `TW-1-${seq}`;
 }
 
@@ -134,6 +140,17 @@ function getOrder(id) {
     .prepare(`SELECT id, status FROM tickets WHERE order_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1`)
     .get(id) || null;
   return order;
+}
+
+
+// رسالة خطأ آمنة: لو النص جاي من قاعدة البيانات (إنجليزي/SQL) بنستبدله برسالة عربية عامة
+function safeErr(e) {
+  const m = String((e && e.message) || '');
+  if (!m || /constraint|SQLITE|no such|syntax error|UNIQUE|NOT NULL|FOREIGN/i.test(m)) {
+    console.error('[خطأ في طلب]', m || e);
+    return 'حصل خطأ — راجع البيانات وجرّب تاني';
+  }
+  return m;
 }
 
 function sendJson(res, code, body) {
@@ -824,7 +841,7 @@ async function handleApi(req, res, url) {
     try {
       push.subscribe(me.id, b.subscription, String(req.headers['user-agent'] || '').slice(0, 180));
     } catch (e) {
-      return sendJson(res, 400, { error: e.message });
+      return sendJson(res, 400, { error: safeErr(e) });
     }
     return sendJson(res, 200, { ok: true, devices: push.countFor(me.id) });
   }
@@ -2182,7 +2199,9 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     return serveStatic(req, res, url);
   } catch (e) {
-    return sendJson(res, 500, { error: e.message });
+    // أي exception مش متوقع مايوصلش للمستخدم كنص خام (SQL/إنجليزي)
+    console.error('[خطأ غير متوقع]', req.method, url.pathname, '\n', (e && e.stack) || e);
+    return sendJson(res, 500, { error: 'حصل خطأ غير متوقع — جرّب تاني، ولو اتكرر كلّم الدعم' });
   }
 });
 
