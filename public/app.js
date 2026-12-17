@@ -946,6 +946,7 @@ function renderCourier() {
   else if (v === 'detail') html = courierDetail();
   else if (v === 'trip') html = courierTrip();
   else if (v === 'deliver') html = courierDeliver();
+  else if (v === 'deliverCode') html = courierDeliverCode();
   else if (v === 'waiting') html = courierWaiting();
   else if (v === 'return') html = courierReturn();
   else if (v === 'mine') html = courierMine();
@@ -1628,6 +1629,33 @@ function courierTrip() {
   );
 }
 
+function courierDeliverCode() {
+  const o = currentTrip();
+  if (!o) return courierAvailable();
+  return courierShell(
+    `<h2 class="page-title">تسليم الأوردر</h2>
+     <p class="page-sub">${o.number} · ${o.drop_name}</p>
+     ${courierCard(o, false)}
+     <div class="card">
+       <div class="field">
+         <label>كود التسليم (٦ أرقام) <span class="req">*</span></label>
+         <input id="deliverCode" inputmode="numeric" maxlength="6" dir="ltr" placeholder="______" value="${S.courier.deliverCode || ''}" />
+         <span class="hint">الكود من المستلم — أو خليه يمسح الـQR من صفحة التتبع.</span>
+       </div>
+       <button class="btn ghost" style="margin-top:8px" id="scanDeliver">مسح QR بدل الكتابة</button>
+     </div>
+     <div class="card">
+       <div class="card-head"><span class="card-title">توقيع المستلم</span><span class="card-label">اختياري</span></div>
+       <canvas id="sigPad" width="600" height="200" style="width:100%;height:150px;border:1px dashed #e6dcc8;border-radius:12px;background:#fffdf8;touch-action:none;display:block"></canvas>
+       <button class="btn ghost small" id="sigClear" style="margin-top:6px">مسح التوقيع</button>
+     </div>
+     <button class="btn" id="confirmDeliverCode">تأكيد التسليم</button>
+     <button class="btn ghost" id="toNoCode" style="margin-top:8px">مش قادر أسلّم بالكود</button>
+     <div style="height:6px"></div>`,
+    'mine'
+  );
+}
+
 function courierDeliver() {
   const o = currentTrip();
   if (!o) return courierAvailable();
@@ -1731,6 +1759,78 @@ function bindCourier(root) {
         () => toast('مقدرناش نجيب موقعك — اسمح بالوصول للموقع', true),
         { timeout: 8000 }
       );
+    });
+  const dc = root.querySelector('#deliverCode');
+  if (dc) dc.addEventListener('input', () => (S.courier.deliverCode = dc.value));
+  const scanD = root.querySelector('#scanDeliver');
+  if (scanD)
+    scanD.addEventListener('click', () =>
+      scanQR((v) => {
+        S.courier.deliverCode = v;
+        renderCourier();
+      })
+    );
+  const pad = root.querySelector('#sigPad');
+  if (pad) {
+    const ctx = pad.getContext('2d');
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#1d2b4f';
+    let drawing = false;
+    const pos = (ev) => {
+      const r = pad.getBoundingClientRect();
+      return { x: ((ev.clientX - r.left) / r.width) * pad.width, y: ((ev.clientY - r.top) / r.height) * pad.height };
+    };
+    pad.addEventListener('pointerdown', (ev) => {
+      drawing = true;
+      const p0 = pos(ev);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+    });
+    pad.addEventListener('pointermove', (ev) => {
+      if (!drawing) return;
+      const p0 = pos(ev);
+      ctx.lineTo(p0.x, p0.y);
+      ctx.stroke();
+      S.courier.sig = pad.toDataURL('image/png');
+    });
+    pad.addEventListener('pointerup', () => {
+      drawing = false;
+      S.courier.sig = pad.toDataURL('image/png');
+    });
+    const clr = root.querySelector('#sigClear');
+    if (clr)
+      clr.addEventListener('click', () => {
+        ctx.clearRect(0, 0, pad.width, pad.height);
+        S.courier.sig = null;
+      });
+  }
+  const cdc = root.querySelector('#confirmDeliverCode');
+  if (cdc)
+    cdc.addEventListener('click', async () => {
+      const o = currentTrip();
+      const code = String(S.courier.deliverCode || '').trim();
+      if (!o) return;
+      if (!code) return toast('اكتب كود التسليم أو امسح الـQR', true);
+      try {
+        await api('/api/orders/' + o.id + '/deliver', { code, signature: S.courier.sig || null });
+        toast('التسليم اتأكد — الأوردر اتقفل');
+        S.courier.deliverCode = '';
+        S.courier.sig = null;
+        await refresh();
+        S.courier.view = 'mine';
+        renderCourier();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  const tnc = root.querySelector('#toNoCode');
+  if (tnc)
+    tnc.addEventListener('click', () => {
+      S.courier.view = 'deliver';
+      S.courier.text = '';
+      S.courier.photo = null;
+      renderCourier();
     });
   const scan = root.querySelector('#scanPickup');
   if (scan)
@@ -1843,9 +1943,9 @@ function bindCourier(root) {
   const td = root.querySelector('#toDeliver');
   if (td)
     td.addEventListener('click', () => {
-      S.courier.view = 'deliver';
-      S.courier.text = '';
-      S.courier.photo = null;
+      S.courier.view = 'deliverCode';
+      S.courier.deliverCode = '';
+      S.courier.sig = null;
       renderCourier();
     });
   const pr = root.querySelector('#problem');

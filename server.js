@@ -150,6 +150,15 @@ function ensureBellColumn() {
 }
 ensureBellColumn();
 
+function ensureSignatureColumn() {
+  try {
+    db.prepare(`ALTER TABLE orders ADD COLUMN signature TEXT`).run();
+  } catch (e) {
+    /* العمود موجود */
+  }
+}
+ensureSignatureColumn();
+
 function bellSeenAt(userId) {
   const row = db.prepare(`SELECT bell_seen_at FROM users WHERE id = ?`).get(userId);
   return (row && row.bell_seen_at) || '';
@@ -568,6 +577,30 @@ async function handleApi(req, res, url) {
         'pickup',
         'المندوب استلم الطرد',
         `الأوردر ${order.number} اتحرك — تقدر تتابع الموقع من صفحة التتبع.`
+      );
+      return sendJson(res, 200, { order: getOrder(id) });
+    }
+
+    if (action === 'deliver') {
+      if (order.status !== 'on_way') {
+        return sendJson(res, 409, { error: 'الأوردر مش في مرحلة التوصيل' });
+      }
+      const code = String(b.code || '').trim();
+      if (!code) return sendJson(res, 400, { error: 'كود التسليم مطلوب' });
+      if (code !== String(order.delivery_code)) return sendJson(res, 400, { error: 'كود التسليم غلط' });
+      const sig = typeof b.signature === 'string' && b.signature.startsWith('data:image/') ? b.signature : null;
+      const photoPath = savePhoto(b.photo);
+      db.prepare(
+        `UPDATE orders SET status = 'completed', closed_at = ?, delivered_at = ?, signature = COALESCE(?, signature), photo_path = COALESCE(?, photo_path) WHERE id = ?`
+      ).run(nowIso(), nowIso(), sig, photoPath, id);
+      logEvent(id, 'completed', 'courier', 'التسليم اتأكد بكود التسليم — الأوردر اتقفل');
+      notifications.notify(
+        notifications.merchantUserId(order), id, 'delivery', 'الأوردر اتسلم',
+        `الأوردر ${order.number} اتسلم للعميل واتقفل بكود التسليم.`
+      );
+      notifications.notify(
+        notifications.courierUserId(order), id, 'delivery', 'تسليم مكتمل',
+        `الأوردر ${order.number} اتقفل — شكرًا.`
       );
       return sendJson(res, 200, { order: getOrder(id) });
     }
