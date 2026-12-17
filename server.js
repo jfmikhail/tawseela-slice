@@ -164,6 +164,15 @@ function haversineKm(a, b) {
   return Math.round(2 * R * Math.asin(Math.sqrt(h)) * 10) / 10;
 }
 
+function ensureOfferReminderColumn() {
+  try {
+    db.prepare(`ALTER TABLE offers ADD COLUMN reminded_at TEXT`).run();
+  } catch (e) {
+    /* موجود */
+  }
+}
+ensureOfferReminderColumn();
+
 function ensureAddressColumns() {
   try {
     db.prepare(`ALTER TABLE orders ADD COLUMN pickup_address_id INTEGER`).run();

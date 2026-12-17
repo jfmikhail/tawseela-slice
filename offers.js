@@ -38,6 +38,32 @@ function expireStale() {
   }
 }
 
+// قرار ٦١: تذكير كل ١٥ دقيقة للطرف اللي مستني رد
+function remindWaiting(orderId) {
+  const now = Date.now();
+  const rows = db
+    .prepare(`SELECT * FROM offers WHERE order_id = ? AND status = 'pending'`)
+    .all(orderId);
+  for (const f of rows) {
+    const last = f.reminded_at ? new Date(f.reminded_at).getTime() : new Date(f.created_at).getTime();
+    if (now - last < 15 * 60 * 1000) continue;
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(orderId);
+    if (!order) continue;
+    if (f.side === 'courier') {
+      notifications.notify(
+        notifications.merchantUserId(order), order.id, 'offer', 'التاجر مستني ردك',
+        `فيه عرض من المندوب على الأوردر ${order.number} مستني قرارك — العرض بينتهي بعد ساعتين من تقديمه.`
+      );
+    } else {
+      notifications.notify(
+        notifications.courierUserId(order), order.id, 'offer', 'المندوب مستني ردك',
+        `فيه عرض مضاد من التاجر على الأوردر ${order.number} مستني ردك.`
+      );
+    }
+    db.prepare(`UPDATE offers SET reminded_at = ? WHERE id = ?`).run(nowIso(), f.id);
+  }
+}
+
 function offersForOrder(orderId) {
   expireStale();
   const rows = db
@@ -47,6 +73,7 @@ function offersForOrder(orderId) {
        WHERE o.order_id = ? ORDER BY o.id DESC`
     )
     .all(orderId);
+  remindWaiting(orderId);
   // تقييم المندوب من التقييمات الفعلية الظاهرة (مش العمود القديم في جدول المناديب)
   return rows.map((row) => {
     if (!row.courier_id) return { ...row, courier_rating: null };

@@ -153,6 +153,25 @@ function newDraft() {
   };
 }
 
+let offerTicker = null;
+
+function stopOfferTicker() {
+  if (offerTicker) {
+    clearInterval(offerTicker);
+    offerTicker = null;
+  }
+}
+
+function startOfferTicker() {
+  stopOfferTicker();
+  const hasPending = ((S.merchant && S.merchant.offers) || []).some((x) => x.status === 'pending');
+  if (!hasPending) return;
+  offerTicker = setInterval(() => {
+    if (S.role === 'merchant' && S.merchant.view === 'detail') renderMerchant();
+    else stopOfferTicker();
+  }, 30000);
+}
+
 function renderMerchant() {
   const root = el('merchantScreen');
   const v = S.merchant.view;
@@ -170,6 +189,8 @@ function renderMerchant() {
   else if (v === 'terms') html = staticPage('merchant', 'terms');
   root.innerHTML = html;
   bindMerchant(root);
+  if (v === 'detail') startOfferTicker();
+  else stopOfferTicker();
   if (v === 'detail' && S.merchant.orderId) watchDetail('merchant', S.merchant.orderId);
   else stopDetailPoll();
 }
@@ -624,6 +645,7 @@ function merchantDetail() {
        (S.merchant.offers || []).some((x) => x.status === 'pending')
          ? `<div class="card">
               <div class="card-head"><span class="card-title">العروض</span><span class="chip">${ar((S.merchant.offers || []).filter((x) => x.status === 'pending').length)} عرض مفتوح</span></div>
+              <div class="kv"><span>حالة العرض</span><b>${(S.merchant.offers || []).some((x) => x.status === 'pending' && x.side === 'courier') ? 'بانتظار ردك' : 'مفيش عروض مستنية ردك'}</b></div>
               ${(S.merchant.offers || [])
                 .filter((x) => x.status === 'pending')
                 .map(
@@ -635,6 +657,18 @@ function merchantDetail() {
                   </div>`
                 )
                 .join('')}
+            </div>`
+         : ''
+     }
+
+     ${
+       o.status === 'assigned' || o.status === 'on_way'
+         ? `<div class="card">
+              <div class="card-head"><span class="card-title">تم الاتفاق</span><span class="chip green">السعر ثابت</span></div>
+              <div class="kv"><span>السعر النهائي</span><b>${money(o.agreed_price || o.suggested_price)}</b></div>
+              <div class="kv"><span>المندوب</span><b>محمد سيد</b></div>
+              <div class="kv"><span>الاستلام المتوقع</span><b>${o.accepted_at ? timeOf(o.accepted_at) : '—'}</b></div>
+              <span class="hint">أول قبول بيثبت السعر وبيقفل الطلب على باقي المناديب (قرار ٦٧).</span>
             </div>`
          : ''
      }
