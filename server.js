@@ -1700,11 +1700,17 @@ async function handleApi(req, res, url) {
 
     if (action === 'call') {
       // قرار ٥٦: النظام بيعد محاولات الاتصال من جوه التطبيق — العدّاد مخفي عن المندوب
-      if (order.status !== 'on_way' && order.status !== 'assigned') {
+      if (!['on_way', 'assigned', 'offers', 'published'].includes(order.status)) {
         return sendJson(res, 409, { error: 'مفيش مكالمة مطلوبة في الحالة دي' });
       }
       db.prepare(`UPDATE orders SET call_attempts = call_attempts + 1 WHERE id = ?`).run(id);
       const to = String(b.to || 'customer');
+      // قرار ٢٧: التاجر↔المندوب أرقامهم محجوبة قبل قبول العرض
+      if (to === 'courier') {
+        if (['published', 'offers'].includes(order.status)) return sendJson(res, 200, { ok: true, to, masked: true });
+        const c = order.courier_id ? db.prepare(`SELECT phone FROM couriers WHERE id = ?`).get(order.courier_id) : null;
+        return sendJson(res, 200, { ok: true, to, phone: c ? c.phone : null });
+      }
       return sendJson(res, 200, { ok: true, to, phone: to === 'merchant' ? order.pickup_phone : order.drop_phone });
     }
 

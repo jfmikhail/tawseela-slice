@@ -736,7 +736,7 @@ function merchantDetail() {
               <div class="card-head"><span class="card-title">تم الاتفاق</span><span class="chip green">السعر ثابت</span></div>
               <button class="btn ghost small" id="openChatM" style="margin-bottom:8px">افتح الشات مع المندوب</button>
               <div class="kv"><span>السعر النهائي</span><b>${money(o.agreed_price || o.suggested_price)}</b></div>
-              <div class="kv"><span>المندوب</span><b>محمد سيد</b></div>
+              <div class="kv"><span>المندوب</span><b>${o.courier_name || '—'}</b></div>
               <div class="kv"><span>الاستلام المتوقع</span><b>${o.accepted_at ? timeOf(o.accepted_at) : '—'}</b></div>
               <span class="hint">أول قبول بيثبت السعر وبيقفل الطلب على باقي المناديب (قرار ٦٧).</span>
             </div>`
@@ -790,6 +790,11 @@ function merchantDetail() {
               </div>
               <div class="notice" style="margin-top:6px">قبل قبول أي عرض الإلغاء مجاني وبلا حدود (قرار ٩٥).</div>
             </div>`
+         : ''
+     }
+     ${
+       o.courier_id
+         ? `<button class="btn ghost" id="mCallCourier">اتصال بالمندوب</button>`
          : ''
      }
      <button class="btn ghost" id="backList">رجوع لطلباتي</button>
@@ -1009,6 +1014,18 @@ function bindMerchant(root) {
       S.merchant.draft = newDraft();
       S.merchant.view = 'ship';
       renderMerchant();
+    });
+  const mcc = root.querySelector('#mCallCourier');
+  if (mcc)
+    mcc.addEventListener('click', async () => {
+      const o = merchantCurrentOrder();
+      try {
+        const r = await api(`/api/orders/${o.id}/call`, { to: 'courier' });
+        if (r.masked || !r.phone) return toast('رقم المندوب محجوب لحد ما تقبل عرضه (قرار ٢٧)', true);
+        window.location.href = 'tel:' + r.phone;
+      } catch (e) {
+        toast(e.message, true);
+      }
     });
   const mco = root.querySelector('#mCancelOpen');
   if (mco)
