@@ -476,6 +476,12 @@ const UNREACHABLE_MIN_ATTEMPTS = 6; // «أكتر من ٥ محاولات» يع�
 const UNREACHABLE_WAIT_MIN = 10; // عشر دقايق بعد «وصلت»
 const ESCALATE_HOURS = 24;
 
+// قرار ١٧٢: إشعارات الأدمن داخل التطبيق (بدون SMS/واتساب)
+function notifyAdmins(orderId, type, title, body) {
+  const admins = db.prepare(`SELECT id FROM users WHERE role IN ('support','manager') AND status = 'active'`).all();
+  for (const a of admins) notifications.notify(a.id, orderId, type, title, body);
+}
+
 function unreachableGate(order) {
   const attempts = Number(order.call_attempts || 0);
   const arrivedAt = order.arrived_at ? new Date(order.arrived_at).getTime() : null;
@@ -1765,6 +1771,7 @@ async function handleApi(req, res, url) {
       ).run(text, photoPath, nowIso(), near, id);
       logEvent(id, 'delivered_no_code', 'courier', `تسليم من غير كود — المشكلة: ${text}`);
       logEvent(id, 'ticket', 'system', 'تذكرة دعم اتفتحت تلقائيًا: تأكيد التسليم بمكالمة للعميل');
+      notifyAdmins(id, 'delivery', 'تسليم من غير كود محتاج تأكيد', `الأوردر ${order.number}: المندوب سجّل تسليم من غير كود — أكّد بمكالمة للعميل.`);
       notifications.notify(
         notifications.merchantUserId(order),
         id,
@@ -1878,6 +1885,7 @@ async function handleApi(req, res, url) {
       db.prepare(`UPDATE orders SET status = 'pending_support' WHERE id = ?`).run(id);
       const note = String(b.note || '').trim();
       logEvent(id, 'cannot_reach', 'courier', `المندوب مش قادر يوصل — تذكرة دعم #${ticket.id} اتفتحت${note ? ': ' + note : ''}`);
+      notifyAdmins(id, 'trip', 'تذكرة جديدة: مش قادر أوصل', `الأوردر ${order.number}: المندوب جرّب ${gate.attempts} مرات ومقدرش يوصل — محتاجة قرار من الدعم.`);
       notifications.notify(
         notifications.merchantUserId(order), id, 'trip', 'المندوب مش قادر يوصل',
         `الأوردر ${order.number}: المندوب جرّب يتصل ${gate.attempts} مرات ومقدرش يوصل. الدعم بيتواصل معاك ومع العميل — مفيش حاجة مطلوبة منك دلوقتي.`

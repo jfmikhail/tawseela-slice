@@ -7,6 +7,13 @@ const isManager = () => !!(S && S.me && (S.me.role === 'manager' || S.me.admin_r
 const ar = (v) => (v === null || v === undefined || v === '' ? '—' : String(v).replace(/[0-9]/g, (d) => AR[+d]));
 // أرقام عربي-هندي مع فاصلة عشرية عربية (٣٫٥ بدل 3.5)
 const arNum = (v) => ar(String(v)).replace('.', '٫');
+// أي تاريخ بيتعرض للمستخدم بيتنسق عربي-هندي (يوم + شهر)
+const arDate = (v) => {
+  if (!v) return '—';
+  const d = new Date(v);
+  if (isNaN(d.getTime())) return String(v);
+  return ar(d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }));
+};
 // تحويل اللي المستخدم بيكتبه (عربي-هندي أو عربي) لرقم لاتيني
 const toLatin = (v) =>
   String(v == null ? '' : v)
@@ -1839,7 +1846,7 @@ function merchantVerify() {
   const dr = S.merchant.docDraft || (S.merchant.docDraft = { shop_name: '', national_id: '', national_id_back: '', selfie: '' });
   const statusLine =
     d && d.status === 'pending'
-      ? `<div class="card"><div class="card-head"><span class="card-title">طلبك قيد المراجعة</span><span class="chip">من ${(d.submitted_at || '').slice(0, 10)}</span></div>
+      ? `<div class="card"><div class="card-head"><span class="card-title">طلبك قيد المراجعة</span><span class="chip">من ${d.submitted_at ? ar(new Date(d.submitted_at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })) : '—'}</span></div>
          <span class="hint">الدعم أو الإدارة بيراجعوا الطلب خلال ساعات الدعم، والنتيجة بتظهر هنا.</span></div>`
       : '';
   const inner = `
@@ -1985,7 +1992,7 @@ function accountScreen(role) {
           }
         })()
       }</button></div>
-      <span class="hint">بتظهر والتطبيق مفتوح. الإشعارات والتطبيق مقفول محتاجة تطبيق الموبايل (push).</span>
+      <span class="hint">بتظهر والتطبيق مفتوح. الإشعارات والتطبيق مقفول محتاجة تطبيق الموبايل.</span>
       <span class="hint">الإشعارات اللي بتتقفل مش بتتسجل خالص — مش بتتخزن وتتشال.</span>
     </div>
 
@@ -2030,7 +2037,7 @@ function staticPage(role, kind) {
     </div>
     <div class="card">
       <div class="card-title" style="margin-bottom:6px">سياسة الإلغاء</div>
-      <p class="page-sub">المندوب مسؤول عن الطرد من لحظة الاستلام لحد التسليم. مفيش تعويض أو خصم بيفرضه التطبيق في v1 — التسوية بين التاجر والمندوب بره التطبيق.</p>
+      <p class="page-sub">المندوب مسؤول عن الطرد من لحظة الاستلام لحد التسليم. مفيش تعويض أو خصم بيفرضه التطبيق في النسخة الحالية — التسوية بين التاجر والمندوب بره التطبيق.</p>
     </div>
     <button class="btn ghost" data-goto="account">رجوع</button>`;
 
@@ -3104,9 +3111,9 @@ function renderSupport() {
         .map(
           (o) => `<div class="card">
         <div class="card-head"><b style="font-size:12px">${o.number}</b><span class="chip red">بانتظار تأكيد</span></div>
-        <div class="kv"><span>المندوب</span><b>محمد سيد</b></div>
+        <div class="kv"><span>المندوب</span><b>${o.courier_name || '—'}</b></div>
         <div class="kv"><span>العميل</span><b>${o.drop_name}</b></div>
-        <div class="kv"><span>المشكلة</span><b style="max-width:190px;text-align:left">${o.problem_text}</b></div>
+        <div class="kv"><span>المشكلة</span><b style="max-width:190px;text-align:left">${o.problem_text || '—'}</b></div>
         ${o.photo_path ? `<img src="${o.photo_path}" style="width:100%;border-radius:10px;margin:8px 0" />` : ''}
         <button class="btn dark small" style="width:100%;margin-top:8px" data-confirm="${o.id}">اتأكد التسليم</button>
       </div>`
@@ -3497,7 +3504,7 @@ function renderSupportLive(root, tabs) {
         </div>
         <div class="kv"><span>المسار</span><b>${o.pickup_address} ← ${o.drop_address}</b></div>
         <div class="kv"><span>المندوب</span><b>${o.courier_id ? 'محمد سيد' : 'لسه مفيش'}</b></div>
-        <div class="kv"><span>آخر نقطة موقع</span><b>${o.last_location ? `<span dir="ltr">${o.last_location.lat.toFixed(4)}, ${o.last_location.lng.toFixed(4)}</span> · ${timeOf(o.last_location.at)}` : 'مفيش'}</b></div>
+        <div class="kv"><span>آخر نقطة موقع</span><b>${o.last_location ? `${ar(o.last_location.lat.toFixed(4))} ، ${ar(o.last_location.lng.toFixed(4))} · ${timeOf(o.last_location.at)}` : 'مفيش'}</b></div>
         <div class="kv"><span>السعر / COD</span><b>${money(o.agreed_price || o.suggested_price)} · ${money(o.cod_amount || 0)}</b></div>
         <div class="kv"><span>مين ألغى</span><b>${cancelActor(o)}</b></div>
         <button class="btn ghost small" style="margin-top:8px" data-live-order="${o.id}">تفاصيل الطلب</button>
@@ -3542,7 +3549,7 @@ function docImages(d) {
 // مدة الانتظار بأرقام لاتينية: ٥ العربي شبه ٠ على الشاشة
 function waitingText(h) {
   const n = Number(h) || 0;
-  return n > 0 ? `${n} ساعة` : 'أقل من ساعة';
+  return n > 0 ? `${ar(n)} ساعة` : 'أقل من ساعة';
 }
 
 function docStatusChip(d) {
@@ -4256,7 +4263,7 @@ function renderSupportFinance(root, tabs) {
   const rows = (d.rows || [])
     .map(
       (r) => `<div class="card" ${r.courier_id ? `data-courier-file="${r.courier_id}" style="cursor:pointer"` : ''}>
-      <div class="card-head"><b style="font-size:12px">${r.number}</b><span class="chip">${r.date}</span></div>
+      <div class="card-head"><b style="font-size:12px">${r.number}</b><span class="chip">${arDate(r.date)}</span></div>
       <div class="kv"><span>التاجر / المندوب</span><b>${r.merchant} · ${r.courier || 'لسه مفيش'}</b></div>
       <div class="kv"><span>حصّل من المستلم</span><b>${money(r.collected)}</b></div>
       <div class="kv"><span>دفع للتاجر</span><b>${money(r.paid_merchant)}</b></div>
@@ -4285,7 +4292,7 @@ function renderSupportFinance(root, tabs) {
     <div class="body">
       ${tabs}
       <h2 class="page-title">السجل المالي</h2>
-      <p class="page-sub">كل أوردر اتلمس في v1 — مفيش عمولة ولا خصم ولا حجز (قرار ١٣٠/٣٨).</p>
+      <p class="page-sub">كل أوردر اتلمس في النسخة الحالية — مفيش عمولة ولا خصم ولا حجز (قرار ١٣٠/٣٨).</p>
       <div class="chip-grid" style="margin-bottom:10px">${scopes
         .map(([k, l]) => `<button class="chip-btn ${financeScope === k ? 'on' : ''}" data-fscope="${k}">${l}</button>`)
         .join('')}</div>
@@ -4389,7 +4396,7 @@ function renderCourierFile(root, tabs) {
         <div class="card-head"><span class="card-title">أوردراته</span><span class="chip">${ar(f.orders.length)}</span></div>
         ${f.orders
           .map(
-            (r) => `<div class="kv"><span>${r.number} · ${r.date}</span><b>${money(r.collected)} / ${money(r.fare)}</b></div>`
+            (r) => `<div class="kv"><span>${r.number} · ${arDate(r.date)}</span><b>${money(r.collected)} / ${money(r.fare)}</b></div>`
           )
           .join('')}
       </div>
@@ -4479,7 +4486,7 @@ function renderSupportReports(root, tabs) {
       ${row('مكتملة', ar(r.completed))}
     </div>
     <div class="card">
-      ${row('GMV (أجرة الأوردرات المكتملة)', money(r.gmv))}
+      ${row('إجمالي قيمة الأوردرات المكتملة (أجرة)', money(r.gmv))}
       ${row('الكاش اللي اتحصّل', `<a href="#" id="cashToFinance">${money(r.cash_in_transit)}</a>`)}
       ${row('تأكيد بالكود', ar(r.confirmed_by_code))}
       ${row('تأكيد يدوي من الدعم', ar(r.confirmed_manual))}
@@ -4517,9 +4524,9 @@ function renderSupportSettings(root, tabs) {
       const scheduled = st.apply_mode === 'scheduled' && st.apply_at && new Date(st.apply_at).getTime() > Date.now();
       return `<div class="card">
         <div class="card-head"><span class="card-title">${SETTING_LABELS[st.key] || st.key}</span>
-          <span class="chip ${on && !scheduled ? 'green' : ''}">${on ? (scheduled ? 'هيتفعّل في ' + st.apply_at.slice(0, 10) : 'مفتوح') : 'مقفول'}</span></div>
+          <span class="chip ${on && !scheduled ? 'green' : ''}">${on ? (scheduled ? 'هيتفعّل في ' + ar(new Date(st.apply_at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })) : 'مفتوح') : 'مقفول'}</span></div>
         <div class="kv"><span>التعديل</span><b>${st.apply_mode === 'scheduled' ? 'بوقت محدد' : 'فورًا'}</b></div>
-        <div class="kv"><span>آخر تعديل</span><b>${st.updated_at ? ar(new Date(st.updated_at).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : '—'} · ${st.updated_by || '—'}</b></div>
+        <div class="kv"><span>آخر تعديل</span><b>${st.updated_at ? ar(new Date(st.updated_at).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : '—'} · ${st.updated_by === 'system' ? 'النظام' : st.updated_by || '—'}</b></div>
         <div style="display:flex;gap:6px;margin-top:8px">
           <button class="btn small" data-set-toggle="${st.key}" data-value="${on ? '0' : '1'}">${on ? 'اقفله' : 'افتحه'}</button>
           <button class="btn ghost small" data-set-later="${st.key}" data-value="${on ? '0' : '1'}">طبّقه بوقت</button>
@@ -4657,7 +4664,7 @@ function renderSupportUsers(root, tabs) {
   root.innerHTML = supportPage(
     tabs,
     'المستخدمون والأدوار',
-    'المدير بس بيعمل حسابات الأدمن · مفيش حذف في v1 (قرار ١٣٧).',
+    'المدير بس بيعمل حسابات الأدمن · مفيش حذف في النسخة الحالية (قرار ١٣٧).',
     `${isManager() ? `<div class="card">
       <div class="card-head"><span class="card-title">حساب أدمن جديد</span></div>
       <div class="field"><label>الاسم</label><input id="nuName" /></div>
