@@ -25,7 +25,7 @@ const STATUS = {
   offers: { label: 'له عروض', cls: 'blue' },
   assigned: { label: 'معيّن', cls: '' },
   on_way: { label: 'في الطريق', cls: 'blue' },
-  pending_support: { label: 'معلّقة — بانتظار تأكيد الدعم', cls: 'red' },
+  pending_support: { label: 'بانتظار الدعم', cls: 'red' },
   returning: { label: 'إرجاع معلّق', cls: 'red' },
   returned: { label: 'مرتجع', cls: 'gray' },
   disputed: { label: 'قيد نزاع', cls: 'red' },
@@ -589,6 +589,7 @@ function merchantDetail() {
          : ''
      }
 
+     ${amountsCard(o)}
      ${o.status === 'completed' ? ratingCard(o.rating_state, 'merchant') : ''}
 
      ${
@@ -1029,6 +1030,25 @@ function merchantStars() {
   const avg = p && p.combined ? p.combined.avg : null;
   if (!avg) return '<span class="chip">لسه مفيش تقييمات</span>';
   return `<span class="star-inline" dir="ltr">${starNum(avg)} ★</span>`;
+}
+
+function supportStateText(o) {
+  if (!o || o.status !== 'pending_support') return null;
+  const since = o.delivered_at ? Date.now() - new Date(o.delivered_at).getTime() : 0;
+  return since > 30 * 60 * 1000 ? 'معقّل' : 'بانتظار الدعم';
+}
+
+function amountsCard(o) {
+  if (!o || o.status !== 'completed') return '';
+  const fare = Number(o.agreed_price || o.suggested_price || 0);
+  const cod = Number(o.cod_amount || 0);
+  return `<div class="card">
+      <div class="card-head"><span class="card-title">المبالغ المستحقة</span><span class="chip green">اتقفل</span></div>
+      <div class="kv"><span>أجرة التوصيل</span><b>${money(fare)}</b></div>
+      <div class="kv"><span>COD (تحصيل من المستلم)</span><b>${cod ? money(cod) : 'صفر'}</b></div>
+      <div class="kv"><span>إجمالي اللي المستلم دفعه</span><b>${money(fare + cod)}</b></div>
+      <span class="hint">مفيش إيصال مطبوع ولا PDF — سجل الأوردر جوه التطبيق هو المرجع (قرار ٨٩).</span>
+    </div>`;
 }
 
 function offerWindowEnd(o) {
@@ -1574,6 +1594,7 @@ function courierDetail() {
      <p class="page-sub">${o.number}</p>
      ${courierCard(o, false)}
      ${action}
+     ${amountsCard(o)}
      ${o.status === 'completed' ? ratingCard(o.rating_state, 'courier') : ''}
      <button class="btn ghost" data-back-c="1">رجوع للمتاحة</button>
      <div style="height:6px"></div>`,
@@ -1721,7 +1742,7 @@ function courierWaiting() {
     `<div class="card" style="text-align:center;padding:22px 16px">
        <div style="width:48px;height:48px;border-radius:50%;background:var(--gold-tint);color:var(--gold-dark);display:flex;align-items:center;justify-content:center;margin:0 auto 10px">${ICON.life}</div>
        <h2 class="page-title" style="margin-bottom:4px">التسليم متسجل</h2>
-       <p class="page-sub">الأوردر ${o ? o.number : ''} بانتظار تأكيد الدعم بمكالمة للعميل.</p>
+       <p class="page-sub">الأوردر ${o ? o.number : ''} ${o ? supportStateText(o) : 'بانتظار الدعم'}، والدعم بيتأكد بمكالمة للعميل.</p>
      </div>
      ${o ? courierCard(o, false) : ''}`,
     'mine'
@@ -1737,6 +1758,7 @@ function courierMine() {
         <div class="order-icon">${ICON.truck}</div>
         <div class="order-main"><b>${o.drop_name}</b><span class="order-num">${o.number}</span></div>
         <div class="order-side">${statusChip(o.status)}<span class="order-price">${money(o.agreed_price || o.suggested_price)}</span></div>
+        ${o.status === 'completed' ? `<div style="width:100%;font-size:10.5px;font-weight:800;color:var(--muted);margin-top:4px">أجرة ${money(o.agreed_price || o.suggested_price)}${Number(o.cod_amount) ? ' + COD ' + money(o.cod_amount) : ''} = ${money(Number(o.agreed_price || o.suggested_price) + Number(o.cod_amount || 0))}</div>` : ''}
       </div>`
         )
         .join('')
@@ -2195,7 +2217,7 @@ function renderSupportDocs(root, tabs) {
   const rows = (docsQueue || [])
     .map(
       (d) => `<div class="card">
-      <div class="card-head"><b style="font-size:12px">${d.courier_name}</b><span class="chip red">قيد المراجعة</span></div>
+      <div class="card-head"><b style="font-size:12px">${d.courier_name}</b><span class="chip red">بانتظار المراجعة خلال ساعات الدعم</span></div>
       <div class="kv"><span>الهاتف</span><b dir="ltr">${d.courier_phone}</b></div>
       <div class="chip-grid" style="margin-top:6px">
         ${['id_front','id_back','selfie','license','vehicle_license']
