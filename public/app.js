@@ -578,7 +578,8 @@ function merchantPublished() {
        </div>
      </div>
      <button class="btn" data-open="${o.id}">عرض الطلب</button>
-     <button class="btn ghost" id="newOrder">إنشاء أوردر تاني</button>
+     <button class="btn ghost" id="shareSummary" style="margin-top:6px">مشاركة ملخص الأوردر</button>
+     <button class="btn ghost" id="newOrder" style="margin-top:6px">إنشاء أوردر تاني</button>
      <div style="height:6px"></div>`,
     'list'
   );
@@ -897,6 +898,31 @@ function bindMerchant(root) {
       renderMerchant();
     })
   );
+  const shareBtn = root.querySelector('#shareSummary');
+  if (shareBtn)
+    shareBtn.addEventListener('click', async () => {
+      const pub = S.merchant.published;
+      const o = pub || (S.data.merchantOrders || [])[0];
+      if (!o) return;
+      const lines = [
+        `توصيلة — ملخص الأوردر ${o.number}`,
+        `من: ${o.pickup_name} — ${o.pickup_address}`,
+        `إلى: ${o.drop_name} — ${o.drop_address}`,
+        `المسافة: ${o.distance_km} كم · الوقت التقريبي: ${o.duration_min} دقيقة`,
+        `الأجرة: ${o.agreed_price || o.suggested_price} ج`,
+        o.cod_amount ? `الدفع عند الاستلام: ${o.cod_amount} ج` : 'مدفوع مقدمًا',
+      ];
+      const text = lines.join('\n');
+      try {
+        if (navigator.share) await navigator.share({ title: o.number, text });
+        else {
+          await navigator.clipboard.writeText(text);
+          toast('ملخص الأوردر اتنسخ');
+        }
+      } catch (e) {
+        toast('مش قادر أشارك من المتصفح ده', true);
+      }
+    });
   const nb = root.querySelector('#newOrder');
   if (nb)
     nb.addEventListener('click', () => {
