@@ -589,6 +589,7 @@ function merchantDetail() {
        ${stepper(o.status)}
        ${o.last_location ? `<div class="kv" style="margin-top:6px"><span>آخر موقع للمندوب</span><b>${timeOf(o.last_location.at)}</b></div>` : ''}
        <a class="btn ghost small" style="display:block;text-align:center;margin-top:8px;text-decoration:none" href="/track/${o.tracking_token}" target="_blank">صفحة تتبع المستلم</a>
+       ${o.picked_up_at && o.drop_phone ? `<a class="btn small" style="display:block;text-align:center;margin-top:6px;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/2${String(o.drop_phone).replace(/^0/, '')}?text=${encodeURIComponent('أوردرك ' + o.number + ' في الطريق — تابع: ' + location.origin + '/track/' + o.tracking_token)}">ابعت اللينك للمستلم على واتساب</a>` : ''}
      </div>
 
      <div class="card">
@@ -1200,6 +1201,12 @@ function courierCard(o, withButton) {
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
     <div class="kv"><span>الطرد</span><b>${ar(o.weight_kg)} كجم · ${o.size || '—'}</b></div>
     <div class="kv"><span>مفتوح للعروض لحد</span><b>${offerWindowEnd(o)}</b></div>
+    ${
+      o.pickup_lat != null && o.drop_lat != null
+        ? `<a class="btn ghost small" style="display:block;text-align:center;margin-top:6px;text-decoration:none" target="_blank" rel="noopener"
+             href="https://www.google.com/maps/dir/?api=1&origin=${o.pickup_lat},${o.pickup_lng}&destination=${o.drop_lat},${o.drop_lng}&travelmode=driving">افتح المسار في Google Maps</a>`
+        : ''
+    }
     ${(o.handling_tags || '').trim() ? `<div class="chips-inline">${String(o.handling_tags).split(',').filter(Boolean).map((t) => `<span class="chip warn">${t.trim()}</span>`).join('')}</div>` : ''}
     ${o.distance_from_you_km != null ? `<div class="kv"><span>منك</span><b>${ar(o.distance_from_you_km)} كم للاستلام</b></div>` : ''}
     ${myOffersOn(o.id) ? `<button class="btn ghost small" style="margin-top:7px" data-myoffers="${o.id}">عروضي (${ar(myOffersOn(o.id))})</button>` : ''}

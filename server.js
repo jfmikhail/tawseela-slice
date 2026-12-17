@@ -613,6 +613,12 @@ async function handleApi(req, res, url) {
     }
 
     if (action === 'pickup') {
+      // قرار ٤٤/٧١: نقطة موقع عند الاستلام
+      if (Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng))) {
+        db.prepare(`INSERT INTO order_locations (order_id, at, lat, lng) VALUES (?, ?, ?, ?)`)
+          .run(id, nowIso(), Number(b.lat), Number(b.lng));
+        logEvent(id, 'location', 'courier', 'نقطة موقع عند الاستلام من التاجر');
+      }
       if (order.status !== 'assigned') {
         return sendJson(res, 409, { error: 'الأوردر مش في مرحلة الاستلام' });
       }
@@ -632,6 +638,11 @@ async function handleApi(req, res, url) {
     }
 
     if (action === 'deliver') {
+      if (Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng))) {
+        db.prepare(`INSERT INTO order_locations (order_id, at, lat, lng) VALUES (?, ?, ?, ?)`)
+          .run(id, nowIso(), Number(b.lat), Number(b.lng));
+        logEvent(id, 'location', 'courier', 'نقطة موقع عند التسليم للعميل');
+      }
       if (order.status !== 'on_way') {
         return sendJson(res, 409, { error: 'الأوردر مش في مرحلة التوصيل' });
       }
