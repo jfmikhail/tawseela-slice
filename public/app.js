@@ -2,7 +2,7 @@
 /* توصيلة — واجهة الشريحة الأولى (تاجر / مندوب / دعم) */
 
 const AR = '٠١٢٣٤٥٦٧٨٩';
-const ar = (v) => String(v).replace(/[0-9]/g, (d) => AR[+d]);
+const ar = (v) => (v === null || v === undefined || v === '' ? '—' : String(v).replace(/[0-9]/g, (d) => AR[+d]));
 // أرقام عربي-هندي مع فاصلة عشرية عربية (٣٫٥ بدل 3.5)
 const arNum = (v) => ar(String(v)).replace('.', '٫');
 // تحويل اللي المستخدم بيكتبه (عربي-هندي أو عربي) لرقم لاتيني
@@ -1431,7 +1431,7 @@ function courierCard(o, withButton) {
     <div class="kv"><span>السعر</span><b>${money(o.suggested_price)}</b></div>
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
     <div class="kv"><span>الطرد</span><b>${ar(o.weight_kg)} كجم · ${o.size || '—'}</b></div>
-    <div class="kv"><span>مفتوح للعروض لحد</span><b>${offerWindowEnd(o)}</b></div>
+    ${['published', 'offers'].includes(o.status) ? `<div class="kv"><span>مفتوح للعروض لحد</span><b>${offerWindowEnd(o)}</b></div>` : ''}
     ${routeSketch(o)}
     ${
       o.pickup_lat != null && o.drop_lat != null
@@ -2229,8 +2229,8 @@ function courierTrip() {
     return courierShell(
       `<h2 class="page-title">الرحلة الحالية</h2>
        <p class="page-sub">${o.number} · في الطريق للعميل</p>
-       ${courierCard(o, false)}
        ${contactCard(o)}
+       ${courierCard(o, false)}
        <div class="card">
          <div class="card-head"><span class="card-title">تحديث الموقع</span><span class="card-label">${o.last_location ? 'آخر تحديث ' + timeOf(o.last_location.at) : 'لسه مفيش تحديث'}</span></div>
          <button class="btn ghost small" id="pingLoc" style="width:100%">ابعت موقعي الحالي</button>
@@ -2661,6 +2661,13 @@ function bindCourier(root) {
     n.addEventListener('click', async () => {
       S.courier.orderId = Number(n.dataset.openC);
       S.rateDraft = { stars: 0, tags: [] };
+      const picked = (S.data.courierOrders || []).find((x) => x.id === S.courier.orderId);
+      // الأوردر اللي في إيدي: افتح رحلته هو بالظبط — مش أول أوردر نشط في القايمة
+      if (picked && ['assigned', 'on_way', 'pending_support'].includes(picked.status)) {
+        S.courier.view = 'trip';
+        renderCourier();
+        return;
+      }
       await loadOffers(S.courier.orderId, 'courier');
       S.courier.view = 'detail';
       renderCourier();
@@ -2676,7 +2683,7 @@ function bindCourier(root) {
     n.addEventListener('click', async () => {
       const k = n.dataset.nav;
       if (k === 'available') S.courier.view = 'available';
-      if (k === 'mine') S.courier.view = currentTrip() ? 'trip' : 'mine';
+      if (k === 'mine') S.courier.view = 'mine';
       if (k === 'offers') S.courier.view = 'offers';
       if (k === 'account') return openAccount('courier');
       renderCourier();

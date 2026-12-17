@@ -603,7 +603,7 @@ function bootstrap(user) {
   const tickets = db
     .prepare(
       `SELECT t.*, o.number, o.drop_name, o.drop_phone, o.problem_text, o.courier_id, o.merchant_id,
-              c.name AS courier_name
+              o.call_attempts, o.status AS order_status, c.name AS courier_name
          FROM tickets t JOIN orders o ON o.id = t.order_id
          LEFT JOIN couriers c ON c.id = o.courier_id
         WHERE t.status = 'open' ORDER BY t.id DESC`
