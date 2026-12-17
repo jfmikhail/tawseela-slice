@@ -477,6 +477,38 @@ const UNREACHABLE_MIN_ATTEMPTS = 6; // «أكتر من ٥ محاولات» يع�
 const UNREACHABLE_WAIT_MIN = 10; // عشر دقايق بعد «وصلت»
 const ESCALATE_HOURS = 24;
 
+// كود الخصم: التحقق الكامل في مكان واحد (شغّال؟ منتهي؟ خلص؟ الحد الأدنى؟)
+function checkDiscount(rawCode, fare) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  if (!code) return { ok: false, error: 'اكتب كود الخصم الأول' };
+  const row = db.prepare(`SELECT * FROM discount_codes WHERE code = ?`).get(code);
+  if (!row) return { ok: false, error: 'الكود مش موجود' };
+  if (!row.active) return { ok: false, error: 'الكود موقوف — كلّم الدعم' };
+  if (row.expires_at) {
+    const end = new Date(row.expires_at);
+    if (!isNaN(end.getTime()) && end.getTime() < Date.now()) return { ok: false, error: 'الكود منتهي' };
+  }
+  if (Number(row.max_uses) > 0 && Number(row.used) >= Number(row.max_uses)) {
+    return { ok: false, error: 'الكود خلص عدد استخداماته' };
+  }
+  if (Number(row.min_order) > 0 && Number(fare) < Number(row.min_order)) {
+    return { ok: false, error: `الكود بيشتغل على أوردر ${Number(row.min_order)} ج أو أكتر` };
+  }
+  const f = Number(fare || 0);
+  let discount = row.kind === 'percent' ? (f * Number(row.value)) / 100 : Number(row.value);
+  discount = Math.min(discount, f);
+  discount = Math.round(discount * 100) / 100;
+  return {
+    ok: true,
+    code,
+    kind: row.kind,
+    value: Number(row.value),
+    discount,
+    fare_before: f,
+    final_fare: Math.max(0, Math.round((f - discount) * 100) / 100),
+  };
+}
+
 // قرار ١٧٢: إشعارات الأدمن داخل التطبيق (بدون SMS/واتساب)
 function notifyAdmins(orderId, type, title, body) {
   const admins = db.prepare(`SELECT id FROM users WHERE role IN ('support','manager') AND status = 'active'`).all();
@@ -706,6 +738,16 @@ async function handleApi(req, res, url) {
     if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
     db.prepare(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL`).run(nowIso(), me.id);
     return sendJson(res, 200, { ok: true });
+  }
+
+  // ---- تحقق من كود خصم على أجرة (للتاجر وقت المراجعة، وللسيرفر وقت النشر)
+  if (req.method === 'POST' && url.pathname === '/api/discounts/validate') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const b = await readBody(req);
+    const out = checkDiscount(b.code, Number(b.fare || 0));
+    if (!out.ok) return sendJson(res, 400, { error: out.error });
+    return sendJson(res, 200, out);
   }
 
   // ---- A13: أكواد الخصم والحملات (إدارة — المدير بس)
@@ -1705,6 +1747,14 @@ async function handleApi(req, res, url) {
     const price = b.price_override ? Number(b.price_override) : suggestedPrice(km);
     const number = nextOrderNumber();
 
+    // كود الخصم (A13): بيتحقق منه هنا تاني، والخصم بيتطبق على الأجرة مرة واحدة وقت النشر
+    let discount = null;
+    if (b.discount_code && String(b.discount_code).trim()) {
+      discount = checkDiscount(b.discount_code, price);
+      if (!discount.ok) return sendJson(res, 400, { error: discount.error });
+    }
+    const finalPrice = discount ? discount.final_fare : price;
+
     const meOrder = auth.currentUser(req);
     const myM = (meOrder && meOrder.role === 'merchant' && auth.merchantOf(meOrder.id)) || null;
     const cols = {
@@ -1738,7 +1788,10 @@ async function handleApi(req, res, url) {
       drop_lng: dropLng,
       distance_km: km,
       duration_min: durationMin(km),
-      suggested_price: price,
+      suggested_price: finalPrice,
+      fare_before_discount: discount ? price : null,
+      discount_code: discount ? discount.code : null,
+      discount_amount: discount ? discount.discount : 0,
       pickup_code: newCode(),
       delivery_code: newCode(),
       created_at: nowIso(),
@@ -1753,7 +1806,12 @@ async function handleApi(req, res, url) {
       .run(...names.map((n) => cols[n]));
 
     const id = Number(info.lastInsertRowid);
-    logEvent(id, 'created', 'merchant', `التاجر نشر الأوردر ${number} بسعر مقترح ${price} ج`);
+    if (discount) {
+      // الاستخدام بيزيد مرة واحدة بس، وبنفس اللحظة اللي الأوردر بيتنشر فيها
+      db.prepare(`UPDATE discount_codes SET used = used + 1, updated_at = ? WHERE code = ?`).run(nowIso(), discount.code);
+      logEvent(id, 'discount', 'merchant', `كود خصم ${discount.code} — خصم ${discount.discount} ج (الأجرة ${finalPrice} ج بدل ${price} ج)`);
+    }
+    logEvent(id, 'created', 'merchant', `التاجر نشر الأوردر ${number} بسعر مقترح ${finalPrice} ج`);
     for (const cu of db.prepare(`SELECT id FROM users WHERE role = 'courier' AND status = 'active'`).all()) {
       notifications.notify(cu.id, id, 'news', 'أوردر جديد متاح', `أوردر ${number} على المسار — افتح تاب «متاحة».`);
     }

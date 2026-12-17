@@ -271,6 +271,7 @@ function newDraft() {
     customer: null,
     drop: { name: '', phone: '', address: '', building: '', landmark: '', note: '', lat: null, lng: null },
     quote: null,
+    discount: null,
   };
 }
 
@@ -665,6 +666,23 @@ function merchantReview() {
      </div>
 
      <div class="card">
+       <div class="card-head"><span class="card-title">كود خصم</span>${d.discount ? '<span class="chip green">مطبّق</span>' : ''}</div>
+       ${
+         d.discount
+           ? `<div class="kv"><span>الكود</span><b dir="ltr">${d.discount.code}</b></div>
+              <div class="kv"><span>الأجرة قبل الخصم</span><b>${money(d.discount.fare_before)}</b></div>
+              <div class="kv"><span>الخصم</span><b>− ${money(d.discount.discount)}</b></div>
+              <div class="kv"><span>الأجرة بعد الخصم</span><b>${money(d.discount.final_fare)}</b></div>
+              <button class="btn ghost small" style="margin-top:8px" id="discRemove">شيل الكود</button>`
+           : `<div class="row2">
+                <div class="field"><label>كود الخصم (اختياري)</label><input id="discCode" dir="ltr" placeholder="EID25" /></div>
+                <div class="field" style="display:flex;align-items:flex-end"><button class="btn ghost" style="width:100%" id="discApply">تطبيق</button></div>
+              </div>
+              <span class="hint">الخصم بيتطبق على الأجرة وقت النشر، والكود بيتحسب مرة واحدة بس.</span>`
+       }
+     </div>
+
+     <div class="card">
        <div class="card-head">
          <span class="card-title">ضمان الطرد</span>
          <button class="chip-btn ${d.guarantee ? 'on' : ''}" id="gToggle">${d.guarantee ? 'مفعّل' : 'تفعيل'}</button>
@@ -753,6 +771,7 @@ function merchantDetail() {
        <div class="kv"><span>${o.agreed_price ? 'السعر المتفق عليه' : 'السعر المقترح'}</span><b>${money(o.agreed_price || o.suggested_price)}</b></div>
        <div class="kv"><span>الدفع</span><b>${paymentLabel(o)}</b></div>
        <div class="kv"><span>الضمان</span><b>${o.guaranteed ? 'مفعّل — تكلفة ' + money(o.insurance_cost) : 'مش مفعّل'}</b></div>
+       ${o.discount_code ? `<div class="kv"><span>كود الخصم</span><b dir="ltr">${o.discount_code} · − ${money(o.discount_amount)}</b></div>` : ''}
      </div>
 
      ${
@@ -1317,7 +1336,27 @@ function bindMerchant(root) {
         S.merchant.view = 'addr';
         renderMerchant();
       });
-    const gt = root.querySelector('#gToggle');
+    const dApply = root.querySelector('#discApply');
+  if (dApply)
+    dApply.addEventListener('click', async () => {
+      const code = (root.querySelector('#discCode') || {}).value || '';
+      const fare = numOf('#price', root);
+      try {
+        const r = await api('/api/discounts/validate', { code, fare });
+        S.merchant.draft.discount = r;
+        toast('الخصم اتطبق');
+        renderMerchant();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  const dRemove = root.querySelector('#discRemove');
+  if (dRemove)
+    dRemove.addEventListener('click', () => {
+      S.merchant.draft.discount = null;
+      renderMerchant();
+    });
+  const gt = root.querySelector('#gToggle');
   if (gt)
     gt.addEventListener('click', () => {
       const d = S.merchant.draft;
@@ -1353,6 +1392,7 @@ function bindMerchant(root) {
             drop_lat: d.drop.lat,
             drop_lng: d.drop.lng,
             price_override: price,
+            discount_code: S.merchant.draft.discount ? S.merchant.draft.discount.code : null,
           });
           if (S.merchant.draft.guarantee && Number(S.merchant.draft.declared_value) > 0) {
             try {
@@ -4211,6 +4251,7 @@ function renderSupportOrder(root, tabs) {
         <div class="kv"><span>المندوب</span><b>${o.courier_name || (o.courier_id ? 'مندوب #' + o.courier_id : 'لسه مفيش')}</b></div>
         <div class="kv"><span>المستلم</span><b>${o.drop_name} — ${o.drop_address}</b></div>
         <div class="kv"><span>الأجرة / COD</span><b>${money(o.agreed_price || o.suggested_price)} · ${money(o.cod_amount || 0)}</b></div>
+        ${o.discount_code ? `<div class="kv"><span>كود الخصم</span><b dir="ltr">${o.discount_code} · − ${money(o.discount_amount)}</b></div>` : ''}
         <div class="kv"><span>مين ألغى</span><b>${cancelActor(o)}</b></div>
         <div class="kv"><span>كود الاستلام / التسليم</span><b dir="ltr">${o.pickup_code} / ${o.delivery_code}</b></div>
       </div>

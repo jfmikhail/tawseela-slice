@@ -457,7 +457,7 @@ CREATE TABLE IF NOT EXISTS order_messages (
   at TEXT NOT NULL
 );
 
--- أكواد الخصم والحملات (A13): إدارة بس في الشريحة — التطبيق على الأوردر مش موصّل لسه
+-- أكواد الخصم والحملات (A13): الإدارة + التطبيق على أجرة الأوردر وقت النشر
 CREATE TABLE IF NOT EXISTS discount_codes (
   id INTEGER PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
@@ -510,6 +510,9 @@ CREATE TABLE IF NOT EXISTS vapid_keys (
     ['return_code', 'TEXT'],
     ['guaranteed', 'INTEGER NOT NULL DEFAULT 0'],
     ['insurance_cost', 'REAL NOT NULL DEFAULT 0'],
+    ['discount_code', 'TEXT'],
+    ['discount_amount', 'REAL NOT NULL DEFAULT 0'],
+    ['fare_before_discount', 'REAL'],
     ['locked_amount', 'REAL NOT NULL DEFAULT 0'],
     ['arrived_at', 'TEXT'],
     ['call_attempts', 'INTEGER NOT NULL DEFAULT 0'],
