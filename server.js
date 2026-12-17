@@ -175,6 +175,51 @@ function haversineKm(a, b) {
   return Math.round(2 * R * Math.asin(Math.sqrt(h)) * 10) / 10;
 }
 
+function ensurePlatformSettings() {
+  db.prepare(`CREATE TABLE IF NOT EXISTS platform_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    apply_mode TEXT NOT NULL DEFAULT 'now',
+    apply_at TEXT,
+    updated_at TEXT NOT NULL,
+    updated_by TEXT
+  )`).run();
+  // المفاتيح الأربعة (قرارات ٩٨/٩٩/١٠٠/١٠٦) — كلها مقفولة عند الإطلاق
+  const defaults = [
+    ['wallet_enabled', '0'],
+    ['guarantee_enabled', '0'],
+    ['courier_docs_before_offers', '0'],
+    ['identity_verification', '0'],
+  ];
+  for (const [k, v] of defaults) {
+    if (!db.prepare(`SELECT key FROM platform_settings WHERE key = ?`).get(k)) {
+      db.prepare(`INSERT INTO platform_settings (key, value, apply_mode, updated_at, updated_by) VALUES (?, ?, 'now', ?, 'system')`)
+        .run(k, v, nowIso());
+    }
+  }
+  // إذن حسابات الأدمن (قرار ١٣٧) — دور إضافي على المستخدم
+  try {
+    db.prepare(`ALTER TABLE users ADD COLUMN admin_role TEXT`).run();
+  } catch (e) {
+    /* موجود */
+  }
+}
+ensurePlatformSettings();
+
+function settingOn(key) {
+  const row = db.prepare(`SELECT value, apply_mode, apply_at FROM platform_settings WHERE key = ?`).get(key);
+  if (!row || row.value !== '1') return false;
+  if (row.apply_mode === 'scheduled' && row.apply_at && new Date(row.apply_at).getTime() > Date.now()) return false;
+  return true;
+}
+
+function penaltyOf(userId) {
+  const u = db.prepare(`SELECT penalty_type, penalty_reason, penalty_until FROM users WHERE id = ?`).get(userId);
+  if (!u || !u.penalty_type) return null;
+  if (u.penalty_type === 'suspend' && u.penalty_until && new Date(u.penalty_until).getTime() < Date.now()) return null;
+  return u;
+}
+
 function ensureAdminTables() {
   // قرار ٩٢: كل إجراء إداري له سطر تدقيق (أساس A16)
   db.prepare(`CREATE TABLE IF NOT EXISTS audit_log (
@@ -324,11 +369,14 @@ function moneyRow(o) {
   };
 }
 
-function financeRows({ scope, account, accountType }) {
+function financeRows({ scope, account, accountType, from, to }) {
   let orders = db
     .prepare(`SELECT * FROM orders WHERE status IN (${TOUCHED.map(() => '?').join(',')}) ORDER BY id DESC`)
     .all(...TOUCHED)
     .map(moneyRow);
+  // الفترة: الافتراضي آخر ٣٠ يوم، و«الكل» بياخد كل التاريخ
+  if (from) orders = orders.filter((r) => !r.date || r.date >= from);
+  if (to) orders = orders.filter((r) => !r.date || r.date <= to);
   if (scope === 'merchants') orders = orders.filter((r) => r.merchant_id === (account || r.merchant_id));
   if (scope === 'couriers') orders = orders.filter((r) => r.courier_id === (account || r.courier_id));
   if (scope === 'account' && account) {
@@ -480,6 +528,7 @@ function bootstrap(user) {
       return { ...o, rating_state: fresh && fresh.closed_at ? ratings.orderState(fresh, role) : null };
     });
   return {
+    penalty: user ? penaltyOf(user.id) : null,
     merchant,
     courier,
     customers,
@@ -740,7 +789,9 @@ async function handleApi(req, res, url) {
     const scope = String(url.searchParams.get('scope') || 'all');
     const account = url.searchParams.get('account') ? Number(url.searchParams.get('account')) : null;
     const accountType = String(url.searchParams.get('account_type') || 'courier');
-    const rows = financeRows({ scope, account, accountType });
+    const period = String(url.searchParams.get('period') || '30');
+    const from = period === 'all' ? null : new Date(Date.now() - Number(period) * 86400000).toISOString().slice(0, 10);
+    const rows = financeRows({ scope, account, accountType, from });
     return sendJson(res, 200, {
       scope,
       rows: rows.orders,
@@ -755,7 +806,9 @@ async function handleApi(req, res, url) {
     const scope = String(url.searchParams.get('scope') || 'all');
     const account = url.searchParams.get('account') ? Number(url.searchParams.get('account')) : null;
     const accountType = String(url.searchParams.get('account_type') || 'courier');
-    const rows = financeRows({ scope, account, accountType });
+    const period = String(url.searchParams.get('period') || '30');
+    const from = period === 'all' ? null : new Date(Date.now() - Number(period) * 86400000).toISOString().slice(0, 10);
+    const rows = financeRows({ scope, account, accountType, from });
     const head = 'الطلب,التاريخ,التاجر,المندوب,حصّل من المستلم,دفع للتاجر,الأجرة,كاش في الطريق,مضمون';
     const body = rows.orders
       .map((r) =>
@@ -790,6 +843,128 @@ async function handleApi(req, res, url) {
       'Content-Disposition': `attachment; filename="tawseela-courier-${cid}.csv"`,
     });
     return res.end('\ufeff' + head + '\n' + body + '\n');
+  }
+
+  // ---------------------------------------------------------------- A12 إعدادات المنصة
+  if (req.method === 'GET' && url.pathname === '/api/support/settings') {
+    const rows = db.prepare(`SELECT * FROM platform_settings ORDER BY key`).all();
+    return sendJson(res, 200, { settings: rows });
+  }
+
+  if (req.method === 'PATCH' && url.pathname === '/api/support/settings') {
+    // قرار ١٨٥: المفتاح يا إما فورًا يا إما بوقت يحدده الأدمن — والوقت الفعلي بيتسجل في سطر التدقيق
+    const b = await readBody(req);
+    const key = String(b.key || '');
+    const row = db.prepare(`SELECT * FROM platform_settings WHERE key = ?`).get(key);
+    if (!row) return sendJson(res, 404, { error: 'المفتاح مش موجود' });
+    const mode = b.apply_mode === 'scheduled' ? 'scheduled' : 'now';
+    if (mode === 'scheduled' && !b.apply_at) return sendJson(res, 400, { error: 'حدد وقت التطبيق' });
+    const value = b.value === undefined ? row.value : String(b.value);
+    db.prepare(`UPDATE platform_settings SET value = ?, apply_mode = ?, apply_at = ?, updated_at = ?, updated_by = ? WHERE key = ?`)
+      .run(value, mode, mode === 'scheduled' ? b.apply_at : null, nowIso(), b.role || 'support', key);
+    audit(b.role === 'manager' ? 'manager' : 'support', 'setting_change', 'platform_settings', null, JSON.stringify({ key, value: row.value }), JSON.stringify({ key, value, apply_mode: mode, apply_at: b.apply_at || null }), b.note || '');
+    return sendJson(res, 200, { ok: true, effective_now: settingOn(key) });
+  }
+
+  // ---------------------------------------------------------------- A14 الإشعارات والبث (قرار ١٣٦)
+  if (req.method === 'POST' && url.pathname === '/api/support/broadcast') {
+    const b = await readBody(req);
+    const title = String(b.title || '').trim();
+    const body = String(b.body || '').trim();
+    if (!title || !body) return sendJson(res, 400, { error: 'العنوان والنص مطلوبين' });
+    if (title.length > 60) return sendJson(res, 400, { error: 'العنوان لحد ٦٠ حرف' });
+    if (body.length > 300) return sendJson(res, 400, { error: 'النص لحد ٣٠٠ حرف' });
+    const audience = String(b.audience || 'merchants');
+    let users = [];
+    if (audience === 'merchants') users = db.prepare(`SELECT id FROM users WHERE role = 'merchant'`).all().map((r) => r.id);
+    else if (audience === 'couriers') users = db.prepare(`SELECT id FROM users WHERE role = 'courier'`).all().map((r) => r.id);
+    else if (audience === 'user' && b.user_id) users = [Number(b.user_id)];
+    else if (audience === 'area' && b.area) users = db.prepare(`SELECT id FROM users WHERE work_area = ?`).all(String(b.area)).map((r) => r.id);
+    if (!users.length) return sendJson(res, 400, { error: 'مفيش مستخدمين في الجمهور ده' });
+    const when = b.send_at ? new Date(b.send_at).toISOString() : nowIso();
+    const insert = db.prepare(`INSERT INTO notifications (user_id, order_id, type, title, body, at) VALUES (?, NULL, 'broadcast', ?, ?, ?)`);
+    for (const u of users) insert.run(u, title, body, when);
+    audit(b.role === 'manager' ? 'manager' : 'support', 'broadcast', 'notification', null, null, JSON.stringify({ audience, count: users.length }), `${title} — ${body}`);
+    return sendJson(res, 201, { ok: true, recipients: users.length, scheduled_at: when });
+  }
+
+  // ---------------------------------------------------------------- A15 المستخدمون والأدوار (قرار ١٣٧)
+  if (req.method === 'GET' && url.pathname === '/api/support/users') {
+    const rows = db
+      .prepare(`SELECT id, role, name, phone, status, admin_role, penalty_type, penalty_reason, penalty_until, created_at FROM users ORDER BY id`)
+      .all();
+    return sendJson(res, 200, { users: rows });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/support/users') {
+    const b = await readBody(req);
+    if (b.role !== 'manager') return sendJson(res, 403, { error: 'حسابات الأدمن بيعملها المدير بس (قرار ١٣٧)' });
+    const name = String(b.name || '').trim();
+    const phone = String(b.phone || '').trim();
+    const adminRole = ['support', 'manager'].includes(b.admin_role) ? b.admin_role : 'support';
+    if (!name || !phone) return sendJson(res, 400, { error: 'الاسم والموبايل مطلوبين' });
+    if (db.prepare(`SELECT id FROM users WHERE phone = ?`).get(phone)) return sendJson(res, 409, { error: 'الرقم ده مستخدم' });
+    const pass = String(b.password || '');
+    if (pass.length < 6) return sendJson(res, 400, { error: 'كلمة السر ٦ حروف على الأقل' });
+    const row = db
+      .prepare(`INSERT INTO users (role, name, phone, password_hash, status, created_at, admin_role) VALUES ('support', ?, ?, ?, 'active', ?, ?)`)
+      .run(name, phone, auth.hash(pass), nowIso(), adminRole);
+    audit('manager', 'admin_account_created', 'user', Number(row.lastInsertRowid), null, JSON.stringify({ name, phone, admin_role: adminRole }), '');
+    return sendJson(res, 201, { ok: true, id: Number(row.lastInsertRowid) });
+  }
+
+  // ---------------------------------------------------------------- A16 سجل التدقيق (قرار ٩٢)
+  if (req.method === 'GET' && url.pathname === '/api/support/audit') {
+    const rows = db.prepare(`SELECT * FROM audit_log ORDER BY id DESC LIMIT 200`).all();
+    return sendJson(res, 200, { entries: rows });
+  }
+
+  // ---------------------------------------------------------------- A17 التقارير (قرار ٩٢/٥١/١١٠)
+  if (req.method === 'GET' && url.pathname === '/api/support/reports') {
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const total = db.prepare(`SELECT COUNT(*) AS n FROM orders`).get().n;
+    const completed = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'completed'`).get().n;
+    const returned = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'returned'`).get().n;
+    const cancelled = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE status = 'cancelled'`).get().n;
+    const today = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE created_at >= ?`).get(dayStart.toISOString()).n;
+    const durations = db
+      .prepare(`SELECT created_at, delivered_at FROM orders WHERE delivered_at IS NOT NULL`)
+      .all()
+      .map((r) => (new Date(r.delivered_at).getTime() - new Date(r.created_at).getTime()) / 3600000);
+    const avgHours = durations.length ? Math.round((durations.reduce((a, b) => a + b, 0) / durations.length) * 10) / 10 : 0;
+    const gmv = db.prepare(`SELECT COALESCE(SUM(agreed_price),0) AS v FROM orders WHERE status = 'completed'`).get().v;
+    const cash = db.prepare(`SELECT COALESCE(SUM(cod_amount),0) AS v FROM orders WHERE status IN ('assigned','on_way','pending_support','returning')`).get().v;
+    // نسبة التأكيد بالكود مقابل التأكيد اليدوي (قرار ٥١/١١٠)
+    const byCode = db
+      .prepare(`SELECT COUNT(*) AS n FROM order_events WHERE type = 'delivered' AND text LIKE '%كود التسليم%'`)
+      .get().n;
+    const manual = db
+      .prepare(`SELECT COUNT(*) AS n FROM order_events WHERE type = 'support_confirmed'`)
+      .get().n;
+    const couriers = db
+      .prepare(
+        `SELECT c.id, c.name,
+                (SELECT COUNT(*) FROM orders o WHERE o.courier_id = c.id AND o.status = 'completed') AS completed,
+                (SELECT COUNT(*) FROM orders o WHERE o.courier_id = c.id AND o.status = 'returned') AS returned,
+                (SELECT COALESCE(SUM(o.agreed_price),0) FROM orders o WHERE o.courier_id = c.id AND o.status = 'completed') AS earnings
+           FROM couriers c ORDER BY completed DESC`
+      )
+      .all();
+    return sendJson(res, 200, {
+      today_orders: today,
+      total_orders: total,
+      completed,
+      returned,
+      cancelled,
+      cancel_rate: total ? Math.round((cancelled / total) * 1000) / 10 : 0,
+      avg_delivery_hours: avgHours,
+      gmv,
+      cash_in_transit: cash,
+      confirmed_by_code: byCode,
+      confirmed_manual: manual,
+      couriers,
+    });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/support/disputes') {

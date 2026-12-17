@@ -360,4 +360,11 @@ async function handle(req, res, url, readBody, sendJson) {
   return null;
 }
 
-module.exports = { handle, currentUser, publicUser, courierOf, merchantOf, hash };
+function penaltyOf(userId) {
+  const u = db.prepare(`SELECT penalty_type, penalty_reason, penalty_until FROM users WHERE id = ?`).get(userId);
+  if (!u || !u.penalty_type) return null;
+  if (u.penalty_type === 'suspend' && u.penalty_until && new Date(u.penalty_until).getTime() < Date.now()) return null;
+  return u;
+}
+
+module.exports = { handle, currentUser, publicUser, courierOf, merchantOf, hash, penaltyOf };

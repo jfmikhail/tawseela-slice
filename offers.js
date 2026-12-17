@@ -159,6 +159,15 @@ async function handle(req, res, url, readBody, sendJson) {
     if (!me || me.role !== 'courier') return sendJson(res, 401, { error: 'لازم تدخل كمندوب' });
     const c = auth.courierOf(me.id);
     if (!c || !c.verified) return sendJson(res, 403, { error: 'لازم توثيق المندوب قبل تقديم عرض (قرار ١٠٠)' });
+    // قرار ١٢٥: الموقوف/المحظور مابيقدّمش عروض جديدة — الأوردر اللي في إيده بيكمله عادي
+    const pen = auth.penaltyOf ? auth.penaltyOf(me.id) : null;
+    if (pen && pen.penalty_type === 'ban') {
+      return sendJson(res, 403, { error: 'حسابك محظور — كلّم الدعم' });
+    }
+    if (pen && pen.penalty_type === 'suspend') {
+      const until = pen.penalty_until ? pen.penalty_until.slice(0, 10) : '';
+      return sendJson(res, 403, { error: `حسابك موقوف لحد ${until} — مابتعملش عروض جديدة` });
+    }
     const id = Number(p.split('/')[3]);
     const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
     if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });

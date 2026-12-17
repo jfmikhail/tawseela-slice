@@ -1622,6 +1622,20 @@ function accountScreen(role) {
       <button class="btn ghost small" style="margin-top:8px" data-goto="wallet">عرض المحفظة</button>
     </div>
 
+    ${role === 'courier' && S.data.penalty ? `<div class="card" style="border-color:#e5b4b4;background:#fdf3f3">
+      <div class="card-head"><span class="card-title">حسابك ${
+        S.data.penalty.penalty_type === 'ban' ? 'محظور' : S.data.penalty.penalty_type === 'suspend' ? 'موقوف' : 'عليه إنذار'
+      }</span><span class="chip red">${
+        S.data.penalty.penalty_type === 'suspend' && S.data.penalty.penalty_until
+          ? 'لحد ' + S.data.penalty.penalty_until.slice(0, 10)
+          : S.data.penalty.penalty_type === 'ban'
+            ? 'لحد ما المدير يقرر'
+            : 'إنذار'
+      }</span></div>
+      <div class="kv"><span>السبب</span><b>${S.data.penalty.penalty_reason || '—'}</b></div>
+      <span class="hint">مفيش خصم مالي (قرار ٣٨). لو عندك اعتراض كلّم الدعم.</span>
+    </div>` : ''}
+
     ${role === 'merchant' ? merchantVerifyCard() : ''}
 
     ${profileCard(role)}
@@ -2554,6 +2568,11 @@ function renderSupport() {
       <button class="chip-btn ${supportTab === 'docs' ? 'on' : ''}" data-stab="docs">التوثيق</button>
       <button class="chip-btn ${supportTab === 'disputes' ? 'on' : ''}" data-stab="disputes">النزاعات</button>
       <button class="chip-btn ${supportTab === 'finance' ? 'on' : ''}" data-stab="finance">المالية</button>
+      <button class="chip-btn ${supportTab === 'reports' ? 'on' : ''}" data-stab="reports">التقارير</button>
+      <button class="chip-btn ${supportTab === 'settings' ? 'on' : ''}" data-stab="settings">الإعدادات</button>
+      <button class="chip-btn ${supportTab === 'broadcast' ? 'on' : ''}" data-stab="broadcast">البث</button>
+      <button class="chip-btn ${supportTab === 'users' ? 'on' : ''}" data-stab="users">المستخدمون</button>
+      <button class="chip-btn ${supportTab === 'audit' ? 'on' : ''}" data-stab="audit">سجل التدقيق</button>
     </div>`;
   if (courierFile) return renderCourierFile(root, tabs);
   if (supportOrder) return renderSupportOrder(root, tabs);
@@ -2564,6 +2583,11 @@ function renderSupport() {
   if (supportTab === 'disputes' && disputeOpen) return renderSupportDisputeDetail(root, tabs);
   if (supportTab === 'disputes') return renderSupportDisputes(root, tabs);
   if (supportTab === 'finance') return renderSupportFinance(root, tabs);
+  if (supportTab === 'reports') return renderSupportReports(root, tabs);
+  if (supportTab === 'settings') return renderSupportSettings(root, tabs);
+  if (supportTab === 'broadcast') return renderSupportBroadcast(root, tabs);
+  if (supportTab === 'users') return renderSupportUsers(root, tabs);
+  if (supportTab === 'audit') return renderSupportAudit(root, tabs);
   const q = S.data.supportQueue;
   const rows = q.length
     ? q
@@ -2602,6 +2626,11 @@ function renderSupport() {
       courierFile = null;
       if (supportTab === 'docs') loadDocs();
       else if (supportTab === 'finance') loadFinance();
+      else if (supportTab === 'reports') loadReports();
+      else if (supportTab === 'settings') loadPlatformSettings();
+      else if (supportTab === 'users') loadAdminUsers();
+      else if (supportTab === 'audit') loadAudit();
+      else if (supportTab === 'broadcast') renderSupport();
       else renderSupport();
     })
   );
@@ -2757,6 +2786,11 @@ function bindSupportTabs(root) {
       courierFile = null;
       if (supportTab === 'docs') loadDocs();
       else if (supportTab === 'finance') loadFinance();
+      else if (supportTab === 'reports') loadReports();
+      else if (supportTab === 'settings') loadPlatformSettings();
+      else if (supportTab === 'users') loadAdminUsers();
+      else if (supportTab === 'audit') loadAudit();
+      else if (supportTab === 'broadcast') renderSupport();
       else renderSupport();
     })
   );
@@ -2915,6 +2949,11 @@ function renderSupportDocs(root, tabs) {
       courierFile = null;
       if (supportTab === 'docs') loadDocs();
       else if (supportTab === 'finance') loadFinance();
+      else if (supportTab === 'reports') loadReports();
+      else if (supportTab === 'settings') loadPlatformSettings();
+      else if (supportTab === 'users') loadAdminUsers();
+      else if (supportTab === 'audit') loadAudit();
+      else if (supportTab === 'broadcast') renderSupport();
       else renderSupport();
     })
   );
@@ -2997,6 +3036,11 @@ function renderSupportDocDetail(root, tabs) {
       courierFile = null;
       if (supportTab === 'docs') loadDocs();
       else if (supportTab === 'finance') loadFinance();
+      else if (supportTab === 'reports') loadReports();
+      else if (supportTab === 'settings') loadPlatformSettings();
+      else if (supportTab === 'users') loadAdminUsers();
+      else if (supportTab === 'audit') loadAudit();
+      else if (supportTab === 'broadcast') renderSupport();
       else renderSupport();
     })
   );
@@ -3475,12 +3519,13 @@ function renderSupportOrder(root, tabs) {
 let financeScope = 'all';
 let financeData = null;
 let financeAccount = null;
+let financePeriod = '30';
 let courierFile = null;
 let courierFileTab = 'money';
 
 async function loadFinance() {
   try {
-    let q = '/api/support/finance?scope=' + financeScope;
+    let q = '/api/support/finance?scope=' + financeScope + '&period=' + financePeriod;
     if (financeScope === 'account' && financeAccount) q += `&account_type=${financeAccount.type}&account=${financeAccount.id}`;
     financeData = await api(q);
   } catch (e) {
@@ -3566,7 +3611,9 @@ function renderSupportFinance(root, tabs) {
         ${financeBlock('كاش في الطريق', d.blocks.cash_in_transit)}
       </div>
       <div class="chip-grid" style="margin:10px 0">
-        <a class="chip-btn" href="/api/support/finance.csv?scope=${financeScope}" download>تصدير CSV</a>
+        <button class="chip-btn ${financePeriod === '30' ? 'on' : ''}" data-fperiod="30">آخر ٣٠ يوم</button>
+        <button class="chip-btn ${financePeriod === 'all' ? 'on' : ''}" data-fperiod="all">الكل</button>
+        <a class="chip-btn" href="/api/support/finance.csv?scope=${financeScope}&period=${financePeriod}" download>تصدير CSV</a>
       </div>
       ${financeScope === 'account' ? accountPick : ''}
       ${financeScope === 'merchants' ? merchantRows : ''}
@@ -3577,6 +3624,12 @@ function renderSupportFinance(root, tabs) {
   root.querySelectorAll('[data-fscope]').forEach((n) =>
     n.addEventListener('click', () => {
       financeScope = n.dataset.fscope;
+      loadFinance();
+    })
+  );
+  root.querySelectorAll('[data-fperiod]').forEach((n) =>
+    n.addEventListener('click', () => {
+      financePeriod = n.dataset.fperiod;
       loadFinance();
     })
   );
@@ -3671,4 +3724,282 @@ function renderCourierFile(root, tabs) {
       courierFile = null;
       renderSupport();
     });
+}
+
+// ---------------------------------------------------------------- A17 التقارير · A12 الإعدادات · A14 البث · A15 المستخدمون · A16 التدقيق
+let reportsData = null;
+let platformSettings = null;
+let adminUsers = null;
+let auditEntries = null;
+let broadcastDraft = { title: '', body: '', audience: 'merchants', area: '', user_id: '', send_at: '' };
+
+async function loadReports() {
+  try { reportsData = await api('/api/support/reports'); } catch (e) { reportsData = null; }
+  renderSupport();
+}
+async function loadPlatformSettings() {
+  try { platformSettings = (await api('/api/support/settings')).settings; } catch (e) { platformSettings = null; }
+  renderSupport();
+}
+async function loadAdminUsers() {
+  try { adminUsers = (await api('/api/support/users')).users; } catch (e) { adminUsers = null; }
+  renderSupport();
+}
+async function loadAudit() {
+  try { auditEntries = (await api('/api/support/audit')).entries; } catch (e) { auditEntries = null; }
+  renderSupport();
+}
+
+const SETTING_LABELS = {
+  wallet_enabled: 'إظهار المحفظة',
+  guarantee_enabled: 'الضمان',
+  courier_docs_before_offers: 'توثيق المندوب قبل العرض',
+  identity_verification: 'توثيق الهوية',
+};
+
+function supportPage(tabs, title, sub, inner) {
+  return `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">دعم</span>
+    </header>
+    <div class="body">
+      ${tabs}
+      <h2 class="page-title">${title}</h2>
+      <p class="page-sub">${sub}</p>
+      ${inner}
+    </div>`;
+}
+
+// A17 — التقارير: أرقام تشغيلية مش رسوم (قرار ٩٢)
+function renderSupportReports(root, tabs) {
+  const r = reportsData;
+  if (!r) {
+    root.innerHTML = supportPage(tabs, 'التقارير', 'أرقام تشغيلية — من غير رسوم.', '<div class="empty">' + ICON.empty + '<div>مفيش بيانات.</div></div>');
+    bindSupportTabs(root);
+    return;
+  }
+  const row = (l, v) => `<div class="kv"><span>${l}</span><b>${v}</b></div>`;
+  root.innerHTML = supportPage(
+    tabs,
+    'التقارير',
+    'أرقام تشغيلية مش رسوم (قرار ٩٢).',
+    `<div class="card">
+      ${row('طلبات النهارده', ar(r.today_orders))}
+      ${row('إجمالي الطلبات', ar(r.total_orders))}
+      ${row('متوسط وقت التوصيل', `${r.avg_delivery_hours} ساعة`)}
+      ${row('نسبة الإلغاء', `${r.cancel_rate}%`)}
+      ${row('مرتجعة', ar(r.returned))}
+      ${row('مكتملة', ar(r.completed))}
+    </div>
+    <div class="card">
+      ${row('GMV (أجرة الأوردرات المكتملة)', money(r.gmv))}
+      ${row('الكاش اللي اتحصّل', money(r.cash_in_transit))}
+      ${row('تأكيد بالكود', ar(r.confirmed_by_code))}
+      ${row('تأكيد يدوي من الدعم', ar(r.confirmed_manual))}
+      <span class="hint">التأكيد اليدوي بيتحسب «بدون كود» (قرار ١١٠).</span>
+    </div>
+    <div class="card">
+      <div class="card-head"><span class="card-title">أداء المناديب</span></div>
+      ${r.couriers
+        .map(
+          (c) =>
+            `<div class="kv"><span>${c.name}</span><b>${ar(c.completed)} مكتمل · ${ar(c.returned)} مرتجع · ${money(c.earnings)}</b></div>`
+        )
+        .join('')}
+    </div>`
+  );
+  bindSupportTabs(root);
+}
+
+// A12 — إعدادات المنصة (قرارات ٩٨/٩٩/١٠٠/١٠٦/١٨٥)
+function renderSupportSettings(root, tabs) {
+  const list = platformSettings || [];
+  const rows = list
+    .map((st) => {
+      const on = st.value === '1';
+      const scheduled = st.apply_mode === 'scheduled' && st.apply_at && new Date(st.apply_at).getTime() > Date.now();
+      return `<div class="card">
+        <div class="card-head"><span class="card-title">${SETTING_LABELS[st.key] || st.key}</span>
+          <span class="chip ${on && !scheduled ? 'green' : ''}">${on ? (scheduled ? 'هيتفعّل في ' + st.apply_at.slice(0, 10) : 'مفتوح') : 'مقفول'}</span></div>
+        <div class="kv"><span>التعديل</span><b>${st.apply_mode === 'scheduled' ? 'بوقت محدد' : 'فورًا'}</b></div>
+        <div class="kv"><span>آخر تعديل</span><b dir="ltr">${(st.updated_at || '').slice(0, 16).replace('T', ' ')} · ${st.updated_by || ''}</b></div>
+        <div style="display:flex;gap:6px;margin-top:8px">
+          <button class="btn small" data-set-toggle="${st.key}" data-value="${on ? '0' : '1'}">${on ? 'اقفله' : 'افتحه'}</button>
+          <button class="btn ghost small" data-set-later="${st.key}" data-value="${on ? '0' : '1'}">طبّقه بوقت</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+  root.innerHTML = supportPage(
+    tabs,
+    'إعدادات المنصة',
+    'كل تعديل بيتسجل في سجل التدقيق بالوقت (قرار ٩٢/١٨٥).',
+    rows || '<div class="empty">' + ICON.empty + '<div>مفيش إعدادات.</div></div>'
+  );
+  bindSupportTabs(root);
+  root.querySelectorAll('[data-set-toggle]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      try {
+        await api('/api/support/settings', { key: n.dataset.setToggle, value: n.dataset.value, apply_mode: 'now' }, 'PATCH');
+        await loadPlatformSettings();
+        toast('الإعداد اتغير واتسجل في التدقيق');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
+  root.querySelectorAll('[data-set-later]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const when = prompt('وقت التطبيق (YYYY-MM-DDTHH:MM)');
+      if (!when) return;
+      try {
+        await api('/api/support/settings', { key: n.dataset.setLater, value: n.dataset.value, apply_mode: 'scheduled', apply_at: when }, 'PATCH');
+        await loadPlatformSettings();
+        toast('الإعداد اتجدول');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
+}
+
+// A14 — الإشعارات والبث (قرار ١٣٦)
+function renderSupportBroadcast(root, tabs) {
+  const d = broadcastDraft;
+  const audiences = [
+    ['merchants', 'كل التجار'],
+    ['couriers', 'كل المناديب'],
+    ['area', 'منطقة'],
+    ['user', 'مستخدم واحد'],
+  ];
+  root.innerHTML = supportPage(
+    tabs,
+    'الإشعارات والبث',
+    'المدير بس اللي يبعت · العنوان لحد ٦٠ حرف والنص لحد ٣٠٠ · معاينة إجبارية قبل الإرسال (قرار ١٣٦).',
+    `<div class="card">
+      <div class="field"><label>العنوان (${d.title.length}/60)</label><input id="bcTitle" value="${d.title}" maxlength="60" /></div>
+      <div class="field" style="margin-top:8px"><label>النص (${d.body.length}/300)</label><textarea id="bcBody" maxlength="300">${d.body}</textarea></div>
+      <div class="field" style="margin-top:8px"><label>الجمهور</label>
+        <select id="bcAudience">${audiences.map(([k, l]) => `<option value="${k}" ${d.audience === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      </div>
+      <div class="field" style="margin-top:8px"><label>وقت الإرسال (اختياري)</label><input id="bcWhen" value="${d.send_at}" placeholder="2026-12-20T10:00" dir="ltr" /></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span class="card-title">المعاينة</span><span class="chip">زي ما المستقبل هيشوفها</span></div>
+      <div class="chat-bubble" style="max-width:100%"><b>${d.title || 'العنوان'}</b><div style="margin-top:4px">${d.body || 'النص'}</div></div>
+    </div>
+    <button class="btn" id="bcSend">ابعت البث</button>`
+  );
+  bindSupportTabs(root);
+  const sync = () => {
+    d.title = root.querySelector('#bcTitle').value;
+    d.body = root.querySelector('#bcBody').value;
+    d.audience = root.querySelector('#bcAudience').value;
+    d.send_at = root.querySelector('#bcWhen').value;
+    renderSupportBroadcast(root, tabs);
+  };
+  ['#bcTitle', '#bcBody', '#bcAudience', '#bcWhen'].forEach((sel) => {
+    const n = root.querySelector(sel);
+    if (n) n.addEventListener('change', sync);
+  });
+  const t = root.querySelector('#bcTitle');
+  const bo = root.querySelector('#bcBody');
+  if (t) t.addEventListener('input', () => (d.title = t.value));
+  if (bo) bo.addEventListener('input', () => (d.body = bo.value));
+  const send = root.querySelector('#bcSend');
+  if (send)
+    send.addEventListener('click', async () => {
+      try {
+        const r = await api('/api/support/broadcast', {
+          title: d.title,
+          body: d.body,
+          audience: d.audience,
+          send_at: d.send_at || undefined,
+        });
+        toast(`البث اتبعت لـ ${r.recipients} مستخدم`);
+        broadcastDraft = { title: '', body: '', audience: 'merchants', area: '', user_id: '', send_at: '' };
+        renderSupportBroadcast(root, tabs);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+}
+
+// A15 — المستخدمون والأدوار (قرار ١٣٧)
+function renderSupportUsers(root, tabs) {
+  const list = adminUsers || [];
+  const rows = list
+    .map((u) => {
+      const pen = u.penalty_type
+        ? `<span class="chip red">${u.penalty_type === 'ban' ? 'محظور' : u.penalty_type === 'suspend' ? 'موقوف' : 'إنذار'}</span>`
+        : '';
+      return `<div class="card">
+        <div class="card-head"><b style="font-size:12px">${u.name}</b><span style="display:flex;gap:4px">${pen}<span class="chip">${u.role === 'merchant' ? 'تاجر' : u.role === 'courier' ? 'مندوب' : 'دعم'}</span></span></div>
+        <div class="kv"><span>الموبايل</span><b dir="ltr">${u.phone}</b></div>
+        <div class="kv"><span>الحالة</span><b>${u.status}</b></div>
+        ${u.admin_role ? `<div class="kv"><span>الدور الإداري</span><b>${u.admin_role === 'manager' ? 'مدير' : 'دعم فني'}</b></div>` : ''}
+        ${u.penalty_reason ? `<div class="kv"><span>سبب العقوبة</span><b>${u.penalty_reason}</b></div>` : ''}
+      </div>`;
+    })
+    .join('');
+  root.innerHTML = supportPage(
+    tabs,
+    'المستخدمون والأدوار',
+    'المدير بس بيعمل حسابات الأدمن · مفيش حذف في v1 (قرار ١٣٧).',
+    `<div class="card">
+      <div class="card-head"><span class="card-title">حساب أدمن جديد</span></div>
+      <div class="field"><label>الاسم</label><input id="nuName" /></div>
+      <div class="field" style="margin-top:8px"><label>الموبايل</label><input id="nuPhone" dir="ltr" /></div>
+      <div class="field" style="margin-top:8px"><label>كلمة السر</label><input id="nuPass" type="password" /></div>
+      <div class="field" style="margin-top:8px"><label>الدور</label>
+        <select id="nuRole"><option value="support">دعم فني</option><option value="manager">مدير</option></select>
+      </div>
+      <button class="btn" style="margin-top:9px" id="nuCreate">إنشاء الحساب</button>
+    </div>
+    ${rows || '<div class="empty">' + ICON.empty + '<div>مفيش مستخدمين.</div></div>'}`
+  );
+  bindSupportTabs(root);
+  const btn = root.querySelector('#nuCreate');
+  if (btn)
+    btn.addEventListener('click', async () => {
+      try {
+        await api('/api/support/users', {
+          role: 'manager',
+          name: root.querySelector('#nuName').value,
+          phone: root.querySelector('#nuPhone').value,
+          password: root.querySelector('#nuPass').value,
+          admin_role: root.querySelector('#nuRole').value,
+        });
+        await loadAdminUsers();
+        toast('حساب الأدمن اتعمل');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+}
+
+// A16 — سجل التدقيق (قرار ٩٢)
+function renderSupportAudit(root, tabs) {
+  const list = auditEntries || [];
+  const rows = list
+    .map(
+      (e) => `<div class="card">
+      <div class="card-head"><b style="font-size:12px">${e.action}</b><span class="chip">${(e.at || '').slice(0, 16).replace('T', ' ')}</span></div>
+      <div class="kv"><span>المنفّذ</span><b>${e.actor}</b></div>
+      ${e.target_type ? `<div class="kv"><span>الهدف</span><b>${e.target_type} #${e.target_id || ''}</b></div>` : ''}
+      ${e.before_value ? `<div class="kv"><span>قبل</span><b style="max-width:200px;text-align:left;direction:ltr">${e.before_value}</b></div>` : ''}
+      ${e.after_value ? `<div class="kv"><span>بعد</span><b style="max-width:200px;text-align:left;direction:ltr">${e.after_value}</b></div>` : ''}
+      ${e.note ? `<span class="hint">${e.note}</span>` : ''}
+    </div>`
+    )
+    .join('');
+  root.innerHTML = supportPage(
+    tabs,
+    'سجل التدقيق',
+    'الإجراءات الإدارية بس — بالأسماء والقيمة قبل وبعد والوقت (قرار ٩٢).',
+    rows || '<div class="empty">' + ICON.empty + '<div>مفيش إجراءات مسجلة لسه.</div></div>'
+  );
+  bindSupportTabs(root);
 }
