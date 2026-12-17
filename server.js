@@ -205,9 +205,11 @@ function ensurePlatformSettings() {
     updated_at TEXT NOT NULL,
     updated_by TEXT
   )`).run();
-  // المفاتيح الأربعة (قرارات ٩٨/٩٩/١٠٠/١٠٦) — كلها مقفولة عند الإطلاق
+  // المفاتيح الأربعة (قرارات ٩٨/٩٩/١٠٠/١٠٦).
+  // ملاحظة ديمو: المحفظة مفتوحة هنا عشان تبان في العرض (الوثيقة بتقول مقفولة عند الإطلاق)
+  // — المفتاح شغّال: قفله من «إعدادات المنصة» بيشيل مدخل المحفظة من واجهة الطرفين.
   const defaults = [
-    ['wallet_enabled', '0'],
+    ['wallet_enabled', '1'],
     ['guarantee_enabled', '0'],
     ['courier_docs_before_offers', '0'],
     ['identity_verification', '0'],
@@ -665,6 +667,8 @@ function bootstrap(user) {
     myOffers,
     profiles,
     myWithdrawals: user ? db.prepare(`SELECT * FROM withdrawals WHERE user_id = ? ORDER BY id DESC LIMIT 10`).all(user.id) : [],
+    // مفاتيح المنصة اللي الواجهة بتتصرف عليها (قرار ٩٨)
+    flags: { wallet_enabled: settingOn('wallet_enabled'), guarantee_enabled: settingOn('guarantee_enabled') },
     tickets,
     courierTicket,
     noCodeWatch: noCodeWatch(),
@@ -1173,7 +1177,10 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && /^\/api\/support\/withdrawals\/\d+\/decide$/.test(url.pathname)) {
     const me = auth.currentUser(req);
-    if (!me || (me.role !== 'support' && me.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+    // الصرف فلوس — للمدير بس
+    if (!me || (me.role !== 'manager' && me.admin_role !== 'manager')) {
+      return sendJson(res, 403, { error: 'صرف طلبات السحب للمدير بس (قرار ٣٧/١٧١)' });
+    }
     const wid = Number(url.pathname.split('/')[4]);
     const wr = db.prepare(`SELECT * FROM withdrawals WHERE id = ?`).get(wid);
     if (!wr) return sendJson(res, 404, { error: 'الطلب مش موجود' });
@@ -1206,7 +1213,10 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && /^\/api\/support\/users\/\d+\/adjust$/.test(url.pathname)) {
     const me = auth.currentUser(req);
-    if (!me || (me.role !== 'support' && me.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+    // قرار ٣٧/١٧١: الصلاحيات المالية للمدير بس
+    if (!me || (me.role !== 'manager' && me.admin_role !== 'manager')) {
+      return sendJson(res, 403, { error: 'التعديل المالي على الحسابات للمدير بس (قرار ٣٧/١٧١)' });
+    }
     const uid = Number(url.pathname.split('/')[4]);
     const target = db.prepare(`SELECT * FROM users WHERE id = ?`).get(uid);
     if (!target) return sendJson(res, 404, { error: 'المستخدم مش موجود' });
@@ -1695,6 +1705,8 @@ async function handleApi(req, res, url) {
       }
       db.prepare(`UPDATE orders SET status = 'assigned', courier_id = ?, agreed_price = suggested_price, accepted_at = ? WHERE id = ?`)
         .run(acceptor, nowIso(), id);
+      // قرار ٧٧: الأوردر المضمون بيحجز قيمة الطرد من محفظة المندوب وقت التعيين
+      offers.lockGuarantee({ ...order, courier_id: acceptor });
       // قرار ٦٧: أول قبول يسحب باقي العروض
       db.prepare(`UPDATE offers SET status = 'withdrawn', decided_at = ? WHERE order_id = ? AND status = 'pending'`).run(nowIso(), id);
       logEvent(id, 'accepted', 'courier', `المندوب محمد سيد قبل الأوردر بالسعر المقترح ${order.suggested_price} ج`);

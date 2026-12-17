@@ -320,4 +320,4 @@ async function handle(req, res, url, readBody, sendJson) {
   return null;
 }
 
-module.exports = { handle, offersForOrder, openOfferFor };
+module.exports = { handle, offersForOrder, openOfferFor, lockGuarantee };

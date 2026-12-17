@@ -2,6 +2,8 @@
 /* توصيلة — واجهة الشريحة الأولى (تاجر / مندوب / دعم) */
 
 const AR = '٠١٢٣٤٥٦٧٨٩';
+// قرار ٣٧/١٧١: الصلاحيات المالية للمدير بس — الواجهة بتتبع نفس قاعدة السيرفر
+const isManager = () => !!(S && S.me && (S.me.role === 'manager' || S.me.admin_role === 'manager'));
 const ar = (v) => (v === null || v === undefined || v === '' ? '—' : String(v).replace(/[0-9]/g, (d) => AR[+d]));
 // أرقام عربي-هندي مع فاصلة عشرية عربية (٣٫٥ بدل 3.5)
 const arNum = (v) => ar(String(v)).replace('.', '٫');
@@ -217,6 +219,7 @@ function renderMerchant() {
   else if (v === 'review') html = merchantReview();
   else if (v === 'published') html = merchantPublished();
   else if (v === 'detail') html = merchantDetail();
+  else if (v === 'wallet' && !(S.data && S.data.flags && S.data.flags.wallet_enabled)) html = accountScreen('merchant');
   else if (v === 'wallet') html = merchantWallet();
   else if (v === 'account') html = accountScreen('merchant');
   else if (v === 'verify') html = merchantVerify();
@@ -1331,6 +1334,7 @@ function renderCourier() {
   else if (v === 'mine') html = courierMine();
   else if (v === 'offers') html = courierOffers();
   else if (v === 'chat') html = chatScreen('courier');
+  else if (v === 'wallet' && !(S.data && S.data.flags && S.data.flags.wallet_enabled)) html = accountScreen('courier');
   else if (v === 'wallet') html = courierWallet();
   else if (v === 'account') html = accountScreen('courier');
   else if (v === 'notifications') html = notificationsView('courier');
@@ -1885,7 +1889,7 @@ function accountScreen(role) {
       <div class="card-head"><span class="card-title">المحفظة</span><span class="chip">${role === 'merchant' ? 'تاجر' : 'مندوب'}</span></div>
       <div style="font-size:22px;font-weight:900">${w ? money(w.balance) : '—'}</div>
       ${w && Number(w.locked) > 0 ? `<div class="kv"><span>محجوز لضمانات شغّالة</span><b>${money(w.locked)}</b></div>` : ''}
-      <button class="btn ghost small" style="margin-top:8px" data-goto="wallet">عرض المحفظة</button>
+      ${S.data && S.data.flags && S.data.flags.wallet_enabled ? `<button class="btn ghost small" style="margin-top:8px" data-goto="wallet">عرض المحفظة</button>` : ''}
     </div>
 
     ${S.data.penalty ? `<div class="card" style="border-color:#e5b4b4;background:#fdf3f3">
@@ -3331,12 +3335,12 @@ async function renderSupportWithdrawals(root, tabs) {
         <div class="kv"><span>وقت الطلب</span><b>${timeOf(x.requested_at)}</b></div>
         ${
           x.status === 'pending'
-            ? `<div class="field" style="margin-top:8px"><label>ملاحظة القرار <span class="req">*</span></label>
+            ? `${isManager() ? '' : '<div class="notice">صرف طلبات السحب للمدير بس (قرار ٣٧/١٧١).</div>'}<div class="field" style="margin-top:8px" ${isManager() ? '' : 'hidden'}><label>ملاحظة القرار <span class="req">*</span></label>
                  <input id="wdn-${x.id}" placeholder="مثال: اتحول على المحفظة" /></div>
-               <div class="row2" style="margin-top:6px">
+               ${isManager() ? `<div class="row2" style="margin-top:6px">
                  <button class="btn small" data-wd="${x.id}" data-approve="1">موافقة وصرف</button>
                  <button class="btn ghost small" data-wd="${x.id}" data-approve="0">رفض</button>
-               </div>`
+               </div>` : ''}`
             : x.note
               ? `<div class="kv"><span>ملاحظة</span><b>${x.note}</b></div>`
               : ''
@@ -4453,7 +4457,7 @@ function renderSupportSettings(root, tabs) {
         <div class="card-head"><span class="card-title">${SETTING_LABELS[st.key] || st.key}</span>
           <span class="chip ${on && !scheduled ? 'green' : ''}">${on ? (scheduled ? 'هيتفعّل في ' + st.apply_at.slice(0, 10) : 'مفتوح') : 'مقفول'}</span></div>
         <div class="kv"><span>التعديل</span><b>${st.apply_mode === 'scheduled' ? 'بوقت محدد' : 'فورًا'}</b></div>
-        <div class="kv"><span>آخر تعديل</span><b dir="ltr">${(st.updated_at || '').slice(0, 16).replace('T', ' ')} · ${st.updated_by || ''}</b></div>
+        <div class="kv"><span>آخر تعديل</span><b>${st.updated_at ? ar(new Date(st.updated_at).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : '—'} · ${st.updated_by || '—'}</b></div>
         <div style="display:flex;gap:6px;margin-top:8px">
           <button class="btn small" data-set-toggle="${st.key}" data-value="${on ? '0' : '1'}">${on ? 'اقفله' : 'افتحه'}</button>
           <button class="btn ghost small" data-set-later="${st.key}" data-value="${on ? '0' : '1'}">طبّقه بوقت</button>
@@ -4573,7 +4577,7 @@ function renderSupportUsers(root, tabs) {
         ${u.admin_role ? `<div class="kv"><span>الدور الإداري</span><b>${u.admin_role === 'manager' ? 'مدير' : 'دعم فني'}</b></div>` : ''}
         ${u.penalty_reason ? `<div class="kv"><span>سبب العقوبة</span><b>${u.penalty_reason}</b></div>` : ''}
         ${
-          u.role === 'merchant' || u.role === 'courier'
+          (u.role === 'merchant' || u.role === 'courier') && isManager()
             ? `<button class="btn ghost small" style="width:100%;margin-top:8px" data-adjust="${u.id}">تعديل الرصيد يدويًا</button>
                <div id="adj-${u.id}" hidden style="margin-top:8px">
                  <div class="row2">
@@ -4592,7 +4596,7 @@ function renderSupportUsers(root, tabs) {
     tabs,
     'المستخدمون والأدوار',
     'المدير بس بيعمل حسابات الأدمن · مفيش حذف في v1 (قرار ١٣٧).',
-    `<div class="card">
+    `${isManager() ? `<div class="card">
       <div class="card-head"><span class="card-title">حساب أدمن جديد</span></div>
       <div class="field"><label>الاسم</label><input id="nuName" /></div>
       <div class="field" style="margin-top:8px"><label>الموبايل</label><input id="nuPhone" dir="ltr" /></div>
@@ -4601,7 +4605,7 @@ function renderSupportUsers(root, tabs) {
         <select id="nuRole"><option value="support">دعم فني</option><option value="manager">مدير</option></select>
       </div>
       <button class="btn" style="margin-top:9px" id="nuCreate">إنشاء الحساب</button>
-    </div>
+    </div>` : '<div class="notice">إنشاء حسابات الأدمن بيعمله المدير بس (قرار ١٣٧).</div>'}
     ${rows || '<div class="empty">' + ICON.empty + '<div>مفيش مستخدمين.</div></div>'}`
   );
   bindSupportTabs(root);
