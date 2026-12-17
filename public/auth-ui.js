@@ -46,7 +46,7 @@ function renderAuth() {
     html = authShell(`
       <h2 class="auth-title">تسجيل الدخول — ${roleLabel}</h2>
       <p class="auth-sub">برقم الموبايل وكلمة السر (قرار ٢٢).</p>
-      <div class="field"><label>رقم الموبايل</label><input id="aPhone" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx" value="${AUTH.form.aPhone || AUTH.phone || ''}" /></div>
+      <div class="field"><label>رقم الموبايل</label><input id="aPhone" dir="ltr" inputmode="tel" autocomplete="off" placeholder="01xxxxxxxxx" value="${AUTH.form.aPhone || ''}" /></div>
       <div class="field"><label>كلمة السر</label><input id="aPass" type="password" placeholder="••••••" /></div>
       <div class="auth-actions">
         <button class="btn" id="aLogin">دخول</button>
@@ -84,7 +84,7 @@ function renderAuth() {
     html = authShell(`
       <h2 class="auth-title">نسيت كلمة السر</h2>
       <p class="auth-sub">اكتب رقمك وهنبعت كود على واتساب.</p>
-      <div class="field"><label>رقم الموبايل</label><input id="fPhone" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx" value="${AUTH.form.aPhone || AUTH.phone || ''}" /></div>
+      <div class="field"><label>رقم الموبايل</label><input id="fPhone" dir="ltr" inputmode="tel" autocomplete="off" placeholder="01xxxxxxxxx" value="${AUTH.form.fPhone || ''}" /></div>
       <div class="auth-actions"><button class="btn" id="fSend">ابعت الكود</button></div>
     `);
   } else if (AUTH.mode === 'reset') {
@@ -294,6 +294,7 @@ function bindAuth() {
     S.me = null;
     AUTH.mode = 'login';
     AUTH.form = {};
+    AUTH.phone = null;
     renderAuth();
   });
   on('aRetry', 'click', () => {

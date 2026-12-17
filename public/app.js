@@ -168,6 +168,8 @@ function renderMerchant() {
   else if (v === 'terms') html = staticPage('merchant', 'terms');
   root.innerHTML = html;
   bindMerchant(root);
+  if (v === 'detail' && S.merchant.orderId) watchDetail('merchant', S.merchant.orderId);
+  else stopDetailPoll();
 }
 
 function shell(inner, activeTab) {
@@ -853,6 +855,8 @@ function renderCourier() {
   else if (v === 'terms') html = staticPage('courier', 'terms');
   root.innerHTML = html;
   bindCourier(root);
+  if (v === 'detail' && S.courier.orderId) watchDetail('courier', S.courier.orderId);
+  else stopDetailPoll();
 }
 
 function courierShell(inner, active) {
@@ -1711,6 +1715,8 @@ function showRole(role) {
 
   if (!role) {
     S.role = null;
+    AUTH.form = {};
+    AUTH.phone = null;
     picker.hidden = false;
     stage.hidden = true;
     bar.hidden = true;
@@ -1724,7 +1730,9 @@ function showRole(role) {
 
   AUTH.role = role;
   AUTH.form = {};
-  if (S.me && S.me.role === role) return showStageForRole(role);
+  AUTH.phone = null;
+  // بنعدي على نفس بوابة afterLogin عشان المندوب غير الموثّق/المرفوض يفضل على شاشته
+  if (S.me && S.me.role === role) return afterLogin();
   picker.hidden = true;
   stage.hidden = true;
   bar.hidden = true;
@@ -1856,6 +1864,36 @@ function renderSupportDocs(root, tabs) {
 
 
 // ---------------------------------------------------------------- العروض (شريحة ٣)
+let detailPollTimer = null;
+function stopDetailPoll() {
+  if (detailPollTimer) {
+    clearInterval(detailPollTimer);
+    detailPollTimer = null;
+  }
+}
+
+// شاشة تفاصيل الأوردر بتعيد سحب العروض كل ١٠ ثواني وبعد أي re-render،
+// عشان العرض المضاد يظهر من غير إعادة تحميل الصفحة (قرار ٧٣ بيتكلم عن القوايم بس).
+function watchDetail(role, orderId) {
+  stopDetailPoll();
+  const mine = () => (role === 'courier' ? S.courier.offers || [] : S.merchant.offers || []);
+  const onDetail = () =>
+    role === 'courier'
+      ? S.courier.view === 'detail' && S.courier.orderId === orderId
+      : S.merchant.view === 'detail' && S.merchant.orderId === orderId;
+  const tick = async () => {
+    if (!onDetail()) return stopDetailPoll();
+    const before = JSON.stringify(mine());
+    await loadOffers(orderId, role);
+    if (JSON.stringify(mine()) !== before && onDetail()) {
+      if (role === 'courier') renderCourier();
+      else renderMerchant();
+    }
+  };
+  tick();
+  detailPollTimer = setInterval(tick, 10000);
+}
+
 async function loadOffers(orderId, who) {
   try {
     const r = await api(`/api/orders/${orderId}/offers`);
