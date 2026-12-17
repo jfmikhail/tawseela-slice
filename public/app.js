@@ -187,6 +187,7 @@ function renderMerchant() {
   else if (v === 'wallet') html = merchantWallet();
   else if (v === 'account') html = accountScreen('merchant');
   else if (v === 'verify') html = merchantVerify();
+  else if (v === 'addresses') html = merchantAddressBook();
   else if (v === 'chat') html = chatScreen('merchant');
   else if (v === 'notifications') html = notificationsView('merchant');
   else if (v === 'faq') html = staticPage('merchant', 'faq');
@@ -194,6 +195,7 @@ function renderMerchant() {
   root.innerHTML = html;
   bindMerchant(root);
   if (v === 'verify') bindVerify(root);
+  if (v === 'addresses') bindAddressBook(root);
   if (v === 'detail') startOfferTicker();
   else stopOfferTicker();
   if (v === 'detail' && S.merchant.orderId) watchDetail('merchant', S.merchant.orderId);
@@ -997,6 +999,7 @@ function bindMerchant(root) {
         renderMerchant();
       })
     );
+    let showAllCust = false;
     const sc = root.querySelector('#searchCust');
     if (sc)
       sc.addEventListener('input', () => {
@@ -1006,9 +1009,20 @@ function bindMerchant(root) {
         const hits = S.data.customers.filter((c) => c.name.includes(q) || c.phone.includes(q));
         box.innerHTML = hits.length
           ? `<div class="chip-grid" style="margin-top:8px">${hits
+              .slice(0, showAllCust ? hits.length : 6)
               .map((c) => `<button class="chip-btn" data-customer="${c.id}">${c.name}</button>`)
-              .join('')}</div>`
+              .join('')}</div>${
+              hits.length > 6 && !showAllCust
+                ? `<button class="btn ghost small" style="margin-top:6px" id="showAllCust">عرض الكل (${hits.length})</button>`
+                : ''
+            }`
           : `<div class="notice" style="margin-top:8px">مفيش نتيجة — استخدم «إضافة عميل جديد» تحت.</div>`;
+        const showAllBtn = box.querySelector('#showAllCust');
+        if (showAllBtn)
+          showAllBtn.addEventListener('click', () => {
+            showAllCust = true;
+            sc.dispatchEvent(new Event('input'));
+          });
         box.querySelectorAll('[data-customer]').forEach((n) =>
           n.addEventListener('click', () => {
             const c = S.data.customers.find((x) => x.id === Number(n.dataset.customer));
@@ -1512,6 +1526,86 @@ function merchantVerifyCard() {
     </div>`;
 }
 
+// دفتر عناوين التاجر — إضافة/افتراضي/إعادة تسمية/مسح (قرار ٢٠/٢٨)
+function merchantAddressBook() {
+  const list = (S.data && S.data.addresses) || [];
+  const rows = list
+    .map(
+      (a) => `<div class="card">
+      <div class="card-head"><b style="font-size:12px">${a.label}</b>${a.is_default ? '<span class="chip green">افتراضي</span>' : ''}</div>
+      <div class="kv"><span>العنوان</span><b style="max-width:190px;text-align:left">${a.address_text}</b></div>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+        ${a.is_default ? '' : `<button class="btn ghost small" data-addr-default="${a.id}">خليه افتراضي</button>`}
+        <button class="btn ghost small" data-addr-rename="${a.id}" data-label="${a.label}">إعادة تسمية</button>
+        <button class="btn ghost small" data-addr-del="${a.id}">مسح</button>
+      </div>
+    </div>`
+    )
+    .join('');
+  const inner = `
+    <h2 class="page-title">دفتر العناوين</h2>
+    <p class="page-sub">عناوين الاستلام بس — واحد منهم بيبقى الافتراضي في إنشاء الأوردر.</p>
+    ${rows || '<div class="empty">' + ICON.empty + '<div>مفيش عناوين لسه.</div></div>'}
+    <div class="card">
+      <div class="card-head"><span class="card-title">عنوان جديد</span></div>
+      <div class="field"><label>اسم العنوان</label><input id="naLabel" placeholder="المحل — المهندسين" /></div>
+      <div class="field" style="margin-top:8px"><label>العنوان</label><input id="naText" placeholder="شارع، رقم العمارة، علامة مميزة" /></div>
+      <button class="btn" style="margin-top:9px" id="naAdd">أضف العنوان</button>
+    </div>
+    <button class="btn ghost" data-goto="account">رجوع</button>`;
+  return shell(inner, 'account');
+}
+
+function bindAddressBook(root) {
+  const add = root.querySelector('#naAdd');
+  if (add)
+    add.addEventListener('click', async () => {
+      try {
+        await api('/api/addresses', {
+          label: root.querySelector('#naLabel').value,
+          address_text: root.querySelector('#naText').value,
+        });
+        await refresh();
+        S.merchant.view = 'addresses';
+        renderMerchant();
+        toast('العنوان اتضاف');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  root.querySelectorAll('[data-addr-default]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      await api('/api/addresses', { id: Number(n.dataset.addrDefault), is_default: 1 }, 'PATCH');
+      await refresh();
+      S.merchant.view = 'addresses';
+      renderMerchant();
+    })
+  );
+  root.querySelectorAll('[data-addr-rename]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const label = prompt('الاسم الجديد', n.dataset.label);
+      if (!label) return;
+      await api('/api/addresses', { id: Number(n.dataset.addrRename), label }, 'PATCH');
+      await refresh();
+      S.merchant.view = 'addresses';
+      renderMerchant();
+    })
+  );
+  root.querySelectorAll('[data-addr-del]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      try {
+        await api('/api/addresses?id=' + n.dataset.addrDel, undefined, 'DELETE');
+        await refresh();
+        S.merchant.view = 'addresses';
+        renderMerchant();
+        toast('العنوان اتمسح');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
+}
+
 function merchantVerify() {
   const d = S.merchant.doc;
   const dr = S.merchant.docDraft || (S.merchant.docDraft = { shop_name: '', national_id: '', national_id_back: '', selfie: '' });
@@ -1634,6 +1728,12 @@ function accountScreen(role) {
       }</span></div>
       <div class="kv"><span>السبب</span><b>${S.data.penalty.penalty_reason || '—'}</b></div>
       <span class="hint">مفيش خصم مالي (قرار ٣٨). لو عندك اعتراض كلّم الدعم.</span>
+    </div>` : ''}
+
+    ${role === 'merchant' ? `<div class="card">
+      <div class="card-head"><span class="card-title">دفتر العناوين</span><span class="chip">${ar((S.data.addresses || []).length)} عنوان</span></div>
+      <span class="hint">عناوين الاستلام اللي بتظهر في إنشاء الأوردر، وواحد منهم افتراضي.</span>
+      <button class="btn ghost small" style="margin-top:8px" data-goto="addresses">إدارة العناوين</button>
     </div>` : ''}
 
     ${role === 'merchant' ? merchantVerifyCard() : ''}

@@ -994,6 +994,53 @@ async function handleApi(req, res, url) {
     });
   }
 
+  // ---------------------------------------------------------------- دفتر عناوين التاجر (قرار ٢٠/٢٨)
+  if (url.pathname === '/api/addresses') {
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'merchant') return sendJson(res, 401, { error: 'لازم تدخل كتاجر' });
+    const m = auth.merchantOf(me.id);
+    const mid = m ? m.id : 1;
+    if (req.method === 'GET') {
+      return sendJson(res, 200, { addresses: db.prepare(`SELECT * FROM pickup_addresses WHERE merchant_id = ? ORDER BY is_default DESC, id`).all(mid) });
+    }
+    if (req.method === 'POST') {
+      const b = await readBody(req);
+      const label = String(b.label || '').trim();
+      const text = String(b.address_text || '').trim();
+      if (!label || !text) return sendJson(res, 400, { error: 'اسم العنوان والنص مطلوبين' });
+      const row = db
+        .prepare(`INSERT INTO pickup_addresses (merchant_id, label, address_text, is_default, lat, lng) VALUES (?, ?, ?, 0, ?, ?)`)
+        .run(mid, label, text, b.lat || null, b.lng || null);
+      return sendJson(res, 201, { ok: true, id: Number(row.lastInsertRowid) });
+    }
+    if (req.method === 'PATCH') {
+      const b = await readBody(req);
+      const id = Number(b.id);
+      const row = db.prepare(`SELECT * FROM pickup_addresses WHERE id = ? AND merchant_id = ?`).get(id, mid);
+      if (!row) return sendJson(res, 404, { error: 'العنوان مش موجود' });
+      if (b.label !== undefined) db.prepare(`UPDATE pickup_addresses SET label = ? WHERE id = ?`).run(String(b.label).trim(), id);
+      if (b.address_text !== undefined) db.prepare(`UPDATE pickup_addresses SET address_text = ? WHERE id = ?`).run(String(b.address_text).trim(), id);
+      if (b.is_default) {
+        db.prepare(`UPDATE pickup_addresses SET is_default = 0 WHERE merchant_id = ?`).run(mid);
+        db.prepare(`UPDATE pickup_addresses SET is_default = 1 WHERE id = ?`).run(id);
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === 'DELETE') {
+      const id = Number(url.searchParams.get('id'));
+      const row = db.prepare(`SELECT * FROM pickup_addresses WHERE id = ? AND merchant_id = ?`).get(id, mid);
+      if (!row) return sendJson(res, 404, { error: 'العنوان مش موجود' });
+      const count = db.prepare(`SELECT COUNT(*) AS n FROM pickup_addresses WHERE merchant_id = ?`).get(mid).n;
+      if (count <= 1) return sendJson(res, 400, { error: 'لازم يفضل عنوان واحد على الأقل' });
+      db.prepare(`DELETE FROM pickup_addresses WHERE id = ?`).run(id);
+      if (row.is_default) {
+        const first = db.prepare(`SELECT id FROM pickup_addresses WHERE merchant_id = ? ORDER BY id LIMIT 1`).get(mid);
+        if (first) db.prepare(`UPDATE pickup_addresses SET is_default = 1 WHERE id = ?`).run(first.id);
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/support/disputes') {
     const rows = db
       .prepare(`SELECT d.*, o.number FROM disputes d JOIN orders o ON o.id = d.order_id ORDER BY d.status = 'open' DESC, d.id DESC`)
