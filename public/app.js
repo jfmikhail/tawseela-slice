@@ -1313,6 +1313,11 @@ function courierDetail() {
     S.courier.view = 'available';
     return courierAvailable();
   }
+  // لو الأوردر في مرحلة إرجاع، شاشة التفاصيل بتفتح نموذج كود الإرجاع على طول
+  if (o.status === 'returning') {
+    S.courier.view = 'return';
+    return courierReturn();
+  }
   const offers = S.courier.offers || [];
   const mine = offers.filter((x) => x.side === 'courier');
   const open = offers.find((x) => x.status === 'pending') || null;

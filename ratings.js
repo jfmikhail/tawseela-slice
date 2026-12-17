@@ -75,6 +75,19 @@ function profileOf(toRole) {
   };
 }
 
+// متوسط تقييم طرف معيّن (مندوب/تاجر) من التقييمات الظاهرة بس — مصدر واحد للحقيقة
+function ratingFor(toRole, partyId) {
+  if (!partyId) return { avg: null, count: 0 };
+  const col = toRole === 'courier' ? 'courier_id' : 'merchant_id';
+  const rows = db
+    .prepare(
+      `SELECT r.stars FROM ratings r JOIN orders o ON o.id = r.order_id
+       WHERE r.to_role = ? AND r.revealed_at IS NOT NULL AND o.${col} = ?`
+    )
+    .all(toRole, partyId);
+  return aggregate(rows);
+}
+
 function orderState(order, role) {
   // role: 'merchant' | 'courier' | 'recipient'
   reveal(order.id);
@@ -202,4 +215,4 @@ async function handle(req, res, url, readBody, sendJson) {
   return null;
 }
 
-module.exports = { handle, profileOf, reveal, orderState, remind, deadlineOf, windowOpen };
+module.exports = { handle, profileOf, ratingFor, reveal, orderState, remind, deadlineOf, windowOpen };

@@ -5,6 +5,7 @@
 const { db } = require('./db');
 const auth = require('./auth');
 const notifications = require('./notify');
+const ratings = require('./ratings');
 
 const nowIso = () => new Date().toISOString();
 const OFFER_TTL_MIN = 120;
@@ -17,13 +18,19 @@ function expireStale() {
 
 function offersForOrder(orderId) {
   expireStale();
-  return db
+  const rows = db
     .prepare(
-      `SELECT o.*, c.name AS courier_name, c.rating AS courier_rating, c.trips AS courier_trips, c.vehicle AS courier_vehicle
+      `SELECT o.*, c.name AS courier_name, c.trips AS courier_trips, c.vehicle AS courier_vehicle
        FROM offers o LEFT JOIN couriers c ON c.id = o.courier_id
        WHERE o.order_id = ? ORDER BY o.id DESC`
     )
     .all(orderId);
+  // تقييم المندوب من التقييمات الفعلية الظاهرة (مش العمود القديم في جدول المناديب)
+  return rows.map((row) => {
+    if (!row.courier_id) return { ...row, courier_rating: null };
+    const r = ratings.ratingFor('courier', row.courier_id);
+    return { ...row, courier_rating: r.avg, courier_rating_count: r.count };
+  });
 }
 
 function openOfferFor(orderId) {

@@ -103,10 +103,10 @@ function render() {
         <a class="btn ghost" href="https://wa.me/2${c.phone.replace(/^0/,'')}">واتساب</a>
       </div>
     </div>` : ''}
-    ${done ? '' : `<div class="card">
+    <div class="card">
       <div class="kv"><span>كود التسليم</span><b style="letter-spacing:3px" dir="ltr">${o.delivery_code}</b></div>
-      <p class="sub">ادّي الكود للمندوب وقت التسليم لو احتاجه.</p>
-    </div>`}
+      <p class="sub">${done ? 'التسليم تم — الكود بيفضل معروض على الصفحة (قرار ٨٣).' : 'ادّي الكود للمندوب وقت التسليم لو احتاجه.'}</p>
+    </div>
     <div class="card">
       <div class="tl">${d.events.map(e => `<div class="row"><span class="dot"></span><div><b>${e.text}</b><div class="sub">${time(e.at)}</div></div></div>`).join('')}</div>
     </div>

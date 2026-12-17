@@ -326,7 +326,9 @@ async function handleApi(req, res, url) {
     const token = url.pathname.split('/').pop();
     const order = db.prepare(`SELECT * FROM orders WHERE tracking_token = ?`).get(token);
     if (!order) return sendJson(res, 404, { error: 'الرابط مش صحيح' });
-    const courier = order.courier_id ? db.prepare(`SELECT name, phone, rating FROM couriers WHERE id = ?`).get(order.courier_id) : null;
+    const courierRow = order.courier_id ? db.prepare(`SELECT id, name, phone FROM couriers WHERE id = ?`).get(order.courier_id) : null;
+    const courierRating = courierRow ? ratings.ratingFor('courier', courierRow.id) : { avg: null, count: 0 };
+    const courier = courierRow ? { name: courierRow.name, phone: courierRow.phone, rating: courierRating.avg, rating_count: courierRating.count } : null;
     const events = db.prepare(`SELECT at, type, text FROM order_events WHERE order_id = ? ORDER BY id`).all(order.id);
     const lastLoc = db.prepare(`SELECT at, lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(order.id) || null;
     return sendJson(res, 200, {
@@ -340,8 +342,8 @@ async function handleApi(req, res, url) {
       courier,
       events,
       last_location: lastLoc,
-      rating: ratings.profileOf('courier').combined,
-      merchant_rating: ratings.profileOf('merchant').combined,
+      rating: courierRating,
+      merchant_rating: order.merchant_id ? ratings.ratingFor('merchant', order.merchant_id) : { avg: null, count: 0 },
       rating_state: ratings.orderState(order, 'recipient'),
     });
   }
