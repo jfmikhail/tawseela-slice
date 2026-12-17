@@ -454,6 +454,27 @@ CREATE TABLE IF NOT EXISTS order_messages (
   masked INTEGER NOT NULL DEFAULT 0,
   at TEXT NOT NULL
 );
+
+-- اشتراكات إشعارات الويب (Web Push): صف لكل جهاز/متصفح مسجّل للمستخدم
+CREATE TABLE IF NOT EXISTS push_subs (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  ua TEXT,
+  created_at TEXT NOT NULL,
+  last_ok_at TEXT,
+  fail_count INTEGER NOT NULL DEFAULT 0
+);
+
+-- مفاتيح VAPID بتتولد مرة واحدة على السيرفر وبتتحفظ هنا
+CREATE TABLE IF NOT EXISTS vapid_keys (
+  id INTEGER PRIMARY KEY,
+  public_key TEXT NOT NULL,
+  private_jwk TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 `);
 
 // ---------------------------------------------------------------------------

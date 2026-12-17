@@ -7,6 +7,7 @@ const { db, DB_PATH, seedDemo } = require('./db');
 const auth = require('./auth');
 const { arabize } = require('./text');
 const offers = require('./offers');
+const push = require('./push');
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -701,6 +702,46 @@ async function handleApi(req, res, url) {
     if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
     db.prepare(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL`).run(nowIso(), me.id);
     return sendJson(res, 200, { ok: true });
+  }
+
+  // ---- إشعارات الويب (Web Push): مفتاح VAPID + تسجيل/إلغاء اشتراك الجهاز
+  if (req.method === 'GET' && url.pathname === '/api/push/key') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    return sendJson(res, 200, { key: push.publicKey(), devices: push.countFor(me.id) });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/push/subscribe') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const b = await readBody(req);
+    try {
+      push.subscribe(me.id, b.subscription, String(req.headers['user-agent'] || '').slice(0, 180));
+    } catch (e) {
+      return sendJson(res, 400, { error: e.message });
+    }
+    return sendJson(res, 200, { ok: true, devices: push.countFor(me.id) });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/push/unsubscribe') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const b = await readBody(req);
+    const n = push.unsubscribe(b.endpoint);
+    return sendJson(res, 200, { ok: true, removed: n, devices: push.countFor(me.id) });
+  }
+
+  // إشعار تجربة على أجهزة المستخدم نفسه — للتأكد إن الـpush شغال
+  if (req.method === 'POST' && url.pathname === '/api/push/test') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const r = await push.sendToUser(me.id, {
+      title: 'توصيلة',
+      body: 'إشعار تجربة — لو وصلك والتطبيق مقفول، الإشعارات شغالة',
+      url: '/',
+      tag: 'tz-test',
+    });
+    return sendJson(res, 200, { ok: r.sent > 0, sent: r.sent, devices: push.countFor(me.id), results: r.results || [] });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/notifications/bell-seen') {
@@ -1986,7 +2027,13 @@ function serveStatic(req, res, url) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('مش موجود');
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream' });
+    const headers = { 'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream' };
+    // الـservice worker لازم يتقدّم من الجذر وبنطاق مسموح عشان يغطي كل الشاشات
+    if (rel === '/sw.js') {
+      headers['Service-Worker-Allowed'] = '/';
+      headers['Cache-Control'] = 'no-cache';
+    }
+    res.writeHead(200, headers);
     res.end(data);
   });
 }

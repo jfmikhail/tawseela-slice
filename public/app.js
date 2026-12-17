@@ -124,6 +124,7 @@ function browserNotifAllowed() {
   }
 }
 function fireBrowserNotifs(items) {
+  if (S.pushOn) return; // الـpush بيغطيها (والتطبيق مقفول كمان) — منعًا للتكرار
   if (!browserNotifAllowed()) return;
   for (const n of items) {
     try {
@@ -133,6 +134,54 @@ function fireBrowserNotifs(items) {
     }
   }
 }
+// ---- إشعارات الويب (Web Push): service worker + اشتراك الجهاز على السيرفر
+// قرار ١٥٥: الإشعار لازم يوصل والتطبيق مقفول — على الويب. جوه تطبيق الأندرويد محتاج FCM.
+function urlB64ToUint8Array(base64) {
+  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+async function ensurePushSub() {
+  if (!('serviceWorker' in navigator)) throw new Error('المتصفح ده مش بيدعم إشعارات الويب');
+  const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+  await navigator.serviceWorker.ready;
+  const { key } = await api('/api/push/key');
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(key) });
+  }
+  await api('/api/push/subscribe', { subscription: sub.toJSON() });
+  S.pushOn = true;
+  return sub;
+}
+async function initPush() {
+  if (!('serviceWorker' in navigator)) return;
+  if (!S.pushListener) {
+    S.pushListener = true;
+    // إشعار وصل من السيرفر والتطبيق مفتوح → نحدّث القايمة والجرس على طول
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'tawseela-push') {
+        loadNotifs().then(() => renderAll()).catch(() => {});
+      }
+    });
+  }
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    S.swReg = reg;
+    if (
+      localStorage.getItem('tz_browser_notif') === '1' &&
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'granted'
+    ) {
+      await ensurePushSub();
+    }
+  } catch (e) {
+    /* المتصفح مش بيدعم أو المستخدم رافض — الشاشة بتقول الحالة */
+  }
+}
+
 async function loadNotifs() {
   try {
     const r = await api('/api/notifications');
@@ -1321,23 +1370,34 @@ function bindMerchant(root) {
         }
       });
   }
-  // إشعارات المتصفح: طلب الإذن وتشغيلها/إيقافها (قرار ١١٣)
+  // إشعارات الويب: إذن المتصفح + تسجيل الاشتراك على السيرفر (قرار ١١٣/١٥٥)
   root.querySelectorAll('#browserNotifBtn').forEach((b) =>
     b.addEventListener('click', async () => {
       try {
         const on = localStorage.getItem('tz_browser_notif') === '1';
         if (on) {
           localStorage.setItem('tz_browser_notif', '0');
-          toast('إشعارات المتصفح اتوقفت');
+          S.pushOn = false;
+          try {
+            const reg = S.swReg || (await navigator.serviceWorker.getRegistration('/'));
+            const sub = reg && (await reg.pushManager.getSubscription());
+            if (sub) {
+              await api('/api/push/unsubscribe', { endpoint: sub.endpoint });
+              await sub.unsubscribe();
+            }
+          } catch (e) {
+            /* لو فشل الإلغاء محليًا، السيرفر لسه عنده الاشتراك وهيتمسح لو الخدمة رفضته */
+          }
+          toast('إشعارات الويب اتوقفت');
           renderAll();
           return;
         }
         if (typeof Notification === 'undefined') return toast('المتصفح ده مش بيدعم الإشعارات', true);
         const perm = await Notification.requestPermission();
         if (perm !== 'granted') return toast('لازم تسمح بالإشعارات من المتصفح', true);
+        await ensurePushSub();
         localStorage.setItem('tz_browser_notif', '1');
-        new Notification('توصيلة', { body: 'إشعارات المتصفح اتفعّلت', dir: 'rtl', lang: 'ar' });
-        toast('إشعارات المتصفح اتفعّلت');
+        toast('إشعارات الويب اتفعّلت — هتوصلك حتى لو التطبيق مقفول');
         renderAll();
       } catch (e) {
         toast(e.message, true);
@@ -1983,7 +2043,7 @@ function accountScreen(role) {
       <div class="kv"><span>إشعارات التفاوض والعرض المضاد</span>${toggleChip('notify_negotiation', st.notify_negotiation)}</div>
       <div class="kv"><span>إشعارات التسويات والنزاعات</span>${toggleChip('notify_settlements', st.notify_settlements)}</div>
       <div class="kv"><span>أخبار توصيلة</span>${toggleChip('notify_news', st.notify_news)}</div>
-      <div class="kv" style="margin-top:10px"><span>إشعارات المتصفح</span><button class="btn ghost small" id="browserNotifBtn">${
+      <div class="kv" style="margin-top:10px"><span>إشعارات الويب (والتطبيق مقفول)</span><button class="btn ghost small" id="browserNotifBtn">${
         (() => {
           try {
             return localStorage.getItem('tz_browser_notif') === '1' ? 'مفعّلة — إيقاف' : 'تشغيل';
@@ -1992,7 +2052,7 @@ function accountScreen(role) {
           }
         })()
       }</button></div>
-      <span class="hint">بتظهر والتطبيق مفتوح. الإشعارات والتطبيق مقفول محتاجة تطبيق الموبايل.</span>
+      <span class="hint">بتوصلك على المتصفح حتى لو التطبيق مقفول أو التاب مقفول. جوه تطبيق الموبايل محتاجة نسخة الأندرويد.</span>
       <span class="hint">الإشعارات اللي بتتقفل مش بتتسجل خالص — مش بتتخزن وتتشال.</span>
     </div>
 
@@ -3165,6 +3225,30 @@ function renderSupport() {
 }
 
 // ---------------------------------------------------------------- boot
+// تكبير صورة الدليل بالضغط عليها (شاشة كاملة، ضغطة تانية تقفلها)
+function bindPhotoZoom() {
+  if (window.__photoZoomBound) return;
+  window.__photoZoomBound = true;
+  document.addEventListener('click', (e) => {
+    const img = e.target.closest && e.target.closest('img[data-zoom]');
+    const overlay = document.getElementById('photoZoom');
+    if (overlay) {
+      overlay.remove();
+      return;
+    }
+    if (!img) return;
+    const box = document.createElement('div');
+    box.id = 'photoZoom';
+    box.style.cssText =
+      'position:fixed;inset:0;background:rgba(20,16,12,.86);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out';
+    const big = document.createElement('img');
+    big.src = img.getAttribute('data-zoom');
+    big.style.cssText = 'max-width:96vw;max-height:92vh;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.5)';
+    box.appendChild(big);
+    document.body.appendChild(box);
+  });
+}
+
 function renderAll() {
   renderMerchant();
   renderCourier();
@@ -3189,6 +3273,8 @@ function showStageForRole(role) {
   stage.classList.add('solo');
   panes.forEach((p, i) => p.classList.toggle('is-hidden', i !== ROLE_INDEX[role]));
   renderAll();
+  initPush();
+  bindPhotoZoom();
 }
 
 function showRole(role) {
@@ -3999,8 +4085,8 @@ function renderSupportDisputeDetail(root, tabs) {
         <div class="kv" style="margin-top:8px"><span>كود الاستلام</span><b dir="ltr">${order ? order.pickup_code : '—'}</b></div>
         <div class="kv"><span>كود التسليم</span><b dir="ltr">${order ? order.delivery_code : '—'}</b></div>
         <div class="kv"><span>مسار الموقع</span><b>${order && order.locations && order.locations.length ? order.locations.length + ' نقطة' : 'مفيش'}</b></div>
-        ${order && order.pickup_photo ? `<div style="margin-top:8px"><div class="card-label">صورة الشحنة عند الاستلام</div><img src="${order.pickup_photo}" style="width:100%;border-radius:10px;margin-top:4px" /></div>` : ''}
-        ${order && order.photo_path ? `<div style="margin-top:8px"><div class="card-label">صورة إثبات التسليم</div><img src="${order.photo_path}" style="width:100%;border-radius:10px;margin-top:4px" /></div>` : ''}
+        ${order && order.pickup_photo ? `<div style="margin-top:8px"><div class="card-label">صورة الشحنة عند الاستلام</div><img src="${order.pickup_photo}" style="width:100%;max-height:200px;object-fit:cover;border-radius:10px;margin-top:4px;cursor:zoom-in" data-zoom="${order.pickup_photo}" /></div>` : ''}
+        ${order && order.photo_path ? `<div style="margin-top:8px"><div class="card-label">صورة إثبات التسليم</div><img src="${order.photo_path}" style="width:100%;max-height:200px;object-fit:cover;border-radius:10px;margin-top:4px;cursor:zoom-in" data-zoom="${order.photo_path}" /></div>` : ''}
         <button class="btn ghost small" style="margin-top:8px" data-open-order="${d.order_id}">افتح تفاصيل الطلب كاملة</button>
       </div>
 

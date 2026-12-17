@@ -5,6 +5,7 @@ const { arabize } = require('./text');
 // الجرس في الشريط العلوي بعدّاد رقمي للإشعارات غير المقروءة (قرار ١٢٣ / v1.51)،
 // ومفيش حذف تلقائي — المستخدم هو اللي بيمسح بإيده (ND-45).
 const { db } = require('./db');
+const push = require('./push');
 
 const nowIso = () => new Date().toISOString();
 
@@ -52,9 +53,13 @@ function notify(userId, orderId, type, title, body) {
     )
     .get(userId, type, aTitle, aBody || '', orderId || null, since);
   if (dup) return null;
-  return db
+  const info = db
     .prepare(`INSERT INTO notifications (user_id, order_id, type, title, body, at) VALUES (?, ?, ?, ?, ?, ?)`)
     .run(userId, orderId || null, type, aTitle, aBody, nowIso());
+  // نفس الحدث بالظبط بيتبعت كـpush كمان (قرار ١٥٥): بيوصل والتطبيق مقفول على الويب.
+  // فشل الـpush مايكسرش الطلب — الإشعار الداخلي اتحفظ خلاص.
+  push.sendToUser(userId, { title: aTitle, body: aBody || '', url: '/', tag: 'tz-' + type }).catch(() => {});
+  return info;
 }
 
 function merchantUserId(order) {
