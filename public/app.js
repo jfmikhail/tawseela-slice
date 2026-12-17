@@ -69,12 +69,32 @@ async function api(path, body, method) {
 }
 
 let toastTimer;
+// التوست بيقعد جوه فريم الموبايل بتاع الدور الحالي، في شريط التنقل السفلي —
+// عشان مايغطّيش أي صف بيانات في الكارت (كان بيغطي صف الضمان)
+function toastHost() {
+  const map = { merchant: 'merchantScreen', courier: 'courierScreen', support: 'supportScreen', manager: 'supportScreen' };
+  const role = typeof S !== 'undefined' && S && S.role;
+  const pick = (id) => {
+    const el2 = id ? document.getElementById(id) : null;
+    return el2 && el2.children.length && el2.offsetParent !== null ? el2.closest('.phone') : null;
+  };
+  return (
+    pick(map[role]) ||
+    pick('merchantScreen') ||
+    pick('courierScreen') ||
+    pick('supportScreen') ||
+    document.body
+  );
+}
 function toast(msg, isErr) {
   const t = document.getElementById('toast');
+  const host = toastHost();
+  if (t.parentElement !== host) host.appendChild(t);
+  const floating = host === document.body;
   t.textContent = msg;
-  t.className = 'toast show' + (isErr ? ' err' : '');
+  t.className = 'toast show' + (isErr ? ' err' : '') + (floating ? ' floating' : '');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.className = 'toast'), 2600);
+  toastTimer = setTimeout(() => (t.className = 'toast' + (floating ? ' floating' : '')), 2600);
 }
 
 async function refresh() {
@@ -1503,11 +1523,17 @@ async function openWallet(role) {
 
 const NOTIF_TYPE = {
   offer: { label: 'عرض', cls: 'blue' },
+  offers: { label: 'عرض', cls: 'blue' },
   accept: { label: 'قبول', cls: 'green' },
   counter: { label: 'تفاوض', cls: 'navy' },
   pickup: { label: 'استلام', cls: '' },
   delivery: { label: 'تسليم', cls: 'green' },
+  trip: { label: 'توصيل', cls: 'blue' },
+  return: { label: 'إرجاع', cls: '' },
   dispute: { label: 'نزاع', cls: 'red' },
+  settlement: { label: 'تسوية', cls: 'navy' },
+  rating: { label: 'تقييم', cls: 'gold' },
+  rating_reminder: { label: 'تقييم', cls: 'gold' },
   news: { label: 'خبر', cls: 'gray' },
 };
 

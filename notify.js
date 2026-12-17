@@ -39,9 +39,22 @@ function notify(userId, orderId, type, title, body) {
   const p = prefsOf(userId);
   const key = 'notify_' + (PREF[type] || 'offers');
   if (!p[key]) return null;
+  const aTitle = arabize(title);
+  const aBody = body ? arabize(body) : null;
+  // حماية من التكرار: نفس الإشعار لنفس المستخدم على نفس الأوردر خلال دقيقة مايتكتبش مرتين
+  // (لو اتنادى من أكتر من مسار في نفس اللحظة)
+  const since = new Date(Date.now() - 60 * 1000).toISOString();
+  const dup = db
+    .prepare(
+      `SELECT id FROM notifications
+       WHERE user_id = ? AND type = ? AND title = ? AND COALESCE(body,'') = ?
+         AND COALESCE(order_id, 0) = COALESCE(?, 0) AND at >= ?`
+    )
+    .get(userId, type, aTitle, aBody || '', orderId || null, since);
+  if (dup) return null;
   return db
     .prepare(`INSERT INTO notifications (user_id, order_id, type, title, body, at) VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(userId, orderId || null, type, arabize(title), body ? arabize(body) : null, nowIso());
+    .run(userId, orderId || null, type, aTitle, aBody, nowIso());
 }
 
 function merchantUserId(order) {

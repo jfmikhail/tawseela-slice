@@ -2,6 +2,7 @@
 // بيانات تجريبية كاملة — بتتزرع أول تشغيل، وكل مرة حد يضغط «إعادة ضبط البيانات التجريبية».
 // الهدف: جوزيف يفتح اللينك يلاقي التطبيق حي بكل الحالات، مش فاضي.
 
+const { arabize } = require('./text');
 const H = 3600 * 1000;
 const D = 24 * H;
 
@@ -91,7 +92,7 @@ function seedDemo(db, opts = {}) {
     return Number(res.lastInsertRowid);
   };
   const ev = db.prepare(`INSERT INTO order_events (order_id, at, type, actor, text) VALUES (?, ?, ?, ?, ?)`);
-  const event = (id, msAgo, type, actor, text) => ev.run(id, at(msAgo), type, actor, text);
+  const event = (id, msAgo, type, actor, text) => ev.run(id, at(msAgo), type, actor, arabize(text));
 
   // ١) منشور ومفتوح للعروض — كارت «مفيش عروض» وزر رفع السعر
   const o1 = mk({
@@ -147,7 +148,7 @@ function seedDemo(db, opts = {}) {
   );
   offer.run(o2, 1, 'courier', 55, 25, 'جاهز أستلم حالًا', at(80 * 60 * 1000), at(-1));
   event(o2, 80 * 60 * 1000, 'offer', 'courier', 'محمد سيد قدّم عرض بـ 55 ج.م (25 دقيقة)');
-  offer.run(o2, 2, 'courier', 62, 18, 'أقدر أوصل قبل ٦', at(35 * 60 * 1000), at(-1));
+  offer.run(o2, 2, 'courier', 62, 18, 'أقدر أوصل قبل ٦', at(35 * 60 * 1000), at(-85 * 60 * 1000));
   event(o2, 35 * 60 * 1000, 'offer', 'courier', 'أحمد فؤاد قدّم عرض بـ 62 ج.م (18 دقيقة)');
 
   // ٣) معيّن لمندوب
@@ -423,11 +424,13 @@ function seedDemo(db, opts = {}) {
 
   // ---- إشعارات غير مقروءة عشان الجرس يبان
   const notif = db.prepare(`INSERT INTO notifications (user_id, order_id, type, title, body, at) VALUES (?, ?, ?, ?, ?, ?)`);
-  notif.run(1, o2, 'offers', 'عروض جديدة على TW-1-227', 'فيه عرضين مستنيين ردك', at(35 * 60 * 1000));
-  notif.run(1, o4, 'trip', 'المندوب في الطريق', 'أحمد فؤاد استلم الطرد وبدأ التوصيل', at(20 * 60 * 1000));
-  notif.run(1, o7, 'dispute', 'نزاع مفتوح على TW-1-232', 'الدعم فتح نزاع على الأوردر', at(1 * D + 3 * H));
-  notif.run(2, o3, 'trip', 'أوردر متعيّن لك', 'TW-1-228 — استلم الطرد بكود الاستلام', at(40 * 60 * 1000));
-  notif.run(2, o8, 'trip', 'تذكير: المستلم مش موجود', 'سجّل المشكلة واطلب كود الإرجاع', at(90 * 60 * 1000));
+  const notifRun = (userId, orderId, type, title, body, ts) =>
+    notif.run(userId, orderId, type, arabize(title), arabize(body), ts);
+  notifRun(1, o2, 'offers', 'عرض جديد على TW-1-227', 'فيه عرض من أحمد فؤاد بـ 62 ج مستني ردك — صالح ساعتين', at(20 * 60 * 1000));
+  notifRun(1, o4, 'trip', 'المندوب في الطريق', 'أحمد فؤاد استلم الطرد وبدأ التوصيل', at(20 * 60 * 1000));
+  notifRun(1, o7, 'dispute', 'نزاع مفتوح على TW-1-232', 'الدعم فتح نزاع على الأوردر', at(1 * D + 3 * H));
+  notifRun(2, o3, 'trip', 'أوردر متعيّن لك', 'TW-1-228 — استلم الطرد بكود الاستلام', at(40 * 60 * 1000));
+  notifRun(2, o8, 'trip', 'تذكير: المستلم مش موجود', 'سجّل المشكلة واطلب كود الإرجاع', at(90 * 60 * 1000));
 
   db.prepare(`INSERT INTO meta (key, value) VALUES ('seq', '234') ON CONFLICT(key) DO UPDATE SET value = '234'`).run();
 

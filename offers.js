@@ -15,26 +15,41 @@ const MAX_PER_SIDE = 5;
 function expireStale() {
   const now = nowIso();
   const dead = db.prepare(`SELECT * FROM offers WHERE status = 'pending' AND expires_at < ?`).all(now);
-  if (!dead.length) return;
-  db.prepare(`UPDATE offers SET status = 'expired' WHERE status = 'pending' AND expires_at < ?`).run(now);
   for (const f of dead) {
+    // قرار ٦٧ — السحب بيتسجل مرة واحدة لكل عرض: الانتقال مشروط بالحالة، والإشعار مشروط بالانتقال.
+    // كده لو الدالة اتنادت من أكتر من مسار، أو السيرفر أعاد التشغيل، مش بيتولد إشعار تاني.
+    const moved = db
+      .prepare(`UPDATE offers SET status = 'expired' WHERE id = ? AND status = 'pending'`)
+      .run(f.id);
+    if (!moved.changes) continue;
     const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(f.order_id);
     if (!order) continue;
+    const c = db.prepare(`SELECT name FROM couriers WHERE id = ?`).get(f.courier_id);
+    const who = c && c.name ? c.name : 'المندوب';
     if (f.side === 'courier') {
+      // اسم صاحب العرض جوه النص — عشان عرضين مختلفين مايتقروش كأنهم إشعار مكرر
       notifications.notify(
         notifications.merchantUserId(order),
         order.id,
         'offer',
         'عرض انسحب',
-        `عرض المندوب على الأوردر ${order.number} انسحب تلقائيًا بعد ساعتين (قرار ٦٧).`
+        `عرض ${who} على الأوردر ${order.number} انسحب تلقائيًا بعد ساعتين (قرار ٦٧).`
+      );
+    } else {
+      notifications.notify(
+        notifications.merchantUserId(order),
+        order.id,
+        'offer',
+        'عرضك انسحب',
+        `عرضك المضاد على الأوردر ${order.number} انسحب تلقائيًا بعد ساعتين (قرار ٦٧).`
       );
     }
     notifications.notify(
-      notifications.courierUserId(order),
+      notifications.courierUserId({ courier_id: f.courier_id }),
       order.id,
       'offer',
       'عرضك انسحب',
-      `عرضك على الأوردر ${order.number} انسحب تلقائيًا بعد ساعتين (قرار ٦٧).`
+      `عرضك بسعر ${f.price} ج على الأوردر ${order.number} انسحب تلقائيًا بعد ساعتين (قرار ٦٧).`
     );
   }
 }
@@ -52,12 +67,12 @@ function remindWaiting(orderId) {
     if (!order) continue;
     if (f.side === 'courier') {
       notifications.notify(
-        notifications.merchantUserId(order), order.id, 'offer', 'التاجر مستني ردك',
+        notifications.merchantUserId(order), order.id, 'offer', 'المندوب مستني ردك',
         `فيه عرض من المندوب على الأوردر ${order.number} مستني قرارك — العرض بينتهي بعد ساعتين من تقديمه.`
       );
     } else {
       notifications.notify(
-        notifications.courierUserId(order), order.id, 'offer', 'المندوب مستني ردك',
+        notifications.courierUserId({ courier_id: f.courier_id }), order.id, 'offer', 'التاجر مستني ردك',
         `فيه عرض مضاد من التاجر على الأوردر ${order.number} مستني ردك.`
       );
     }
