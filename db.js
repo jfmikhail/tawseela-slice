@@ -242,6 +242,21 @@ CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- تذاكر الدعم (قرار ٥٧/٥٨/٥٩/١١٩): «مش قادر أوصل» بيفتح تذكرة، والدعم بيحسمها من التطبيق
+CREATE TABLE IF NOT EXISTS tickets (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  opened_by INTEGER,
+  opened_at TEXT NOT NULL,
+  decision TEXT,
+  note TEXT,
+  decided_by INTEGER,
+  decided_at TEXT,
+  escalated_at TEXT
+);
 `);
 
 // ---------------------------------------------------------------------------
@@ -255,6 +270,10 @@ CREATE TABLE IF NOT EXISTS meta (
   if (!cols.includes('guaranteed')) db.exec('ALTER TABLE orders ADD COLUMN guaranteed INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('insurance_cost')) db.exec('ALTER TABLE orders ADD COLUMN insurance_cost REAL NOT NULL DEFAULT 0');
   if (!cols.includes('locked_amount')) db.exec('ALTER TABLE orders ADD COLUMN locked_amount REAL NOT NULL DEFAULT 0');
+  if (!cols.includes('arrived_at')) db.exec('ALTER TABLE orders ADD COLUMN arrived_at TEXT');
+  if (!cols.includes('call_attempts')) db.exec('ALTER TABLE orders ADD COLUMN call_attempts INTEGER NOT NULL DEFAULT 0');
+  if (!cols.includes('no_code_near')) db.exec('ALTER TABLE orders ADD COLUMN no_code_near INTEGER NOT NULL DEFAULT 0');
+  if (!cols.includes('pickup_photo')) db.exec('ALTER TABLE orders ADD COLUMN pickup_photo TEXT');
 }
 for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
   const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);

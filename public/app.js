@@ -684,7 +684,7 @@ function merchantDetail() {
      ${o.status === 'completed' ? ratingCard(o.rating_state, 'merchant') : ''}
 
      ${
-       (S.merchant.offers || []).some((x) => x.status === 'pending')
+       (S.merchant.offers || []).length
          ? `<div class="card">
               <div class="card-head"><span class="card-title">العروض</span><span class="chip">${ar((S.merchant.offers || []).filter((x) => x.status === 'pending').length)} عرض مفتوح</span></div>
               <div class="kv"><span>حالة العرض</span><b>${(S.merchant.offers || []).some((x) => x.status === 'pending' && x.side === 'courier') ? 'بانتظار ردك' : 'مفيش عروض مستنية ردك'}</b></div>
@@ -700,6 +700,19 @@ function merchantDetail() {
                   </div>`
                 )
                 .join('')}
+              ${(() => {
+                const done = (S.merchant.offers || []).filter((x) => x.status !== 'pending');
+                if (!done.length) return '';
+                return `<div style="border-top:1px dashed #f0e9dd;padding-top:7px;margin-top:9px">
+                  <div class="card-label" style="margin-bottom:5px">عروض اتقفلت (${ar(done.length)})</div>
+                  ${done
+                    .map(
+                      (f) => `<div class="kv"><span>${f.side === 'courier' ? f.courier_name || 'مندوب' : 'عرضك'} · ${money2(f.price)}</span>
+                        <b><span class="chip ${(OFFER_STATUS[f.status] || {}).cls || 'gray'}">${(OFFER_STATUS[f.status] || {}).label || f.status}</span></b></div>`
+                    )
+                    .join('')}
+                </div>`;
+              })()}
             </div>`
          : ''
      }
@@ -1451,8 +1464,9 @@ function haversineKm(a, b) {
 const OFFER_STATUS = {
   pending: { label: 'قيد انتظار رد التاجر', cls: 'blue' },
   accepted: { label: 'مقبول', cls: 'green' },
+  countered: { label: 'اتقابل بعرض مضاد', cls: 'warn' },
   withdrawn: { label: 'منسحب', cls: 'gray' },
-  expired: { label: 'منتهي', cls: 'gray' },
+  expired: { label: 'منتهي الصلاحية', cls: 'gray' },
   rejected: { label: 'مرفوض', cls: 'red' },
 };
 
@@ -2176,7 +2190,29 @@ function courierDetail() {
 }
 
 function currentTrip() {
-  return S.data.courierOrders.find((o) => ['assigned', 'on_way', 'pending_support'].includes(o.status));
+  const active = ['assigned', 'on_way', 'pending_support'];
+  const list = S.data.courierOrders || [];
+  // لو المندوب فاتح أوردر معيّن، خلّي الرحلة الحالية هي هو — مش أول أوردر في القايمة
+  if (S.courier.orderId) {
+    const picked = list.find((o) => o.id === S.courier.orderId && active.includes(o.status));
+    if (picked) return picked;
+  }
+  return list.find((o) => active.includes(o.status));
+}
+
+// قرار ٥٦: زرار الاتصال ولينك واتساب متاحين دايمًا — والنظام بيعد المحاولات بنفسه (مخفية عن المندوب)
+function contactCard(o) {
+  const phone = String(o.drop_phone || '');
+  const wa = phone.replace(/[^0-9]/g, '').replace(/^0/, '20');
+  return `<div class="card tight">
+    <div class="card-head"><span class="card-title">التواصل مع العميل</span><span class="card-label">${o.drop_name}</span></div>
+    <div class="row2">
+      <button class="btn ghost small" data-call="customer" style="width:100%">اتصال بالعميل</button>
+      <a class="btn ghost small" style="width:100%;display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener"
+         href="https://wa.me/${wa}" data-wa="1">واتساب</a>
+    </div>
+    <button class="btn ghost small" data-call="merchant" style="width:100%;margin-top:6px">اتصال بالتاجر</button>
+  </div>`;
 }
 
 function courierTrip() {
@@ -2194,12 +2230,19 @@ function courierTrip() {
       `<h2 class="page-title">الرحلة الحالية</h2>
        <p class="page-sub">${o.number} · في الطريق للعميل</p>
        ${courierCard(o, false)}
+       ${contactCard(o)}
        <div class="card">
          <div class="card-head"><span class="card-title">تحديث الموقع</span><span class="card-label">${o.last_location ? 'آخر تحديث ' + timeOf(o.last_location.at) : 'لسه مفيش تحديث'}</span></div>
          <button class="btn ghost small" id="pingLoc" style="width:100%">ابعت موقعي الحالي</button>
          <div class="notice" style="margin-top:8px">في المنتج بيتبعت تلقائي كل ٥ دقايق أثناء الرحلة (قرار ٧١) — هنا زرار يدوي للمحاكاة.</div>
        </div>
        <button class="btn" id="toDeliver">وصلت — تسليم</button>
+       ${o.arrived_at ? `<div class="notice" style="margin-top:6px">سجلت «وصلت» ${timeOf(o.arrived_at)}.</div>` : ''}
+       ${
+         o.unreachable_ok
+           ? `<button class="btn ghost" id="cannotReach" style="margin-top:8px">مش قادر أوصل</button>`
+           : ''
+       }
        <button class="btn ghost" id="openChatC">الشات مع التاجر</button>
        <button class="btn ghost" id="toReturn">إرجاع الأوردر للتاجر</button>
        <div style="height:6px"></div>`,
@@ -2217,6 +2260,9 @@ function courierTrip() {
          <span class="hint">الكود من التاجر عند الاستلام.</span>
        </div>
        <button class="btn ghost" style="margin-top:8px" id="scanPickup">مسح QR بدل الكتابة</button>
+       <div class="card-head" style="margin-top:10px"><span class="card-title">صورة الشحنة</span><span class="card-label">اختياري (قرار ٢٤)</span></div>
+       <label class="photo-pick" for="pickupPhoto">${ICON.camera}<span>${S.courier.pickupPhoto ? 'اتضافت صورة' : 'إضافة صورة'}</span></label>
+       <input id="pickupPhoto" type="file" accept="image/*" style="display:none" />
        <button class="btn ghost" style="margin-top:8px" id="openChatC">الشات مع التاجر</button>
        <div style="border-top:1px dashed #f0e9dd;margin-top:10px;padding-top:10px">
          <div class="card-label" style="margin-bottom:5px">كود الاستلام فشل؟ (قرار ١١٠)</div>
@@ -2376,6 +2422,7 @@ function courierWaiting() {
        <div style="width:48px;height:48px;border-radius:50%;background:var(--gold-tint);color:var(--gold-dark);display:flex;align-items:center;justify-content:center;margin:0 auto 10px">${ICON.life}</div>
        <h2 class="page-title" style="margin-bottom:4px">التسليم متسجل</h2>
        <p class="page-sub">الأوردر ${o ? o.number : ''} ${o ? supportStateText(o) : 'بانتظار الدعم'}، والدعم بيتأكد بمكالمة للعميل.</p>
+       ${S.data.courierTicket ? `<div class="chip blue" style="margin-top:6px">تذكرة دعم #${ar(S.data.courierTicket.id)} مفتوحة — الدعم هيتواصل معاك</div>` : ''}
      </div>
      ${o ? courierCard(o, false) : ''}`,
     'mine'
@@ -2653,14 +2700,30 @@ function bindCourier(root) {
     cp.addEventListener('click', async () => {
       const o = currentTrip();
       try {
-        await api(`/api/orders/${o.id}/pickup`, { code: root.querySelector('#pickupCode').value });
+        await api(`/api/orders/${o.id}/pickup`, {
+          code: root.querySelector('#pickupCode').value,
+          photo: S.courier.pickupPhoto || null,
+        });
         await refresh();
         S.courier.view = 'trip';
+        S.courier.pickupPhoto = null;
         renderCourier();
         toast('تم الاستلام — أنت في الطريق');
       } catch (e) {
         toast(e.message, true);
       }
+    });
+  const pp = root.querySelector('#pickupPhoto');
+  if (pp)
+    pp.addEventListener('change', () => {
+      const f = pp.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        S.courier.pickupPhoto = r.result;
+        renderCourier();
+      };
+      r.readAsDataURL(f);
     });
   const ping = root.querySelector('#pingLoc');
   if (ping)
@@ -2705,12 +2768,46 @@ function bindCourier(root) {
     });
   const td = root.querySelector('#toDeliver');
   if (td)
-    td.addEventListener('click', () => {
+    td.addEventListener('click', async () => {
+      const o = currentTrip();
+      // قرار ٥٤: «وصلت» بتسجل الوصول (وبتبدأ عدّاد الـ١٠ دقايق لزرار «مش قادر أوصل»)
+      try {
+        await api(`/api/orders/${o.id}/arrived`, {});
+        await refresh();
+      } catch (e) {
+        /* لو الأوردر مش في مرحلة التوصيل مش مهم نوقف التسليم */
+      }
       S.courier.view = 'deliverCode';
       S.courier.deliverCode = '';
       S.courier.sig = null;
       renderCourier();
     });
+  const cannotBtn = root.querySelector('#cannotReach');
+  if (cannotBtn)
+    cannotBtn.addEventListener('click', async () => {
+      const o = currentTrip();
+      try {
+        await api(`/api/orders/${o.id}/cannot-reach`, {});
+        await refresh();
+        S.courier.view = 'waiting';
+        renderCourier();
+        toast('التذكرة اتفتحت — الدعم هيتواصل معاك');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  root.querySelectorAll('[data-call]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const o = currentTrip();
+      const to = n.dataset.call;
+      try {
+        const r = await api(`/api/orders/${o.id}/call`, { to });
+        window.location.href = 'tel:' + r.phone;
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
   const pr = root.querySelector('#problem');
   if (pr)
     pr.addEventListener('input', () => {
@@ -2755,6 +2852,7 @@ function renderSupport() {
       <button class="chip-btn ${supportTab === 'overview' ? 'on' : ''}" data-stab="overview">نظرة عامة</button>
       <button class="chip-btn ${supportTab === 'live' ? 'on' : ''}" data-stab="live">الطلبات الحية</button>
       <button class="chip-btn ${supportTab === 'confirm' ? 'on' : ''}" data-stab="confirm">تأكيد التسليم</button>
+      <button class="chip-btn ${supportTab === 'tickets' ? 'on' : ''}" data-stab="tickets">التذاكر</button>
       <button class="chip-btn ${supportTab === 'docs' ? 'on' : ''}" data-stab="docs">التوثيق</button>
       <button class="chip-btn ${supportTab === 'disputes' ? 'on' : ''}" data-stab="disputes">النزاعات</button>
       <button class="chip-btn ${supportTab === 'finance' ? 'on' : ''}" data-stab="finance">المالية</button>
@@ -2768,6 +2866,7 @@ function renderSupport() {
   if (supportOrder) return renderSupportOrder(root, tabs);
   if (supportTab === 'overview') return renderSupportOverview(root, tabs);
   if (supportTab === 'live') return renderSupportLive(root, tabs);
+  if (supportTab === 'tickets') return renderSupportTickets(root, tabs);
   if (supportTab === 'docs' && docsOpen) return renderSupportDocDetail(root, tabs);
   if (supportTab === 'docs') return renderSupportDocs(root, tabs);
   if (supportTab === 'disputes' && disputeOpen) return renderSupportDisputeDetail(root, tabs);
@@ -3005,11 +3104,33 @@ function adminShell(inner, tabs) {
 
 function renderSupportOverview(root, tabs) {
   const v = S.data.adminOverview || {};
+  const tickets = S.data.tickets || [];
+  const watch = S.data.noCodeWatch || [];
   const block = (label, value, hint) =>
     `<div class="card tight" style="padding:10px 12px"><div class="card-label" style="margin-bottom:2px">${label}</div><div style="font-size:24px;font-weight:900;line-height:1.1">${value}</div></div>`;
+  // قرار ٥١/٥٢: تنبيه للأدمن على التسليم من غير كود المتكرر — مفيش إيقاف ولا خصم
+  const watchCard = watch.length
+    ? `<div class="card">
+         <div class="card-head"><span class="card-title">تنبيه: تسليم من غير كود متكرر</span><span class="chip red">${ar(watch.length)}</span></div>
+         ${watch
+           .map(
+             (w) => `<div class="kv"><span>${w.courier_name}</span><b>${ar(w.ratio)}٪ من آخر ${ar(w.total)} تسليمة (${ar(w.no_code)})</b></div>`
+           )
+           .join('')}
+         <div class="notice" style="margin-top:6px">تنبيه للعلم بس — مفيش إيقاف ولا خصم (قرار ٥١/٥٢).</div>
+       </div>`
+    : '';
+  const ticketCard = tickets.length
+    ? `<div class="card">
+         <div class="card-head"><span class="card-title">تذاكر مفتوحة</span><span class="chip red">${ar(tickets.length)}</span></div>
+         <div class="notice">في تبويب «التذاكر» — كل تذكرة محتاجة قرار من الدعم.</div>
+       </div>`
+    : '';
   root.innerHTML = adminShell(
     `<h2 class="page-title">نظرة عامة</h2>
      <p class="page-sub">أرقام تشغيلية — من غير رسوم (قرار ٩٢).</p>
+     ${watchCard}
+     ${ticketCard}
      <div class="row2">
        ${block('طلبات النهارده', ar(v.today_orders || 0))}
        ${block('طلبات مفتوحة', ar(v.open_orders || 0))}
@@ -3030,6 +3151,58 @@ function renderSupportOverview(root, tabs) {
     tabs
   );
   bindSupportTabs(root);
+}
+
+// قرار ٥٧/٥٨/٥٩/١١٩: تذاكر «مش قادر أوصل» — الدعم بيحسمها من التطبيق بعد مكالمة للطرفين
+function renderSupportTickets(root, tabs) {
+  const list = S.data.tickets || [];
+  const rows = list.length
+    ? list
+        .map(
+          (t) => `<div class="card" data-ticket="${t.id}">
+        <div class="card-head"><b style="font-size:12px">تذكرة #${ar(t.id)} · ${t.number}</b>
+          <span style="display:flex;gap:4px">${t.escalated ? '<span class="chip red">متصعّد للمدير</span>' : ''}<span class="chip warn">مفتوحة</span></span>
+        </div>
+        <div class="kv"><span>المندوب</span><b>${t.courier_name || '—'}</b></div>
+        <div class="kv"><span>العميل</span><b>${t.drop_name} · <span dir="ltr">${t.drop_phone}</span></b></div>
+        <div class="kv"><span>محاولات الاتصال</span><b>${ar(t.call_attempts)}</b></div>
+        <div class="kv"><span>وقت الفتح</span><b>${timeOf(t.opened_at)}</b></div>
+        ${t.problem_text ? `<div class="kv"><span>المشكلة</span><b style="max-width:180px;text-align:left">${t.problem_text}</b></div>` : ''}
+        <div class="field" style="margin-top:8px">
+          <label>ملاحظة القرار <span class="req">*</span></label>
+          <textarea class="tnote" id="tnote-${t.id}" maxlength="300" placeholder="اتصلت بالطرفين و…"></textarea>
+        </div>
+        <div class="row2" style="margin-top:6px">
+          <button class="btn small" data-tdecide="retry" data-tid="${t.id}">إعادة محاولة</button>
+          <button class="btn ghost small" data-tdecide="return" data-tid="${t.id}">إرجاع للتاجر</button>
+        </div>
+        <button class="btn ghost small" style="width:100%;margin-top:6px" data-tdecide="cancel" data-tid="${t.id}">إلغاء الأوردر</button>
+      </div>`
+        )
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش تذاكر مفتوحة.<br>«مش قادر أوصل» من المندوب بيفتح تذكرة هنا تلقائيًا.</div></div>`;
+  root.innerHTML = adminShell(
+    `<h2 class="page-title">التذاكر</h2>
+     <p class="page-sub">مفيش خطوة رد من التاجر — الدعم بيحسم بمكالمة للطرفين (قرار ٥٨/٥٩).</p>
+     ${rows}`,
+    tabs
+  );
+  bindSupportTabs(root);
+  root.querySelectorAll('[data-tdecide]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const id = n.dataset.tid;
+      const note = (root.querySelector('#tnote-' + id) || {}).value || '';
+      if (!note.trim()) return toast('اكتب ملاحظة القرار الأول', true);
+      try {
+        await api(`/api/support/tickets/${id}/decide`, { decision: n.dataset.tdecide, note });
+        await refresh();
+        renderSupport();
+        toast('القرار اتسجل — الأوردر اتحدّث');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
 }
 
 function renderSupportLive(root, tabs) {

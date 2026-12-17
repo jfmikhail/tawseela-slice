@@ -120,6 +120,13 @@ function getOrder(id) {
   }
   order.events = db.prepare(`SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC`).all(id);
   order.last_location = db.prepare(`SELECT at, lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(id) || null;
+  // زرار «مش قادر أوصل» (قرار ٥٤/٥٥) — العدّاد نفسه مش بيتبعت للمندوب، الحالة بس
+  const gate = unreachableGate(order);
+  order.unreachable_ok = gate.ok;
+  order.unreachable_hint = gate.ok ? null : gate.reason;
+  order.open_ticket = db
+    .prepare(`SELECT id, status FROM tickets WHERE order_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1`)
+    .get(id) || null;
   return order;
 }
 
@@ -461,6 +468,62 @@ function courierFinance(c) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// تذاكر «مش قادر أوصل» والتسليم من غير كود (قرارات ٥١/٥٢/٥٤/٥٥/٥٦/٥٧/١١٩)
+// ---------------------------------------------------------------------------
+const UNREACHABLE_MIN_ATTEMPTS = 6; // «أكتر من ٥ محاولات» يعني ٦ على الأقل
+const UNREACHABLE_WAIT_MIN = 10; // عشر دقايق بعد «وصلت»
+const ESCALATE_HOURS = 24;
+
+function unreachableGate(order) {
+  const attempts = Number(order.call_attempts || 0);
+  const arrivedAt = order.arrived_at ? new Date(order.arrived_at).getTime() : null;
+  const waitedMin = arrivedAt ? Math.floor((Date.now() - arrivedAt) / 60000) : 0;
+  const base = { attempts, needAttempts: UNREACHABLE_MIN_ATTEMPTS, waitMin: UNREACHABLE_WAIT_MIN, waitedMin };
+  if (attempts < UNREACHABLE_MIN_ATTEMPTS) {
+    return { ...base, ok: false, reason: `الزرار بيفتح بعد ${UNREACHABLE_MIN_ATTEMPTS} محاولات اتصال من التطبيق` };
+  }
+  if (!arrivedAt) return { ...base, ok: false, reason: 'سجّل «وصلت» الأول' };
+  if (waitedMin < UNREACHABLE_WAIT_MIN) {
+    return { ...base, ok: false, reason: `استنى ${UNREACHABLE_WAIT_MIN} دقايق بعد «وصلت»` };
+  }
+  return { ...base, ok: true };
+}
+
+function isEscalated(ticket) {
+  if (!ticket || ticket.status !== 'open' || !ticket.opened_at) return false;
+  return Date.now() - new Date(ticket.opened_at).getTime() >= ESCALATE_HOURS * 3600 * 1000;
+}
+
+// قرار ٥١/٥٢: تنبيه للأدمن لو مندوب جوه ١٥٠ متر وأكتر من ٢٠٪ من آخر ٢٠ تسليمة من غير كود
+function noCodeWatch() {
+  const out = [];
+  const couriers = db.prepare(`SELECT id, name FROM couriers`).all();
+  for (const c of couriers) {
+    const last = db
+      .prepare(
+        `SELECT id, number, no_code_near, problem_text FROM orders
+          WHERE courier_id = ? AND delivered_at IS NOT NULL
+          ORDER BY delivered_at DESC LIMIT 20`
+      )
+      .all(c.id);
+    if (!last.length) continue;
+    const near = last.filter((o) => Number(o.no_code_near) === 1);
+    const ratio = near.length / last.length;
+    if (ratio > 0.2) {
+      out.push({
+        courier_id: c.id,
+        courier_name: c.name,
+        ratio: Math.round(ratio * 100),
+        no_code: near.length,
+        total: last.length,
+        orders: near.slice(0, 5).map((o) => o.number),
+      });
+    }
+  }
+  return out;
+}
+
 function bootstrap(user) {
   // كل واحد بيشوف بياناته هو — مكنش كده، وكان التاني بيشوف أوردرات الأول
   const myMerchant = (user && user.role === 'merchant' && auth.merchantOf(user.id)) || db.prepare(`SELECT * FROM merchants WHERE id = 1`).get();
@@ -536,6 +599,26 @@ function bootstrap(user) {
       const fresh = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(o.id);
       return { ...o, rating_state: fresh && fresh.closed_at ? ratings.orderState(fresh, role) : null };
     });
+  // تذاكر الدعم (قرار ٥٧/٥٨/١١٩) — بتتصعد للمدير بعد ٢٤ ساعة
+  const tickets = db
+    .prepare(
+      `SELECT t.*, o.number, o.drop_name, o.drop_phone, o.problem_text, o.courier_id, o.merchant_id,
+              c.name AS courier_name
+         FROM tickets t JOIN orders o ON o.id = t.order_id
+         LEFT JOIN couriers c ON c.id = o.courier_id
+        WHERE t.status = 'open' ORDER BY t.id DESC`
+    )
+    .all()
+    .map((t) => ({ ...t, escalated: isEscalated(t) }));
+  const courierTicket =
+    user && user.role === 'courier'
+      ? db
+          .prepare(
+            `SELECT t.* FROM tickets t JOIN orders o ON o.id = t.order_id
+              WHERE t.status = 'open' AND o.courier_id = ? ORDER BY t.id DESC LIMIT 1`
+          )
+          .get(courierId) || null
+      : null;
   return {
     penalty: user ? penaltyOf(user.id) : null,
     merchant,
@@ -552,6 +635,9 @@ function bootstrap(user) {
     adminOverview,
     myOffers,
     profiles,
+    tickets,
+    courierTicket,
+    noCodeWatch: noCodeWatch(),
   };
 }
 
@@ -756,6 +842,63 @@ async function handleApi(req, res, url) {
     db.prepare(`UPDATE orders SET status = 'returned', closed_at = ? WHERE id = ?`).run(nowIso(), id);
     logEvent(id, 'returned', 'courier', 'الطرد رجع للتاجر بكود الإرجاع — الأوردر اتقفل «مرتجع»');
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/support/tickets') {
+    const rows = db
+      .prepare(
+        `SELECT t.*, o.number, o.drop_name, o.drop_phone, o.status AS order_status, o.problem_text, o.call_attempts,
+                c.name AS courier_name, m.name AS merchant_name
+           FROM tickets t JOIN orders o ON o.id = t.order_id
+           LEFT JOIN couriers c ON c.id = o.courier_id
+           LEFT JOIN merchants m ON m.id = o.merchant_id
+          ORDER BY (t.status = 'open') DESC, t.id DESC LIMIT 100`
+      )
+      .all()
+      .map((t) => ({ ...t, escalated: isEscalated(t) }));
+    return sendJson(res, 200, { tickets: rows });
+  }
+
+  if (req.method === 'POST' && /^\/api\/support\/tickets\/\d+\/decide$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me || (me.role !== 'support' && me.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+    const ticketId = Number(url.pathname.split('/')[4]);
+    const t = db.prepare(`SELECT * FROM tickets WHERE id = ?`).get(ticketId);
+    if (!t) return sendJson(res, 404, { error: 'التذكرة مش موجودة' });
+    if (t.status !== 'open') return sendJson(res, 409, { error: 'التذكرة اتقفلت خلاص' });
+    const b = await readBody(req);
+    const decision = String(b.decision || '');
+    const note = String(b.note || '').trim();
+    if (!['retry', 'return', 'cancel'].includes(decision)) return sendJson(res, 400, { error: 'اختار قرار' });
+    if (!note) return sendJson(res, 400, { error: 'سبب/ملاحظة القرار إجبارية' });
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(t.order_id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const nextStatus = decision === 'retry' ? 'on_way' : decision === 'return' ? 'returning' : 'cancelled';
+    db.prepare(`UPDATE orders SET status = ? WHERE id = ?`).run(nextStatus, order.id);
+    db.prepare(`UPDATE tickets SET status = 'resolved', decision = ?, note = ?, decided_by = ?, decided_at = ? WHERE id = ?`).run(
+      decision,
+      note,
+      me.id,
+      nowIso(),
+      ticketId
+    );
+    const label = decision === 'retry' ? 'إعادة محاولة التوصيل' : decision === 'return' ? 'إرجاع الطرد للتاجر' : 'إلغاء الأوردر';
+    logEvent(order.id, 'ticket_decided', 'support', `الدعم حسم تذكرة «مش قادر أوصل»: ${label} — السبب: ${note}`);
+    notifications.notify(
+      notifications.merchantUserId(order),
+      order.id,
+      'trip',
+      'قرار الدعم على تذكرة «مش قادر أوصل»',
+      `الأوردر ${order.number}: ${label}. ملاحظة الدعم: ${note}`
+    );
+    notifications.notify(
+      notifications.courierUserId(order),
+      order.id,
+      'trip',
+      'قرار الدعم على التذكرة',
+      `الأوردر ${order.number}: ${label}. ${note}`
+    );
+    return sendJson(res, 200, { ok: true, ticket: db.prepare(`SELECT * FROM tickets WHERE id = ?`).get(ticketId) });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/support/disputes') {
@@ -1398,7 +1541,13 @@ async function handleApi(req, res, url) {
       if (String(b.code || '').trim() !== order.pickup_code) {
         return sendJson(res, 400, { error: 'كود الاستلام غلط' });
       }
-      db.prepare(`UPDATE orders SET status = 'on_way', picked_up_at = ? WHERE id = ?`).run(nowIso(), id);
+      // قرار ٢٤: صورة الشحنة عند الاستلام اختيارية
+      const pickupPhoto = savePhoto(b.photo);
+      db.prepare(`UPDATE orders SET status = 'on_way', picked_up_at = ?, pickup_photo = COALESCE(?, pickup_photo) WHERE id = ?`).run(
+        nowIso(),
+        pickupPhoto,
+        id
+      );
       logEvent(id, 'picked_up', 'courier', 'تم الاستلام من التاجر بكود الاستلام — المندوب في الطريق');
       notifications.notify(
         notifications.merchantUserId(order),
@@ -1447,8 +1596,18 @@ async function handleApi(req, res, url) {
       if (!text) return sendJson(res, 400, { error: 'خانة «المشكلة اللي حصلت» إجبارية' });
       if (text.length > 300) return sendJson(res, 400, { error: 'الحد الأقصى ٣٠٠ حرف' });
       const photoPath = savePhoto(b.photo);
-      db.prepare(`UPDATE orders SET status = 'pending_support', problem_text = ?, photo_path = ?, delivered_at = ? WHERE id = ?`)
-        .run(text, photoPath, nowIso(), id);
+      // قرار ٥١/٥٢: نسجل لو المندوب كان جوه ١٥٠ متر من نقطة التسليم وقت التسليم من غير كود
+      const lastLoc = db
+        .prepare(`SELECT lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`)
+        .get(id);
+      let near = 0;
+      if (lastLoc && order.drop_lat != null && order.drop_lng != null) {
+        const km = haversineKm({ lat: lastLoc.lat, lng: lastLoc.lng }, { lat: order.drop_lat, lng: order.drop_lng });
+        if (km * 1000 <= 150) near = 1;
+      }
+      db.prepare(
+        `UPDATE orders SET status = 'pending_support', problem_text = ?, photo_path = ?, delivered_at = ?, no_code_near = ? WHERE id = ?`
+      ).run(text, photoPath, nowIso(), near, id);
       logEvent(id, 'delivered_no_code', 'courier', `تسليم من غير كود — المشكلة: ${text}`);
       logEvent(id, 'ticket', 'system', 'تذكرة دعم اتفتحت تلقائيًا: تأكيد التسليم بمكالمة للعميل');
       notifications.notify(
@@ -1459,6 +1618,57 @@ async function handleApi(req, res, url) {
         `الأوردر ${order.number}: المندوب كتب «${text}». الدعم بيتأكد من العميل بالمكالمة.`
       );
       return sendJson(res, 200, { order: getOrder(id) });
+    }
+
+    if (action === 'arrived') {
+      // قرار ٥٤/٥٥: «وصلت» بتبدأ عدّاد الـ١٠ دقايق قبل ما زرار «مش قادر أوصل» يظهر
+      if (order.status !== 'on_way') return sendJson(res, 409, { error: 'الأوردر مش في مرحلة التوصيل' });
+      if (!order.arrived_at) {
+        db.prepare(`UPDATE orders SET arrived_at = ? WHERE id = ?`).run(nowIso(), id);
+        logEvent(id, 'arrived', 'courier', 'المندوب وصل لعنوان التسليم');
+      }
+      return sendJson(res, 200, { order: getOrder(id) });
+    }
+
+    if (action === 'call') {
+      // قرار ٥٦: النظام بيعد محاولات الاتصال من جوه التطبيق — العدّاد مخفي عن المندوب
+      if (order.status !== 'on_way' && order.status !== 'assigned') {
+        return sendJson(res, 409, { error: 'مفيش مكالمة مطلوبة في الحالة دي' });
+      }
+      db.prepare(`UPDATE orders SET call_attempts = call_attempts + 1 WHERE id = ?`).run(id);
+      const to = String(b.to || 'customer');
+      return sendJson(res, 200, { ok: true, to, phone: to === 'merchant' ? order.pickup_phone : order.drop_phone });
+    }
+
+    if (action === 'cannot-reach') {
+      // قرار ٥٤/٥٥/٥٧: الزرار بيفتح تذكرة دعم تلقائي بعد ٥ محاولات + ١٠ دقايق من «وصلت»
+      if (order.status !== 'on_way') return sendJson(res, 409, { error: 'الأوردر مش في مرحلة التوصيل' });
+      const gate = unreachableGate(order);
+      if (!gate.ok) {
+        return sendJson(res, 409, {
+          error: gate.reason,
+          attempts: gate.attempts,
+          need_attempts: gate.needAttempts,
+          wait_min: gate.waitMin,
+        });
+      }
+      const open = db
+        .prepare(`SELECT * FROM tickets WHERE order_id = ? AND kind = 'cannot_reach' AND status = 'open'`)
+        .get(id);
+      if (open) return sendJson(res, 200, { ok: true, ticket: open, already: true });
+      const me = auth.currentUser(req);
+      const info = db
+        .prepare(`INSERT INTO tickets (order_id, kind, status, opened_by, opened_at) VALUES (?, 'cannot_reach', 'open', ?, ?)`)
+        .run(id, me ? me.id : null, nowIso());
+      const ticket = db.prepare(`SELECT * FROM tickets WHERE id = ?`).get(Number(info.lastInsertRowid));
+      db.prepare(`UPDATE orders SET status = 'pending_support' WHERE id = ?`).run(id);
+      const note = String(b.note || '').trim();
+      logEvent(id, 'cannot_reach', 'courier', `المندوب مش قادر يوصل — تذكرة دعم #${ticket.id} اتفتحت${note ? ': ' + note : ''}`);
+      notifications.notify(
+        notifications.merchantUserId(order), id, 'trip', 'المندوب مش قادر يوصل',
+        `الأوردر ${order.number}: المندوب جرّب يتصل ${gate.attempts} مرات ومقدرش يوصل. الدعم بيتواصل معاك ومع العميل — مفيش حاجة مطلوبة منك دلوقتي.`
+      );
+      return sendJson(res, 201, { ok: true, ticket });
     }
 
     if (action === 'pickup-support') {

@@ -74,9 +74,9 @@ function seedDemo(db, opts = {}) {
       drop_landmark: null,
       drop_note: null,
       agreed_price: null,
-      pickup_code: String(1000 + Math.floor(Math.random() * 9000)),
-      delivery_code: String(1000 + Math.floor(Math.random() * 9000)),
-      return_code: String(1000 + Math.floor(Math.random() * 9000)),
+      pickup_code: String(100000 + Math.floor(Math.random() * 900000)),
+      delivery_code: String(100000 + Math.floor(Math.random() * 900000)),
+      return_code: String(100000 + Math.floor(Math.random() * 900000)),
       accepted_at: null,
       picked_up_at: null,
       delivered_at: null,
@@ -143,13 +143,26 @@ function seedDemo(db, opts = {}) {
     created_at: at(2 * H + 10 * 60 * 1000),
   });
   event(o2, 2 * H + 10 * 60 * 1000, 'published', 'merchant', 'التاجر نشر الأوردر TW-1-227');
-  const offer = db.prepare(
-    `INSERT INTO offers (order_id, courier_id, side, price, eta_min, note, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
+  // كل حالات العرض باينة من أول ما تفتح الديمو: منسحب تلقائي · منسحب يدوي · عرض مضاد
+  const offerFull = db.prepare(
+    `INSERT INTO offers (order_id, courier_id, side, price, eta_min, note, status, parent_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
-  offer.run(o2, 1, 'courier', 55, 25, 'جاهز أستلم حالًا', at(80 * 60 * 1000), at(-1));
-  event(o2, 80 * 60 * 1000, 'offer', 'courier', 'محمد سيد قدّم عرض بـ 55 ج.م (25 دقيقة)');
-  offer.run(o2, 2, 'courier', 62, 18, 'أقدر أوصل قبل ٦', at(35 * 60 * 1000), at(-85 * 60 * 1000));
-  event(o2, 35 * 60 * 1000, 'offer', 'courier', 'أحمد فؤاد قدّم عرض بـ 62 ج.م (18 دقيقة)');
+  // أ) عرض محمد سيد الأول — انسحب تلقائيًا بعد ساعتين (قرار ٦٧)
+  offerFull.run(o2, 1, 'courier', 55, 25, 'جاهز أستلم حالًا', 'expired', null, at(150 * 60 * 1000), at(30 * 60 * 1000));
+  event(o2, 150 * 60 * 1000, 'offer', 'courier', 'محمد سيد قدّم عرض بـ 55 ج.م (25 دقيقة)');
+  event(o2, 30 * 60 * 1000, 'offer_expired', 'system', 'عرض محمد سيد انسحب تلقائيًا بعد ساعتين (قرار ٦٧)');
+  // ب) عرض أحمد فؤاد — انسحبه بنفسه
+  offerFull.run(o2, 2, 'courier', 62, 18, 'أقدر أوصل قبل ٦', 'withdrawn', null, at(110 * 60 * 1000), at(-10 * 60 * 1000));
+  event(o2, 110 * 60 * 1000, 'offer', 'courier', 'أحمد فؤاد قدّم عرض بـ 62 ج.م (18 دقيقة)');
+  event(o2, 65 * 60 * 1000, 'offer_withdrawn', 'courier', 'أحمد فؤاد سحب عرضه');
+  // ج) عرض تاني من محمد سيد بعد ما عرضه الأول انسحب → التاجر عمل عليه عرض مضاد لسه مفتوح
+  const countered = Number(
+    offerFull.run(o2, 1, 'courier', 60, 20, 'أقدر أستلم بعد نص ساعة', 'countered', null, at(70 * 60 * 1000), at(-50 * 60 * 1000))
+      .lastInsertRowid
+  );
+  event(o2, 70 * 60 * 1000, 'offer', 'courier', 'محمد سيد قدّم عرض بـ 60 ج.م (20 دقيقة)');
+  offerFull.run(o2, 1, 'merchant', 58, null, 'أقدر أدفع 58 ج', 'pending', countered, at(40 * 60 * 1000), at(-80 * 60 * 1000));
+  event(o2, 40 * 60 * 1000, 'counter', 'merchant', 'التاجر عمل عرض مضاد بـ 58 ج.م');
 
   // ٣) معيّن لمندوب
   const o3 = mk({
@@ -178,9 +191,9 @@ function seedDemo(db, opts = {}) {
     duration_min: 38,
     suggested_price: 58,
     agreed_price: 58,
-    pickup_code: code(4821),
-    delivery_code: code(7712),
-    return_code: code(3390),
+    pickup_code: code(482113),
+    delivery_code: code(771213),
+    return_code: code(339013),
     created_at: at(3 * H),
     accepted_at: at(40 * 60 * 1000),
   });
@@ -211,9 +224,9 @@ function seedDemo(db, opts = {}) {
     duration_min: 47,
     suggested_price: 74,
     agreed_price: 70,
-    pickup_code: code(5514),
-    delivery_code: code(9028),
-    return_code: code(1187),
+    pickup_code: code(551413),
+    delivery_code: code(902813),
+    return_code: code(118713),
     created_at: at(5 * H),
     accepted_at: at(4 * H),
     picked_up_at: at(20 * 60 * 1000),
@@ -249,9 +262,9 @@ function seedDemo(db, opts = {}) {
     duration_min: 31,
     suggested_price: 55,
     agreed_price: 55,
-    pickup_code: code(2244),
-    delivery_code: code(6677),
-    return_code: code(8811),
+    pickup_code: code(224413),
+    delivery_code: code(667713),
+    return_code: code(881113),
     created_at: at(2 * D + 4 * H),
     accepted_at: at(2 * D + 3 * H),
     picked_up_at: at(2 * D + 2 * H),
@@ -291,9 +304,9 @@ function seedDemo(db, opts = {}) {
     duration_min: 42,
     suggested_price: 65,
     agreed_price: 65,
-    pickup_code: code(7733),
-    delivery_code: code(1199),
-    return_code: code(4455),
+    pickup_code: code(773313),
+    delivery_code: code(119913),
+    return_code: code(445513),
     problem_text: 'المستلم رفض يستلم — العنوان مش مطابق',
     created_at: at(1 * D + 6 * H),
     accepted_at: at(1 * D + 5 * H),
@@ -330,9 +343,9 @@ function seedDemo(db, opts = {}) {
     duration_min: 45,
     suggested_price: 68,
     agreed_price: 60,
-    pickup_code: code(3344),
-    delivery_code: code(5566),
-    return_code: code(7788),
+    pickup_code: code(334413),
+    delivery_code: code(556613),
+    return_code: code(778813),
     created_at: at(1 * D + 8 * H),
     accepted_at: at(1 * D + 7 * H),
     picked_up_at: at(1 * D + 6 * H),
@@ -370,9 +383,9 @@ function seedDemo(db, opts = {}) {
     duration_min: 40,
     suggested_price: 62,
     agreed_price: 62,
-    pickup_code: code(9911),
-    delivery_code: code(2233),
-    return_code: code(6644),
+    pickup_code: code(991113),
+    delivery_code: code(223313),
+    return_code: code(664413),
     problem_text: 'المستلم مش موجود ومش بيرد على التليفون',
     created_at: at(6 * H),
     accepted_at: at(5 * H),
@@ -426,7 +439,8 @@ function seedDemo(db, opts = {}) {
   const notif = db.prepare(`INSERT INTO notifications (user_id, order_id, type, title, body, at) VALUES (?, ?, ?, ?, ?, ?)`);
   const notifRun = (userId, orderId, type, title, body, ts) =>
     notif.run(userId, orderId, type, arabize(title), arabize(body), ts);
-  notifRun(1, o2, 'offers', 'عرض جديد على TW-1-227', 'فيه عرض من أحمد فؤاد بـ 62 ج مستني ردك — صالح ساعتين', at(20 * 60 * 1000));
+  notifRun(1, o2, 'offer', 'عرض انسحب', 'عرض محمد سيد على الأوردر TW-1-227 انسحب تلقائيًا بعد ساعتين (قرار ٦٧).', at(30 * 60 * 1000));
+  notifRun(2, o2, 'counter', 'عرض مضاد', 'عرض مضاد بسعر 58 ج على الأوردر TW-1-227 — مستني ردك.', at(40 * 60 * 1000));
   notifRun(1, o4, 'trip', 'المندوب في الطريق', 'أحمد فؤاد استلم الطرد وبدأ التوصيل', at(20 * 60 * 1000));
   notifRun(1, o7, 'dispute', 'نزاع مفتوح على TW-1-232', 'الدعم فتح نزاع على الأوردر', at(1 * D + 3 * H));
   notifRun(2, o3, 'trip', 'أوردر متعيّن لك', 'TW-1-228 — استلم الطرد بكود الاستلام', at(40 * 60 * 1000));
