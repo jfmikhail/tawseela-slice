@@ -523,6 +523,19 @@ function merchantDetail() {
        <div class="kv"><span>الضمان</span><b>${o.guaranteed ? 'مفعّل — تكلفة ' + money(o.insurance_cost) : 'مش مفعّل'}</b></div>
      </div>
 
+     ${
+       o.status === 'returning'
+         ? `<div class="card">
+       <div class="card-head"><span class="card-title">إرجاع معلّق</span><span class="chip red">بانتظار كود الإرجاع</span></div>
+       <div class="code-box" style="margin-top:6px">
+         <span style="font-weight:800;font-size:12px">كود الإرجاع</span>
+         <span class="digits" style="font-size:20px;letter-spacing:3px">${o.return_code || '—'}</span>
+       </div>
+       <span class="hint">ادّي الكود للمندوب لما يرجّع الطرد — الأوردر بيتقفل «مرتجع» بعد إدخال الكود (قرار ٤٨/١١٠).</span>
+     </div>`
+         : ''
+     }
+
      ${o.status === 'completed' ? ratingCard(o.rating_state, 'merchant') : ''}
 
      ${
