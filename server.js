@@ -588,7 +588,8 @@ async function handleApi(req, res, url) {
     const b = await readBody(req);
 
     if (action === 'accept') {
-      if (order.status !== 'published') {
+      // قرار ٦٧: أول قبول يثبت السعر ويقفل الطلب — القبول المباشر مسموح طول ما الأوردر مفتوح للعروض
+      if (order.status !== 'published' && order.status !== 'offers') {
         return sendJson(res, 409, { error: 'الأوردر مش متاح للقبول في الحالة دي' });
       }
       const me = auth.currentUser(req);
@@ -598,8 +599,15 @@ async function handleApi(req, res, url) {
           return sendJson(res, 403, { error: 'لازم توثيق المندوب قبل قبول الأوردر (قرار ١٠٠)' });
         }
       }
-      db.prepare(`UPDATE orders SET status = 'assigned', courier_id = 1, agreed_price = suggested_price, accepted_at = ? WHERE id = ?`)
-        .run(nowIso(), id);
+      let acceptor = 1;
+      if (me && me.role === 'courier') {
+        const cc = auth.courierOf(me.id);
+        if (cc) acceptor = cc.id;
+      }
+      db.prepare(`UPDATE orders SET status = 'assigned', courier_id = ?, agreed_price = suggested_price, accepted_at = ? WHERE id = ?`)
+        .run(acceptor, nowIso(), id);
+      // قرار ٦٧: أول قبول يسحب باقي العروض
+      db.prepare(`UPDATE offers SET status = 'withdrawn', decided_at = ? WHERE order_id = ? AND status = 'pending'`).run(nowIso(), id);
       logEvent(id, 'accepted', 'courier', `المندوب محمد سيد قبل الأوردر بالسعر المقترح ${order.suggested_price} ج`);
       return sendJson(res, 200, { order: getOrder(id) });
     }

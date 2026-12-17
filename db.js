@@ -268,6 +268,8 @@ if (!seeded) {
     .run('إلكترونيات القاهرة', '01001234567', 4.6);
   db.prepare(`INSERT INTO couriers (id, name, phone, rating, trips, vehicle, verified) VALUES (1, ?, ?, ?, ?, ?, 1)`)
     .run('محمد سيد', '01009876543', 4.8, 132, 'موتوسيكل');
+  db.prepare(`INSERT INTO couriers (id, name, phone, rating, trips, vehicle, verified) VALUES (2, ?, ?, ?, ?, ?, 1)`)
+    .run('أحمد فؤاد', '01007776666', 4.5, 61, 'عربية');
 
   const addAddr = db.prepare(`INSERT INTO pickup_addresses (merchant_id, label, address_text, is_default, lat, lng) VALUES (1, ?, ?, ?, ?, ?)`);
   addAddr.run('المحل — مدينة نصر', 'مدينة نصر، شارع عباس العقاد، برج ١٢', 1, 30.0626, 31.3310);
@@ -293,6 +295,11 @@ db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, work_area, 
   .run('محمد سيد', DEMO_HASH, 'مدينة نصر', now2);
 db.prepare(`UPDATE merchants SET user_id = 1 WHERE id = 1`).run();
 db.prepare(`UPDATE couriers SET user_id = 2 WHERE id = 1`).run();
+db.prepare(`INSERT INTO users (id, role, name, phone, password_hash, work_area, status, created_at) VALUES (3, 'courier', ?, '01007776666', ?, ?, 'active', ?)`)
+  .run('أحمد فؤاد', DEMO_HASH, 'الجيزة', now2);
+db.prepare(`UPDATE couriers SET user_id = 3 WHERE id = 2`).run();
+db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (3, 'ar', 1, 1, 1, 1)`).run();
+db.prepare(`INSERT INTO wallets (user_id, role, balance, locked) VALUES (3, 'courier', 1200, 0)`).run();
 
   db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (1, 'ar', 1, 1, 1, 1)`).run();
   db.prepare(`INSERT INTO user_settings (user_id, lang, notify_offers, notify_negotiation, notify_settlements, notify_news) VALUES (2, 'ar', 1, 1, 1, 1)`).run();

@@ -1025,6 +1025,37 @@ function bindMerchant(root) {
 }
 
 // ---------------------------------------------------------------- courier
+let locTimer = null;
+
+function stopLocTimer() {
+  if (locTimer) {
+    clearInterval(locTimer);
+    locTimer = null;
+  }
+}
+
+function startLocTimer() {
+  stopLocTimer();
+  const o = currentTrip();
+  if (!o || o.status !== 'on_way') return;
+  const send = () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          await api('/api/orders/' + o.id + '/location', { lat: pos.coords.latitude, lng: pos.coords.longitude });
+        } catch (e) {
+          /* نحاول تاني في الدورة الجاية */
+        }
+      },
+      () => {},
+      { timeout: 8000 }
+    );
+  };
+  send();
+  locTimer = setInterval(send, 5 * 60 * 1000);
+}
+
 function renderCourier() {
   const root = el('courierScreen');
   const v = S.courier.view;
@@ -1045,6 +1076,8 @@ function renderCourier() {
   else if (v === 'terms') html = staticPage('courier', 'terms');
   root.innerHTML = html;
   bindCourier(root);
+  if (v === 'trip') startLocTimer();
+  else stopLocTimer();
   if (v === 'detail' && S.courier.orderId) watchDetail('courier', S.courier.orderId);
   else stopDetailPoll();
 }
