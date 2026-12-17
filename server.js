@@ -141,6 +141,20 @@ function savePhoto(dataUrl) {
 // ---------------------------------------------------------------------------
 // الحالة الكاملة للواجهات الثلاثة
 // ---------------------------------------------------------------------------
+function ensureBellColumn() {
+  try {
+    db.prepare(`ALTER TABLE users ADD COLUMN bell_seen_at TEXT`).run();
+  } catch (e) {
+    /* العمود موجود */
+  }
+}
+ensureBellColumn();
+
+function bellSeenAt(userId) {
+  const row = db.prepare(`SELECT bell_seen_at FROM users WHERE id = ?`).get(userId);
+  return (row && row.bell_seen_at) || '';
+}
+
 function bootstrap() {
   const merchant = db.prepare(`SELECT * FROM merchants WHERE id = 1`).get();
   const courier = db.prepare(`SELECT * FROM couriers WHERE id = 1`).get();
@@ -171,6 +185,15 @@ function bootstrap() {
   const openDisputes = db
     .prepare(`SELECT d.*, o.number FROM disputes d JOIN orders o ON o.id = d.order_id WHERE d.status = 'open' ORDER BY d.id DESC`)
     .all();
+  const myOffers = db
+    .prepare(
+      `SELECT f.*, o.number AS order_number, o.status AS order_status, o.pickup_name, o.drop_address,
+              o.suggested_price, o.agreed_price
+         FROM offers f JOIN orders o ON o.id = f.order_id
+        WHERE f.courier_id = 1 AND f.side = 'courier'
+        ORDER BY f.id DESC`
+    )
+    .all();
   const profiles = { merchant: ratings.profileOf('merchant'), courier: ratings.profileOf('courier') };
   const withRatings = (list, role) =>
     list.map((o) => {
@@ -188,6 +211,7 @@ function bootstrap() {
     supportQueue,
     pendingReturns,
     openDisputes,
+    myOffers,
     profiles,
   };
 }
@@ -230,13 +254,23 @@ async function handleApi(req, res, url) {
     const unread = db
       .prepare(`SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND deleted_at IS NULL AND read_at IS NULL`)
       .get(me.id).c;
-    return sendJson(res, 200, { items, unread });
+    const bell = db
+      .prepare(`SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND deleted_at IS NULL AND at > ?`)
+      .get(me.id, bellSeenAt(me.id)).c;
+    return sendJson(res, 200, { items, unread, bell });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/notifications/read-all') {
     const me = auth.currentUser(req);
     if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
     db.prepare(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL`).run(nowIso(), me.id);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/notifications/bell-seen') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    db.prepare(`UPDATE users SET bell_seen_at = ? WHERE id = ?`).run(nowIso(), me.id);
     return sendJson(res, 200, { ok: true });
   }
 
@@ -406,6 +440,23 @@ async function handleApi(req, res, url) {
       notifications.notify(notifications.courierUserId(doo), d.order_id, 'dispute', 'قرار النزاع', `القرار: ${String(b.decision).trim()}`);
     }
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/my-offers') {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const c = auth.courierOf(me.id);
+    if (!c) return sendJson(res, 200, { offers: [] });
+    const list = db
+      .prepare(
+        `SELECT f.*, o.number AS order_number, o.status AS order_status, o.pickup_name, o.drop_address,
+                o.suggested_price, o.agreed_price
+           FROM offers f JOIN orders o ON o.id = f.order_id
+          WHERE f.courier_id = ? AND f.side = 'courier'
+          ORDER BY f.id DESC`
+      )
+      .all(c.id);
+    return sendJson(res, 200, { offers: list });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/bootstrap') {

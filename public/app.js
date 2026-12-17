@@ -15,6 +15,7 @@ const ICON = {
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   life: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>',
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>',
+  tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 12 22l-9-9V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg>',
   bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></svg>',
   empty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg>',
 };
@@ -34,10 +35,10 @@ const STATUS = {
 const S = {
   data: null,
   role: null,
-  merchant: { view: 'list', draft: null, orderId: null },
-  courier: { view: 'available', orderId: null, code: '', tab: 'available' },
+  merchant: { view: 'list', draft: null, orderId: null, listTab: 'active' },
+  courier: { view: 'available', orderId: null, code: '', tab: 'available', pos: null },
   support: {},
-  notif: { items: [], unread: 0 },
+  notif: { items: [], unread: 0, bell: 0 },
   settings: { lang: 'ar', notify_offers: 1, notify_negotiation: 1, notify_settlements: 1, notify_news: 1 },
 };
 
@@ -73,9 +74,9 @@ async function refresh() {
 async function loadNotifs() {
   try {
     const r = await api('/api/notifications');
-    S.notif = { items: r.items || [], unread: r.unread || 0 };
+    S.notif = { items: r.items || [], unread: r.unread || 0, bell: r.bell || 0 };
   } catch (e) {
-    S.notif = { items: [], unread: 0 };
+    S.notif = { items: [], unread: 0, bell: 0 };
   }
 }
 
@@ -105,8 +106,9 @@ async function openAccount(role) {
 }
 
 function bellBtn() {
-  const n = (S.notif && S.notif.unread) || 0;
-  return `<button class="bell" id="bell" title="الإشعارات">${ICON.bell}${n ? `<span class="bell-count">${ar(n)}</span>` : ''}</button>`;
+  const n = (S.notif && S.notif.bell) || 0;
+  const label = n > 99 ? '+99' : ar(n);
+  return `<button class="bell" id="bell" title="الإشعارات">${ICON.bell}${n ? `<span class="bell-count">${label}</span>` : ''}</button>`;
 }
 
 function el(id) {
@@ -195,6 +197,7 @@ function bottomNav(active, role) {
       : [
           ['available', 'متاحة', ICON.list],
           ['mine', 'أوردراتي', ICON.truck],
+          ['offers', 'عروضي', ICON.tag],
           ['account', 'حسابي', ICON.home],
         ];
   return `<nav class="bottom-nav">${items
@@ -206,30 +209,60 @@ function bottomNav(active, role) {
 }
 
 function merchantList() {
-  const orders = S.data.merchantOrders;
-  const rows = orders.length
-    ? orders
-        .map(
-          (o) => `
-        <div class="order-row" data-open="${o.id}">
+  const orders = S.data.merchantOrders || [];
+  const tab = S.merchant.listTab || 'active';
+  const TABS = [
+    ['active', 'نشطة'],
+    ['done', 'تمت'],
+    ['cancelled', 'ملغية'],
+    ['returned', 'مرتجع'],
+  ];
+  const ACTIVE = ['published', 'offers', 'assigned', 'on_way'];
+  const inTab = (o) => {
+    if (tab === 'active') return ACTIVE.includes(o.status);
+    if (tab === 'done') return o.status === 'completed';
+    if (tab === 'cancelled') return o.status === 'cancelled';
+    return o.status === 'returned';
+  };
+  const list = orders.filter(inTab);
+  const rows = list.length
+    ? list
+        .map((o) => {
+          const isRet = o.status === 'returned';
+          const fare = Number(o.agreed_price || o.suggested_price || 0);
+          const retEvent = (o.events || []).filter((e) => e.type === 'returned').slice(-1)[0];
+          const reason = String(o.problem_text || (retEvent && retEvent.text) || '').trim();
+          return `<div class="order-row" data-open="${o.id}">
           <div class="order-icon">${ICON.box}</div>
           <div class="order-main">
             <b>${o.drop_name}</b>
             <span>${shipmentLabel(o)} · ${o.drop_address}</span>
             <span class="order-num">${o.number}</span>
+            ${isRet ? `<span class="order-num">أجرة الإرجاع ${money(fare * 1.5)} (1.5×) — السبب: ${reason || 'غير مسجل'}</span>` : ''}
           </div>
           <div class="order-side">
             ${statusChip(o.status)}
             <span class="order-price">${money(o.agreed_price || o.suggested_price)}</span>
             ${o.guaranteed ? '<span class="chip navy">مضمون</span>' : ''}
           </div>
-        </div>`
-        )
+        </div>`;
+        })
         .join('')
-    : `<div class="empty">${ICON.empty}<div>مفيش أوردرات لسه.<br>ابدأ أوردر جديد من الزرار تحت.</div></div>`;
+    : `<div class="empty">${ICON.empty}<div>${
+        tab === 'active'
+          ? 'مفيش أوردرات نشطة.<br>ابدأ أوردر جديد من الزرار تحت.'
+          : tab === 'done'
+            ? 'مفيش أوردرات مكتملة لسه.'
+            : tab === 'cancelled'
+              ? 'مفيش أوردرات ملغية.'
+              : 'مفيش مرتجعات.'
+      }</div></div>`;
 
-  const openCount = orders.filter((o) => o.status !== 'completed').length;
+  const openCount = orders.filter((o) => ACTIVE.includes(o.status)).length;
   const doneCount = orders.filter((o) => o.status === 'completed').length;
+  const tabBar = `<div class="chip-grid" style="margin-bottom:8px">${TABS.map(
+    ([k, l]) => `<button class="chip-btn ${tab === k ? 'on' : ''}" data-mtab="${k}">${l}</button>`
+  ).join('')}</div>`;
   return shell(
     `<div class="welcome">
        <div>
@@ -244,6 +277,7 @@ function merchantList() {
      <h2 class="page-title">طلباتي</h2>
      <p class="page-sub">كل أوردراتك وحالتها. اضغط على أي أوردر تشوف تفاصيله.</p>
      <button class="btn" id="newOrder">+ إنشاء أوردر</button>
+     ${tabBar}
      ${rows}`,
     'list'
   );
@@ -618,6 +652,12 @@ function merchantDetail() {
 
 function bindMerchant(root) {
   bindShared(root, 'merchant');
+  root.querySelectorAll('[data-mtab]').forEach((b) =>
+    b.addEventListener('click', () => {
+      S.merchant.listTab = b.dataset.mtab;
+      renderMerchant();
+    })
+  );
   const focusFirstMissing = (label) => {
     const map = {
       'نوع الشحنة': '[data-type]',
@@ -907,6 +947,7 @@ function renderCourier() {
   else if (v === 'waiting') html = courierWaiting();
   else if (v === 'return') html = courierReturn();
   else if (v === 'mine') html = courierMine();
+  else if (v === 'offers') html = courierOffers();
   else if (v === 'wallet') html = courierWallet();
   else if (v === 'account') html = accountScreen('courier');
   else if (v === 'notifications') html = notificationsView('courier');
@@ -959,18 +1000,81 @@ function courierCard(o, withButton) {
     <div class="kv"><span>المسافة</span><b>${ar(o.distance_km)} كم · ${ar(o.duration_min)} دقيقة</b></div>
     <div class="kv"><span>السعر</span><b>${money(o.suggested_price)}</b></div>
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
+    <div class="kv"><span>الطرد</span><b>${ar(o.weight_kg)} كجم · ${o.size || '—'}</b></div>
+    ${(o.handling_tags || '').trim() ? `<div class="chips-inline">${String(o.handling_tags).split(',').filter(Boolean).map((t) => `<span class="chip warn">${t.trim()}</span>`).join('')}</div>` : ''}
+    ${o.distance_from_you_km != null ? `<div class="kv"><span>منك</span><b>${ar(o.distance_from_you_km)} كم للاستلام</b></div>` : ''}
+    ${myOffersOn(o.id) ? `<button class="btn ghost small" style="margin-top:7px" data-myoffers="${o.id}">عروضي (${ar(myOffersOn(o.id))})</button>` : ''}
     ${withButton ? `<button class="btn" style="margin-top:9px" data-accept="${o.id}">قبول الأوردر بالسعر المقترح</button>` : ''}
   </div>`;
 }
 
+function myOffersOn(orderId) {
+  const list = (S.data && S.data.myOffers) || [];
+  return list.filter((f) => f.order_id === orderId && f.status === 'pending').length;
+}
+
+function haversineKm(a, b) {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const la1 = (a.lat * Math.PI) / 180;
+  const la2 = (b.lat * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)) * 10) / 10;
+}
+
+const OFFER_STATUS = {
+  pending: { label: 'قيد انتظار رد التاجر', cls: 'blue' },
+  accepted: { label: 'مقبول', cls: 'green' },
+  withdrawn: { label: 'منسحب', cls: 'gray' },
+  expired: { label: 'منتهي', cls: 'gray' },
+  rejected: { label: 'مرفوض', cls: 'red' },
+};
+
+function courierOffers() {
+  const list = (S.data && S.data.myOffers) || [];
+  const rows = list.length
+    ? list
+        .map((f) => {
+          const st = OFFER_STATUS[f.status] || { label: f.status, cls: 'gray' };
+          return `<div class="order-row" data-open-c="${f.order_id}">
+            <div class="order-icon">${ICON.tag}</div>
+            <div class="order-main">
+              <b>${f.pickup_name}</b>
+              <span>${f.drop_address}</span>
+              <span class="order-num">${f.order_number}</span>
+            </div>
+            <div class="order-side">
+              <span class="chip ${st.cls}">${st.label}</span>
+              <span class="order-price">${money(f.price)}</span>
+            </div>
+          </div>`;
+        })
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش عروض لسه.<br>أول ما تقدّم عرض على أوردر هتلاقيه هنا.</div></div>`;
+  const pending = list.filter((f) => f.status === 'pending').length;
+  return courierShell(
+    `<h2 class="page-title">عروضي</h2>
+     <p class="page-sub">${list.length ? `${ar(list.length)} عرض · ${ar(pending)} قيد الانتظار` : 'مفيش عروض'}</p>
+     ${rows}`,
+    'offers'
+  );
+}
+
 function courierAvailable() {
-  const list = S.data.available;
+  const pos = S.courier.pos;
+  const list = (S.data.available || []).map((o) => {
+    if (!pos || o.pickup_lat == null || o.pickup_lng == null) return o;
+    return { ...o, distance_from_you_km: haversineKm(pos, { lat: o.pickup_lat, lng: o.pickup_lng }) };
+  });
+  if (pos) list.sort((a, b) => (a.distance_from_you_km ?? 1e9) - (b.distance_from_you_km ?? 1e9));
   const rows = list.length
     ? list.map((o) => `<div data-open-c="${o.id}" style="cursor:pointer">${courierCard(o, false)}</div>`).join('')
     : `<div class="empty">${ICON.empty}<div>مفيش أوردرات متاحة دلوقتي.<br>أول ما تاجر ينشر أوردر هيظهر هنا.</div></div>`;
   return courierShell(
     `<h2 class="page-title">الأوردرات المتاحة</h2>
-     <p class="page-sub">${list.length ? `${ar(list.length)} أوردر مفتوح — مرتبة بالأحدث` : 'مفيش أوردرات مفتوحة'}</p>
+     <p class="page-sub">${list.length ? `${ar(list.length)} أوردر مفتوح — ${pos ? 'مرتبة بالأقرب ليك' : 'مرتبة بالأحدث'}` : 'مفيش أوردرات مفتوحة'}</p>
+     <button class="btn ghost small" id="usePos">${pos ? 'تحديث موقعي' : 'حدّد موقعي عشان الترتيب يبقى بالأقرب'}</button>
      ${rows}`,
     'available'
   );
@@ -1198,6 +1302,13 @@ function bindShared(root, role) {
       await loadNotifs();
       setView('notifications');
       rerender();
+      try {
+        await api('/api/notifications/bell-seen', {});
+        S.notif.bell = 0;
+        rerender();
+      } catch (e) {
+        /* العدّاد بيفضل زي ما هو لو السيرفر ما استجابش */
+      }
     });
   root.querySelectorAll('[data-notif-read]').forEach((n) =>
     n.addEventListener('click', async () => {
@@ -1547,6 +1658,27 @@ function courierMine() {
 
 function bindCourier(root) {
   bindShared(root, 'courier');
+  const pos = root.querySelector('#usePos');
+  if (pos)
+    pos.addEventListener('click', () => {
+      if (!navigator.geolocation) return toast('المتصفح مش بيدعم تحديد الموقع', true);
+      toast('بنجيب موقعك...');
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          S.courier.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+          renderCourier();
+        },
+        () => toast('مقدرناش نجيب موقعك — اسمح بالوصول للموقع', true),
+        { timeout: 8000 }
+      );
+    });
+  root.querySelectorAll('[data-myoffers]').forEach((n) =>
+    n.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      S.courier.view = 'offers';
+      renderCourier();
+    })
+  );
   root.querySelectorAll('[data-open-c]').forEach((n) =>
     n.addEventListener('click', async () => {
       S.courier.orderId = Number(n.dataset.openC);
@@ -1567,6 +1699,7 @@ function bindCourier(root) {
       const k = n.dataset.nav;
       if (k === 'available') S.courier.view = 'available';
       if (k === 'mine') S.courier.view = currentTrip() ? 'trip' : 'mine';
+      if (k === 'offers') S.courier.view = 'offers';
       if (k === 'account') return openAccount('courier');
       renderCourier();
     })
