@@ -4,6 +4,7 @@
 // أقصى ٥ عروض لكل طرف على الأوردر نفسه (قرار ٢/٦٨)، وأول قبول يقفل الطلب ويسحب باقي العروض.
 const { db } = require('./db');
 const auth = require('./auth');
+const { arabize } = require('./text');
 const notifications = require('./notify');
 const ratings = require('./ratings');
 
@@ -115,7 +116,7 @@ function countSide(orderId, side) {
 
 function logEvent(orderId, type, actor, text) {
   db.prepare(`INSERT INTO order_events (order_id, at, type, actor, text) VALUES (?, ?, ?, ?, ?)`)
-    .run(orderId, nowIso(), type, actor, text);
+    .run(orderId, nowIso(), type, actor, arabize(text));
 }
 
 function lockGuarantee(order) {

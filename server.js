@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { db, DB_PATH, seedDemo } = require('./db');
 const auth = require('./auth');
+const { arabize } = require('./text');
 const offers = require('./offers');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -103,7 +104,7 @@ function nextOrderNumber() {
 
 function logEvent(orderId, type, actor, text) {
   db.prepare(`INSERT INTO order_events (order_id, at, type, actor, text) VALUES (?, ?, ?, ?, ?)`)
-    .run(orderId, nowIso(), type, actor, text);
+    .run(orderId, nowIso(), type, actor, arabize(text));
 }
 
 function getOrder(id) {

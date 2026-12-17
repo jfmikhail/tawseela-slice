@@ -1,4 +1,5 @@
 'use strict';
+const { arabize } = require('./text');
 // توصيلة — الإشعارات وتفضيلات المستخدم (الشريحة ٧)
 // القواعد من الوثيقة: مركز إشعارات قايمة واحدة من غير فلتر وكل صف عليه شارة نوعه (قرار ١١٥)،
 // الجرس في الشريط العلوي بعدّاد رقمي للإشعارات غير المقروءة (قرار ١٢٣ / v1.51)،
@@ -40,7 +41,7 @@ function notify(userId, orderId, type, title, body) {
   if (!p[key]) return null;
   return db
     .prepare(`INSERT INTO notifications (user_id, order_id, type, title, body, at) VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(userId, orderId || null, type, title, body || null, nowIso());
+    .run(userId, orderId || null, type, arabize(title), body ? arabize(body) : null, nowIso());
 }
 
 function merchantUserId(order) {

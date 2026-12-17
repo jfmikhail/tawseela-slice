@@ -918,13 +918,14 @@ function bindMerchant(root) {
         (S.data.merchantOrders || []).find((x) => x.id === S.merchant.orderId) ||
         (S.data.merchantOrders || [])[0];
       if (!o) return toast('مفيش أوردر للمشاركة', true);
+      // الأرقام عربي-هندي في النص اللي بيتبعت للعميل — رقم الأوردر يفضل لاتيني
       const lines = [
         `توصيلة — ملخص الأوردر ${o.number}`,
         `من: ${o.pickup_name} — ${o.pickup_address}`,
         `إلى: ${o.drop_name} — ${o.drop_address}`,
-        `المسافة: ${o.distance_km} كم · الوقت التقريبي: ${o.duration_min} دقيقة`,
-        `الأجرة: ${o.agreed_price || o.suggested_price} ج`,
-        o.cod_amount ? `الدفع عند الاستلام: ${o.cod_amount} ج` : 'مدفوع مقدمًا',
+        `المسافة: ${arNum(o.distance_km)} كم · الوقت التقريبي: ${arNum(o.duration_min)} دقيقة`,
+        `الأجرة: ${arNum(o.agreed_price || o.suggested_price)} ج`,
+        o.cod_amount ? `الدفع عند الاستلام: ${arNum(o.cod_amount)} ج` : 'مدفوع مقدمًا',
       ];
       const text = lines.join('\n');
       // share الأول، وبعدين النسخ، وأخيرًا مربع نص المستخدم ينسخه بإيده
