@@ -292,6 +292,118 @@ function bellSeenAt(userId) {
   return (row && row.bell_seen_at) || '';
 }
 
+// ---------------------------------------------------------------------------
+// حسابات A9/A10 — كل رقم بيتحسب من الأوردر نفسه (قرار ١٢٦/١٣٠)، مفيش خصم ولا حجز (قرار ٣٨)
+// ترتيب الكاش (قرار ١٣٢): المندوب بيدفع للتاجر تمن البضاعة وقت الاستلام،
+// وبعدين بيحصّل تمن البضاعة + الأجرة من المستلم وقت التسليم.
+// ---------------------------------------------------------------------------
+const TOUCHED = ['assigned', 'on_way', 'pending_support', 'returning', 'completed', 'returned', 'disputed'];
+
+function moneyRow(o) {
+  const picked = !!o.picked_up_at || ['on_way', 'pending_support', 'returning', 'completed', 'returned'].includes(o.status);
+  const delivered = ['completed'].includes(o.status);
+  const cod = Number(o.cod_amount || 0);
+  const fare = Number(o.agreed_price || o.suggested_price || 0);
+  const collected = delivered ? cod + fare : 0; // اللي المندوب حصّله من المستلم
+  const paidMerchant = picked ? cod : 0; // اللي المندوب دفعه للتاجر وقت الاستلام
+  const inTransit = picked && !delivered && o.status !== 'returned' ? cod : 0;
+  return {
+    id: o.id,
+    number: o.number,
+    date: (o.created_at || '').slice(0, 10),
+    merchant: o.pickup_name,
+    courier: o.courier_id ? db.prepare(`SELECT name FROM couriers WHERE id = ?`).get(o.courier_id)?.name || '' : '',
+    courier_id: o.courier_id || null,
+    merchant_id: o.merchant_id,
+    collected,
+    paid_merchant: paidMerchant,
+    fare: picked ? fare : 0,
+    cash_in_transit: inTransit,
+    guaranteed: !!o.guaranteed,
+    insurance_cost: Number(o.insurance_cost || 0),
+  };
+}
+
+function financeRows({ scope, account, accountType }) {
+  let orders = db
+    .prepare(`SELECT * FROM orders WHERE status IN (${TOUCHED.map(() => '?').join(',')}) ORDER BY id DESC`)
+    .all(...TOUCHED)
+    .map(moneyRow);
+  if (scope === 'merchants') orders = orders.filter((r) => r.merchant_id === (account || r.merchant_id));
+  if (scope === 'couriers') orders = orders.filter((r) => r.courier_id === (account || r.courier_id));
+  if (scope === 'account' && account) {
+    const type = accountType || 'courier';
+    orders = orders.filter((r) => (type === 'merchant' ? r.merchant_id === account : r.courier_id === account));
+  }
+  const sum = (k) => orders.reduce((a, r) => a + Number(r[k] || 0), 0);
+  const blocks = {
+    collected: sum('collected'),
+    paid_merchants: sum('paid_merchant'),
+    fare: sum('fare'),
+    cash_in_transit: sum('cash_in_transit'),
+  };
+  // نطاق التجار: عمودين خاصين بيه (قرار ١٣٥)
+  const merchantMap = new Map();
+  for (const r of orders) {
+    const cur = merchantMap.get(r.merchant_id) || {
+      merchant_id: r.merchant_id,
+      name: r.merchant,
+      received_from_couriers: 0,
+      due_to_couriers: 0,
+    };
+    cur.received_from_couriers += r.paid_merchant;
+    if (r.cash_in_transit > 0) cur.due_to_couriers += r.fare;
+    merchantMap.set(r.merchant_id, cur);
+  }
+  return {
+    orders,
+    merchants: [...merchantMap.values()],
+    blocks,
+    totals: { ...blocks, orders: orders.length },
+  };
+}
+
+function courierFinance(c) {
+  const rows = db
+    .prepare(`SELECT * FROM orders WHERE courier_id = ? AND status IN (${TOUCHED.map(() => '?').join(',')}) ORDER BY id DESC`)
+    .all(c.id, ...TOUCHED)
+    .map(moneyRow);
+  const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+  const delivered = rows.filter((r) => r.collected > 0);
+  const completedCount = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE courier_id = ? AND status = 'completed'`).get(c.id).n;
+  const returnedCount = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE courier_id = ? AND status = 'returned'`).get(c.id).n;
+  const lostDisputes = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM disputes d JOIN orders o ON o.id = d.order_id WHERE d.loser = 'courier' AND o.courier_id = ?`
+    )
+    .get(c.id).n;
+  const ratings = db
+    .prepare(`SELECT from_role, COUNT(*) AS n, AVG(stars) AS avg FROM ratings WHERE to_role = 'courier' AND order_id IN (SELECT id FROM orders WHERE courier_id = ?) GROUP BY from_role`)
+    .all(c.id);
+  return {
+    courier: { id: c.id, name: c.name, phone: c.phone, vehicle: c.vehicle, rating: c.rating },
+    money: {
+      // قرار ١٢٦: «استلم من المستلم» = COD + الأجرة، و«صافي» = الأجرة (مش ربح)
+      collected_total: sum('collected'),
+      cod_total: sum('paid_merchant'),
+      fare_total: sum('fare'),
+      net: sum('fare'),
+      cash_in_transit: sum('cash_in_transit'),
+      orders_count: rows.length,
+    },
+    performance: {
+      completed: completedCount,
+      returned: returnedCount,
+      cancelled: 0,
+      lost_disputes: lostDisputes,
+      trips: c.trips,
+    },
+    ratings: ratings.map((r) => ({ from: r.from_role, count: r.n, avg: Math.round((r.avg || 0) * 10) / 10 })),
+    orders: rows,
+    note: 'الأرقام محسوبة من الأوردر نفسه — مفيش إقرار من المندوب ولا تصحيح يدوي (قرار ١٢٦/v1.54)',
+  };
+}
+
 function bootstrap(user) {
   // كل واحد بيشوف بياناته هو — مكنش كده، وكان التاني بيشوف أوردرات الأول
   const myMerchant = (user && user.role === 'merchant' && auth.merchantOf(user.id)) || db.prepare(`SELECT * FROM merchants WHERE id = 1`).get();
@@ -621,6 +733,63 @@ async function handleApi(req, res, url) {
     db.prepare(`UPDATE orders SET admin_evidence = ? WHERE id = ?`).run(JSON.stringify(list), oid);
     logEvent(oid, 'evidence', 'support', 'الدعم رفع دليل على الأوردر');
     return sendJson(res, 201, { ok: true, count: list.length });
+  }
+
+  // ---------------------------------------------------------------- A9 السجل المالي + A10 ملف المندوب
+  if (req.method === 'GET' && url.pathname === '/api/support/finance') {
+    const scope = String(url.searchParams.get('scope') || 'all');
+    const account = url.searchParams.get('account') ? Number(url.searchParams.get('account')) : null;
+    const accountType = String(url.searchParams.get('account_type') || 'courier');
+    const rows = financeRows({ scope, account, accountType });
+    return sendJson(res, 200, {
+      scope,
+      rows: rows.orders,
+      merchant_rows: rows.merchants,
+      blocks: rows.blocks,
+      totals: rows.totals,
+      note: 'كل رقم محسوب من الأوردر نفسه — مفيش إدخال يدوي (قرار ١٢٦/١٣٠)',
+    });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/support/finance.csv') {
+    const scope = String(url.searchParams.get('scope') || 'all');
+    const account = url.searchParams.get('account') ? Number(url.searchParams.get('account')) : null;
+    const accountType = String(url.searchParams.get('account_type') || 'courier');
+    const rows = financeRows({ scope, account, accountType });
+    const head = 'الطلب,التاريخ,التاجر,المندوب,حصّل من المستلم,دفع للتاجر,الأجرة,كاش في الطريق,مضمون';
+    const body = rows.orders
+      .map((r) =>
+        [r.number, r.date, r.merchant, r.courier, r.collected, r.paid_merchant, r.fare, r.cash_in_transit, r.guaranteed ? 'أيوه' : 'لأ'].join(',')
+      )
+      .join('\n');
+    res.writeHead(200, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="tawseela-finance-${scope}.csv"`,
+    });
+    return res.end('\ufeff' + head + '\n' + body + '\n');
+  }
+
+  if (req.method === 'GET' && /^\/api\/support\/couriers\/\d+\/finance$/.test(url.pathname)) {
+    const cid = Number(url.pathname.split('/')[4]);
+    const c = db.prepare(`SELECT * FROM couriers WHERE id = ?`).get(cid);
+    if (!c) return sendJson(res, 404, { error: 'المندوب مش موجود' });
+    return sendJson(res, 200, courierFinance(c));
+  }
+
+  if (req.method === 'GET' && /^\/api\/support\/couriers\/\d+\/finance\.csv$/.test(url.pathname)) {
+    const cid = Number(url.pathname.split('/')[4]);
+    const c = db.prepare(`SELECT * FROM couriers WHERE id = ?`).get(cid);
+    if (!c) return sendJson(res, 404, { error: 'المندوب مش موجود' });
+    const f = courierFinance(c);
+    const head = 'الطلب,التاريخ,حصّل من المستلم,دفع للتاجر,الأجرة,كاش في الطريق';
+    const body = f.orders
+      .map((r) => [r.number, r.date, r.collected, r.paid_merchant, r.fare, r.cash_in_transit].join(','))
+      .join('\n');
+    res.writeHead(200, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="tawseela-courier-${cid}.csv"`,
+    });
+    return res.end('\ufeff' + head + '\n' + body + '\n');
   }
 
   if (req.method === 'GET' && url.pathname === '/api/support/disputes') {

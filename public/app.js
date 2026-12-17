@@ -1526,9 +1526,21 @@ function merchantVerify() {
     ${statusLine}
     <div class="card">
       <div class="field"><label>اسم المحل</label><input id="vshop" value="${d && d.status === 'pending' ? (d.shop_name || '') : dr.shop_name}" placeholder="اسم المحل زي ما هو في السجل" /></div>
-      <div class="field"><label>البطاقة — وش</label><input id="vnid" type="file" accept="image/*" /></div>
-      <div class="field"><label>البطاقة — ضهر</label><input id="vnidback" type="file" accept="image/*" /></div>
-      <div class="field"><label>سيلفي</label><input id="vselfie" type="file" accept="image/*" /></div>
+      <div class="field">
+        <label>البطاقة — وش</label>
+        <label class="photo-pick" for="vnid">${ICON.camera}<span id="vnid-name">${dr.national_id ? 'اتضافت صورة' : 'اختار صورة'}</span></label>
+        <input id="vnid" type="file" accept="image/*" style="display:none" />
+      </div>
+      <div class="field">
+        <label>البطاقة — ضهر</label>
+        <label class="photo-pick" for="vnidback">${ICON.camera}<span id="vnidback-name">${dr.national_id_back ? 'اتضافت صورة' : 'اختار صورة'}</span></label>
+        <input id="vnidback" type="file" accept="image/*" style="display:none" />
+      </div>
+      <div class="field">
+        <label>سيلفي</label>
+        <label class="photo-pick" for="vselfie">${ICON.camera}<span id="vselfie-name">${dr.selfie ? 'اتضافت صورة' : 'اختار صورة'}</span></label>
+        <input id="vselfie" type="file" accept="image/*" style="display:none" />
+      </div>
       <span class="hint">الصور بتتحفظ مع الطلب وتظهر للدعم والإدارة بس.</span>
     </div>
     <button class="btn" id="sendVerify" disabled>ابعت طلب التوثيق</button>
@@ -1566,6 +1578,15 @@ function bindVerify(root) {
   pick('vnid', 'national_id');
   pick('vnidback', 'national_id_back');
   pick('vselfie', 'selfie');
+  // نص الزرار بيتغير لما الصورة تتختار (بدل «No file chosen» بتاعة المتصفح)
+  ['vnid', 'vnidback', 'vselfie'].forEach((id) => {
+    const inp = root.querySelector('#' + id);
+    const name = root.querySelector('#' + id + '-name');
+    if (inp && name)
+      inp.addEventListener('change', () => {
+        name.textContent = inp.files && inp.files[0] ? 'اتضافت صورة ✓' : 'اختار صورة';
+      });
+  });
   sync();
   if (btn)
     btn.addEventListener('click', async () => {
@@ -2532,7 +2553,9 @@ function renderSupport() {
       <button class="chip-btn ${supportTab === 'confirm' ? 'on' : ''}" data-stab="confirm">تأكيد التسليم</button>
       <button class="chip-btn ${supportTab === 'docs' ? 'on' : ''}" data-stab="docs">التوثيق</button>
       <button class="chip-btn ${supportTab === 'disputes' ? 'on' : ''}" data-stab="disputes">النزاعات</button>
+      <button class="chip-btn ${supportTab === 'finance' ? 'on' : ''}" data-stab="finance">المالية</button>
     </div>`;
+  if (courierFile) return renderCourierFile(root, tabs);
   if (supportOrder) return renderSupportOrder(root, tabs);
   if (supportTab === 'overview') return renderSupportOverview(root, tabs);
   if (supportTab === 'live') return renderSupportLive(root, tabs);
@@ -2540,6 +2563,7 @@ function renderSupport() {
   if (supportTab === 'docs') return renderSupportDocs(root, tabs);
   if (supportTab === 'disputes' && disputeOpen) return renderSupportDisputeDetail(root, tabs);
   if (supportTab === 'disputes') return renderSupportDisputes(root, tabs);
+  if (supportTab === 'finance') return renderSupportFinance(root, tabs);
   const q = S.data.supportQueue;
   const rows = q.length
     ? q
@@ -2573,7 +2597,11 @@ function renderSupport() {
     n.addEventListener('click', () => {
       supportTab = n.dataset.stab;
       docsOpen = null;
+      disputeOpen = null;
+      supportOrder = null;
+      courierFile = null;
       if (supportTab === 'docs') loadDocs();
+      else if (supportTab === 'finance') loadFinance();
       else renderSupport();
     })
   );
@@ -2726,7 +2754,9 @@ function bindSupportTabs(root) {
       docsOpen = null;
       disputeOpen = null;
       supportOrder = null;
+      courierFile = null;
       if (supportTab === 'docs') loadDocs();
+      else if (supportTab === 'finance') loadFinance();
       else renderSupport();
     })
   );
@@ -2880,7 +2910,11 @@ function renderSupportDocs(root, tabs) {
     n.addEventListener('click', () => {
       supportTab = n.dataset.stab;
       docsOpen = null;
+      disputeOpen = null;
+      supportOrder = null;
+      courierFile = null;
       if (supportTab === 'docs') loadDocs();
+      else if (supportTab === 'finance') loadFinance();
       else renderSupport();
     })
   );
@@ -2958,7 +2992,11 @@ function renderSupportDocDetail(root, tabs) {
     n.addEventListener('click', () => {
       supportTab = n.dataset.stab;
       docsOpen = null;
+      disputeOpen = null;
+      supportOrder = null;
+      courierFile = null;
       if (supportTab === 'docs') loadDocs();
+      else if (supportTab === 'finance') loadFinance();
       else renderSupport();
     })
   );
@@ -3360,7 +3398,8 @@ function renderSupportOrder(root, tabs) {
       <div class="card">
         <div class="card-head"><span class="card-title">دليل الأدمن</span></div>
         <div class="field"><input id="evNote" placeholder="وصف الدليل (اختياري)" /></div>
-        <input id="evPhoto" type="file" accept="image/*" style="margin-top:8px" />
+        <label class="photo-pick" for="evPhoto" style="margin-top:8px">${ICON.camera}<span id="evPhoto-name">اختار صورة</span></label>
+        <input id="evPhoto" type="file" accept="image/*" style="display:none" />
         <button class="btn ghost small" style="margin-top:8px" id="uploadEvidence">ارفع الدليل</button>
       </div>
 
@@ -3414,6 +3453,8 @@ function renderSupportOrder(root, tabs) {
   if (up)
     up.addEventListener('click', async () => {
       const inp = root.querySelector('#evPhoto');
+      const nameEl = root.querySelector('#evPhoto-name');
+      if (inp && nameEl && inp.files && inp.files[0]) nameEl.textContent = 'اتضافت صورة ✓';
       const f = inp && inp.files[0];
       if (!f) return toast('اختار صورة الأول', true);
       const reader = new FileReader();
@@ -3427,5 +3468,207 @@ function renderSupportOrder(root, tabs) {
         }
       };
       reader.readAsDataURL(f);
+    });
+}
+
+// ---------------------------------------------------------------- A9 السجل المالي + A10 ملف المندوب المالي
+let financeScope = 'all';
+let financeData = null;
+let financeAccount = null;
+let courierFile = null;
+let courierFileTab = 'money';
+
+async function loadFinance() {
+  try {
+    let q = '/api/support/finance?scope=' + financeScope;
+    if (financeScope === 'account' && financeAccount) q += `&account_type=${financeAccount.type}&account=${financeAccount.id}`;
+    financeData = await api(q);
+  } catch (e) {
+    financeData = null;
+  }
+  renderSupport();
+}
+
+async function openCourierFile(id) {
+  try {
+    courierFile = await api(`/api/support/couriers/${id}/finance`);
+    courierFileTab = 'money';
+  } catch (e) {
+    toast(e.message, true);
+    courierFile = null;
+  }
+  renderSupport();
+}
+
+function financeBlock(label, value) {
+  return `<div class="card" style="padding:12px">
+    <div class="kv" style="border:0;padding:0"><span>${label}</span><b style="font-size:20px">${money(value || 0)}</b></div>
+  </div>`;
+}
+
+// A9 — السجل المالي: ٤ بلوكات + نطاق بأربع اختيارات + جدول (قرار ١٢٦/١٢٨/١٣١/١٣٤/١٣٥)
+function renderSupportFinance(root, tabs) {
+  const d = financeData || { blocks: {}, rows: [], merchant_rows: [] };
+  const scopes = [
+    ['all', 'الكل'],
+    ['merchants', 'التجار'],
+    ['couriers', 'المناديب'],
+    ['account', 'حساب معيّن'],
+  ];
+  const accountPick = `<div class="field" style="margin-bottom:10px">
+    <label>اختار الحساب</label>
+    <select id="finAccount">
+      <option value="">— اختار —</option>
+      <optgroup label="تجار"><option value="merchant:1">إلكترونيات القاهرة</option></optgroup>
+      <optgroup label="مناديب"><option value="courier:1">محمد سيد</option><option value="courier:2">أحمد فؤاد</option></optgroup>
+    </select>
+  </div>`;
+  const rows = (d.rows || [])
+    .map(
+      (r) => `<div class="card" ${r.courier_id ? `data-courier-file="${r.courier_id}" style="cursor:pointer"` : ''}>
+      <div class="card-head"><b style="font-size:12px">${r.number}</b><span class="chip">${r.date}</span></div>
+      <div class="kv"><span>التاجر / المندوب</span><b>${r.merchant} · ${r.courier || 'لسه مفيش'}</b></div>
+      <div class="kv"><span>حصّل من المستلم</span><b>${money(r.collected)}</b></div>
+      <div class="kv"><span>دفع للتاجر</span><b>${money(r.paid_merchant)}</b></div>
+      <div class="kv"><span>الأجرة</span><b>${money(r.fare)}</b></div>
+      <div class="kv"><span>كاش في الطريق</span><b>${money(r.cash_in_transit)}</b></div>
+      ${r.guaranteed ? `<div class="kv"><span>الضمان</span><b>${money(r.insurance_cost)}</b></div>` : ''}
+    </div>`
+    )
+    .join('');
+  const merchantRows = (d.merchant_rows || [])
+    .map(
+      (m) => `<div class="card">
+      <div class="card-head"><b style="font-size:12px">${m.name}</b><span class="chip">تاجر</span></div>
+      <div class="kv"><span>استلم من المناديب</span><b>${money(m.received_from_couriers)}</b></div>
+      <div class="kv"><span>مستحق للمناديب</span><b>${money(m.due_to_couriers)}</b></div>
+    </div>`
+    )
+    .join('');
+
+  root.innerHTML = `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">دعم</span>
+    </header>
+    <div class="body">
+      ${tabs}
+      <h2 class="page-title">السجل المالي</h2>
+      <p class="page-sub">كل أوردر اتلمس في v1 — مفيش عمولة ولا خصم ولا حجز (قرار ١٣٠/٣٨).</p>
+      <div class="chip-grid" style="margin-bottom:10px">${scopes
+        .map(([k, l]) => `<button class="chip-btn ${financeScope === k ? 'on' : ''}" data-fscope="${k}">${l}</button>`)
+        .join('')}</div>
+      <div class="grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        ${financeBlock('حصّل من المستلم', d.blocks.collected)}
+        ${financeBlock('دفع للتاجر', d.blocks.paid_merchants)}
+        ${financeBlock('الأجرة', d.blocks.fare)}
+        ${financeBlock('كاش في الطريق', d.blocks.cash_in_transit)}
+      </div>
+      <div class="chip-grid" style="margin:10px 0">
+        <a class="chip-btn" href="/api/support/finance.csv?scope=${financeScope}" download>تصدير CSV</a>
+      </div>
+      ${financeScope === 'account' ? accountPick : ''}
+      ${financeScope === 'merchants' ? merchantRows : ''}
+      ${rows || '<div class="empty">' + ICON.empty + '<div>مفيش حركة في الفترة دي.</div></div>'}
+    </div>`;
+
+  bindSupportTabs(root);
+  root.querySelectorAll('[data-fscope]').forEach((n) =>
+    n.addEventListener('click', () => {
+      financeScope = n.dataset.fscope;
+      loadFinance();
+    })
+  );
+  const accSel = root.querySelector('#finAccount');
+  if (accSel)
+    accSel.addEventListener('change', () => {
+      if (!accSel.value) return;
+      const [type, id] = accSel.value.split(':');
+      financeAccount = { type, id };
+      loadFinance();
+    });
+  root.querySelectorAll('[data-courier-file]').forEach((n) =>
+    n.addEventListener('click', () => openCourierFile(Number(n.dataset.courierFile)))
+  );
+}
+
+// A10 — ملف المندوب المالي: مالية / أداء / تقييمات (قرار ١٢٦)
+function renderCourierFile(root, tabs) {
+  const f = courierFile;
+  if (!f) {
+    courierFile = null;
+    return renderSupport();
+  }
+  const inner = {
+    money: `<div class="card">
+        <div class="kv"><span>حصّل من المستلم (COD + الأجرة)</span><b>${money(f.money.collected_total)}</b></div>
+        <div class="kv"><span>دفع للتاجر (COD)</span><b>${money(f.money.cod_total)}</b></div>
+        <div class="kv"><span>صافي (الأجرة)</span><b>${money(f.money.net)}</b></div>
+        <div class="kv"><span>كاش في الطريق</span><b>${money(f.money.cash_in_transit)}</b></div>
+        <span class="hint">«صافي» هنا = الأجرة، مش ربح — الـCOD بيعدّي من إيده مش فلوسه (قرار ١٢٦).</span>
+      </div>`,
+    perf: `<div class="card">
+        <div class="kv"><span>أوردرات مكتملة</span><b>${ar(f.performance.completed)}</b></div>
+        <div class="kv"><span>مرتجعة</span><b>${ar(f.performance.returned)}</b></div>
+        <div class="kv"><span>نزاعات خسرها</span><b>${ar(f.performance.lost_disputes)}</b></div>
+        <div class="kv"><span>إجمالي الرحلات</span><b>${ar(f.performance.trips)}</b></div>
+      </div>`,
+    ratings: `<div class="card">
+        ${
+          f.ratings.length
+            ? f.ratings
+                .map(
+                  (r) =>
+                    `<div class="kv"><span>${r.from === 'merchant' ? 'تقييم التجار' : r.from === 'customer' ? 'تقييم العملاء' : 'تقييم المناديب'}</span><b dir="ltr">${r.avg} ★ · ${r.count}</b></div>`
+                )
+                .join('')
+            : '<span class="hint">مفيش تقييمات لسه.</span>'
+        }
+      </div>`,
+  }[courierFileTab];
+
+  root.innerHTML = `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar">
+      <div class="brand">${ICON.box}<span>توصيلة</span></div>
+      <span class="role-chip">دعم</span>
+    </header>
+    <div class="body">
+      ${tabs}
+      <h2 class="page-title">${f.courier.name}</h2>
+      <p class="page-sub">${f.courier.vehicle} · <span dir="ltr">${f.courier.phone}</span></p>
+      <div class="chip-grid" style="margin-bottom:10px">
+        <button class="chip-btn ${courierFileTab === 'money' ? 'on' : ''}" data-cftab="money">مالية</button>
+        <button class="chip-btn ${courierFileTab === 'perf' ? 'on' : ''}" data-cftab="perf">أداء</button>
+        <button class="chip-btn ${courierFileTab === 'ratings' ? 'on' : ''}" data-cftab="ratings">تقييمات</button>
+      </div>
+      ${inner}
+      <div class="chip-grid" style="margin:10px 0">
+        <a class="chip-btn" href="/api/support/couriers/${f.courier.id}/finance.csv" download>تصدير ملف المندوب</a>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">أوردراته</span><span class="chip">${ar(f.orders.length)}</span></div>
+        ${f.orders
+          .map(
+            (r) => `<div class="kv"><span>${r.number} · ${r.date}</span><b>${money(r.collected)} / ${money(r.fare)}</b></div>`
+          )
+          .join('')}
+      </div>
+      <button class="btn ghost" id="backFinance">رجوع للسجل المالي</button>
+    </div>`;
+
+  bindSupportTabs(root);
+  root.querySelectorAll('[data-cftab]').forEach((n) =>
+    n.addEventListener('click', () => {
+      courierFileTab = n.dataset.cftab;
+      renderSupport();
+    })
+  );
+  const back = root.querySelector('#backFinance');
+  if (back)
+    back.addEventListener('click', () => {
+      courierFile = null;
+      renderSupport();
     });
 }
