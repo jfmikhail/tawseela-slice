@@ -765,13 +765,29 @@
       c.setAttribute('data-open-c', o.id);
       wrap.appendChild(c);
     });
-    // الناف بار بتاع ٠٢ بيربط على تبويبات المندوب
+    // الناف بار بتاع ٠٢ بيربط على تبويبات المندوب — تفويض على مستوى الصفحة عشان يفضل شغال بعد أي إعادة رسم
+    var navKeys = ['available', 'mine', 'offers', 'wallet', 'account'];
     var navs = qa(root, '.bottom-nav .nav-item');
-    var keys = ['available', 'mine', 'offers', 'wallet', 'account'];
+    var activeIdx = navKeys.indexOf(S.courier && S.courier.view);
     navs.forEach(function (n, i) {
       n.style.cursor = 'pointer';
-      n.addEventListener('click', function () { if (window.S && S.courier) { S.courier.view = keys[i] || 'available'; renderCourier(); } });
+      n.classList.toggle('selected', i === (activeIdx < 0 ? 0 : activeIdx));
     });
+    if (!window.__s02NavWired) {
+      window.__s02NavWired = true;
+      // capture: عشان أي handler تاني بيعمل stopPropagation ما يمنعش التنقل
+      document.addEventListener('click', function (ev) {
+        var item = ev.target && ev.target.closest ? ev.target.closest('.tw-s02 .bottom-nav .nav-item') : null;
+        if (!item || !window.S || !S.courier) return;
+        var parent = item.parentNode;
+        var idx = Array.prototype.indexOf.call(parent.children, item);
+        if (idx < 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        S.courier.view = navKeys[idx] || 'available';
+        renderCourier();
+      }, true);
+    }
   };
 
   B['34'] = function (root) {
