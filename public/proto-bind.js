@@ -767,7 +767,7 @@
     });
     // الناف بار بتاع ٠٢ بيربط على تبويبات المندوب
     var navs = qa(root, '.bottom-nav .nav-item');
-    var keys = ['home', 'mine', 'offers', 'wallet', 'account'];
+    var keys = ['available', 'mine', 'offers', 'wallet', 'account'];
     navs.forEach(function (n, i) {
       n.style.cursor = 'pointer';
       n.addEventListener('click', function () { if (window.S && S.courier) { S.courier.view = keys[i] || 'available'; renderCourier(); } });
