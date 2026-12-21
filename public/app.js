@@ -299,6 +299,7 @@ function renderMerchant() {
   const v = S.merchant.view;
   let html = '';
   if (v === 'list') html = merchantList();
+  else if (v === 'home') html = proto01();
   else if (v === 'ship') html = merchantShip();
   else if (v === 'addr') html = merchantAddr();
   else if (v === 'review') html = merchantReview();
@@ -306,7 +307,7 @@ function renderMerchant() {
   else if (v === 'detail') html = merchantDetail();
   else if (v === 'wallet' && !(S.data && S.data.flags && S.data.flags.wallet_enabled)) html = accountScreen('merchant');
   else if (v === 'wallet') html = merchantWallet();
-  else if (v === 'account') html = accountScreen('merchant');
+  else if (v === 'account') html = proto09();
   else if (v === 'verify') html = merchantVerify();
   else if (v === 'addresses') html = merchantAddressBook();
   else if (v === 'chat') html = chatScreen('merchant');
@@ -356,6 +357,122 @@ function bottomNav(active, role) {
         `<button class="nav-item ${active === key ? 'on' : ''}" data-nav="${key}" data-role="${role}">${icon}<span>${label}</span></button>`
     )
     .join('')}</nav>`;
+}
+
+
+function proto01() {
+  const o = (S.data.merchantOrders || [])[0] || {};
+  return `<div class="tw-s01"><div class="phone"><div class="screen">
+<div class="screen">
+<div class="statusbar">
+<span class="time">٩:٤١</span><span class="island"></span>
+<div class="system-icons">
+<svg viewBox="0 0 18 14"><path d="M1 12V10M5 12V7M9 12V4M13 12V1" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
+<svg viewBox="0 0 18 14"><path d="M1 4.5Q9 -2 17 4.5L9 13Z" fill="currentColor"></path></svg>
+<svg viewBox="0 0 22 13"><rect x="1" y="1" width="17" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"></rect><rect x="3" y="3" width="12" height="7" rx="1" fill="currentColor"></rect><path d="M20 4V9" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
+</div></div>
+<header class="appbar">
+<div class="brand-group">
+<span class="menu-icon"><svg viewBox="0 0 24 24" class="icon"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></span>
+<div class="brand"><svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z"></path><path d="M3 7v10l9 5 9-5V7M12 12v10"></path><path d="M9 5.5 18 10"></path></svg><span>توصيلة</span></div>
+</div><span class="language">عربي</span>
+</header>
+<section class="welcome">
+<div class="welcome-copy"><h1>${greetWord()}<br>${S.me && S.me.name ? S.me.name : "إلكترونيات القاهرة"}</h1><p>تابع طلباتك وحالة التوصيل بسهولة.</p></div>
+<span class="role">تاجر</span>
+</section>
+<div class="body">
+<div class="shortcuts">
+<div class="shortcut">
+<svg class="icon" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"></path><path d="M3 7v10l9 5 9-5V7M12 12v10"></path><path d="M12 5v4"></path></svg><span>إنشاء طلب</span>
+</div>
+<div class="shortcut">
+<svg class="icon" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"></path><path d="M15 3v5h4M9 12h7M9 15h7M9 18h4"></path></svg><span>الطلبات</span>
+</div>
+<div class="shortcut">
+<svg class="icon" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"></path><path d="M15 3v5h4"></path><path d="M9 17v-3M12 17v-6M15 17v-4"></path></svg><span>تقارير</span>
+</div>
+<div class="shortcut">
+<svg class="icon" viewBox="0 0 24 24"><path d="M3 18v-4a3 3 0 0 1 3-3h1"></path><path d="M21 18v-4a3 3 0 0 0-3-3h-1"></path><path d="M7 11V8a5 5 0 0 1 10 0v3"></path><path d="M7 11v5H5v-4a2 2 0 0 1 2-2ZM17 11v5h2v-4a2 2 0 0 0-2-2Z"></path><path d="M17 19h-4"></path></svg><span>الدعم</span>
+</div>
+</div>
+<section class="today-card">
+<div class="today-copy"><span class="today-label">طلبات اليوم</span><strong class="today-number">${ar(nToday())}</strong><span class="today-trend">↑ ${ar(nToday())} النهارده</span></div>
+<div class="today-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M3 8 12 12.5 21 8M12 12.5V22M3 8v10l9 4 9-4V8M3 8l4-5 5 2.5L8 11M21 8l-4-5-5 2.5L16 11"></path></svg></div>
+</section>
+<div class="metrics-row">
+<section class="metric-card">
+<div class="metric-copy"><span class="metric-label">الطلبات النشطة</span><strong class="metric-value">${ar(countBy("active"))}</strong></div>
+<div class="metric-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 14v-2.2l1.5-1.3 1.6-4A2.3 2.3 0 0 1 9.2 5h5.6a2.3 2.3 0 0 1 2.1 1.5l1.6 4 1.5 1.3V17h-2.1a2.1 2.1 0 0 1-4.2 0h-3.4a2.1 2.1 0 0 1-4.2 0H4v-3Z" fill="currentColor" stroke="none"></path><path d="m7.6 10 1.1-3h6.6l1.1 3H7.6Z" fill="#FFFFFF" stroke="none"></path></svg></div>
+</section>
+<section class="metric-card">
+<div class="metric-copy"><span class="metric-label">مبيعات اليوم</span><strong class="metric-value sales">${ar(totalSales())}</strong></div>
+<div class="metric-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M3 20h18"></path><path d="M5 16V9M10 16V5M15 16v-4M20 16V2"></path><path d="m4 6 5-3 5 4 6-5"></path></svg></div>
+</section>
+</div>
+<section class="active-section">
+<div class="section-head"><h2>الطلبات النشطة (${ar(countBy("active"))})</h2><span class="view-all">عرض الكل</span></div>
+${activeCards()}
+</section>
+</div>
+<nav class="bottom-nav" aria-label="التنقل الرئيسي">
+<div class="nav-item selected"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="m3 11 9-8 9 8h-2v9h-5v-6h-4v6H5v-9H3Z"></path></svg><span>الرئيسية</span></div>
+<div class="nav-item"><svg class="icon" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"></path><path d="M15 3v5h4M9 12h7M9 16h7"></path></svg><span>طلباتي</span></div>
+<div class="nav-item nav-create"><span class="plus">+</span><span>إنشاء</span></div>
+<div class="nav-item"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg><span>حسابي</span></div>
+</nav>
+</div></div></div></div>`;
+}
+
+function greetWord() {
+  const h = new Date().getHours();
+  return h < 12 ? 'صباح الخير،' : h < 18 ? 'مساء الخير،' : 'مساء الخير،';
+}
+function nToday() {
+  const list = (S.data && S.data.merchantOrders) || [];
+  const d = new Date().toDateString();
+  return list.filter((o) => o.created_at && new Date(o.created_at).toDateString() === d).length;
+}
+function initials() {
+  const n = (S.me && S.me.name ? S.me.name : '').trim().split(/\s+/).slice(0, 2);
+  return n.map((w) => w[0] || '').join('.') || '—';
+}
+function mProfile() {
+  const r = (S.data && (S.data.merchantRatings || S.data.ratings)) || null;
+  return r || null;
+}
+function mRating(kind) {
+  const p = mProfile();
+  const cell = p && p[kind];
+  return cell && cell.avg ? ar(String(cell.avg).replace('.', '٫')) : '—';
+}
+function mRatingCount(kind) {
+  const p = mProfile();
+  const cell = p && p[kind];
+  return cell && cell.count ? ar(cell.count) + ' تقييم' : '٠ تقييم';
+}
+function totalSales() {
+  const list = (S.data && S.data.merchantOrders) || [];
+  return list.filter((o) => o.status === 'completed').reduce((a, o) => a + Number(o.agreed_price || o.suggested_price || 0), 0);
+}
+function activeCards() {
+  const list = ((S.data && S.data.merchantOrders) || []).filter((o) => ['published', 'offers', 'assigned', 'on_way'].includes(o.status)).slice(0, 3);
+  if (!list.length) return '<div class="orders-empty">مفيش طلبات نشطة دلوقتي.</div>';
+  return list.map((o) => `<article class="order-card" data-open="${o.id}" style="cursor:pointer">
+<div class="order-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M3 8 12 12.5 21 8M12 12.5V22M3 8v10l9 4 9-4V8M3 8l4-5 5 2.5L8 11M21 8l-4-5-5 2.5L16 11"></path></svg></div>
+<div class="order-info">
+<div class="order-top"><span class="order-number">طلب رقم <bdi dir="ltr">#${o.number}</bdi></span><span class="order-status">${(STATUS[o.status] || {}).label || o.status}</span></div>
+<div class="route">${o.pickup_address || ''} ← ${o.drop_address || ''}</div>
+<div class="eta">الدفع عند الاستلام: ${ar(o.cod_amount || 0)} · الوصول خلال ${ar(o.duration_min || 0)} دقيقة</div>
+</div>
+<svg class="order-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+</article>`).join('');
+}
+function countBy(kind) {
+  const list = (S.data && S.data.merchantOrders) || [];
+  if (kind === 'completed') return list.filter((o) => o.status === 'completed').length;
+  if (kind === 'cancelled') return list.filter((o) => o.status === 'cancelled').length;
+  return list.filter((o) => ['published', 'offers', 'assigned', 'on_way'].includes(o.status)).length;
 }
 
 function merchantList() {
@@ -2054,6 +2171,290 @@ function bindAddressBook(root) {
       }
     })
   );
+}
+
+
+function merchantVerifyCard() {
+  const d = S.merchant.doc;
+  const label = !d ? 'مش موثّق' : d.status === 'approved' ? 'موثّق' : d.status === 'pending' ? 'قيد المراجعة' : 'مرفوض';
+  return `<div class="card">
+      <div class="card-head"><span class="card-title">توثيق الحساب</span><span class="chip">${label}</span></div>
+      <span class="hint">التوثيق اختياري — مش بيقفل نشر أوردر ولا أول أوردر. اللي يوثّق بياخد شارة موثّق في حسابه.</span>
+      ${d && d.status === 'rejected' && d.reason ? `<div class="kv"><span>سبب الرفض</span><b>${d.reason}</b></div>` : ''}
+      <button class="btn ghost small" style="margin-top:8px" data-goto="verify">${
+        !d || d.status === 'rejected' ? 'وثّق حسابي' : 'عرض طلب التوثيق'
+      }</button>
+    </div>`;
+}
+
+// دفتر عناوين التاجر — إضافة/افتراضي/إعادة تسمية/مسح (قرار ٢٠/٢٨)
+function merchantAddressBook() {
+  const list = (S.data && S.data.addresses) || [];
+  const rows = list
+    .map(
+      (a) => `<div class="card">
+      <div class="card-head"><b style="font-size:12px">${a.label}</b>${a.is_default ? '<span class="chip green">افتراضي</span>' : ''}</div>
+      <div class="kv"><span>العنوان</span><b style="max-width:190px;text-align:left">${a.address_text}</b></div>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+        ${a.is_default ? '' : `<button class="btn ghost small" data-addr-default="${a.id}">خليه افتراضي</button>`}
+        <button class="btn ghost small" data-addr-rename="${a.id}" data-label="${a.label}">إعادة تسمية</button>
+        <button class="btn ghost small" data-addr-del="${a.id}">مسح</button>
+      </div>
+    </div>`
+    )
+    .join('');
+  const inner = `
+    <h2 class="page-title">دفتر العناوين</h2>
+    <p class="page-sub">عناوين الاستلام بس — واحد منهم بيبقى الافتراضي في إنشاء الأوردر.</p>
+    ${rows || '<div class="empty">' + ICON.empty + '<div>مفيش عناوين لسه.</div></div>'}
+    <div class="card">
+      <div class="card-head"><span class="card-title">عنوان جديد</span></div>
+      <div class="field"><label>اسم العنوان</label><input id="naLabel" placeholder="المحل — المهندسين" /></div>
+      <div class="field" style="margin-top:8px"><label>العنوان</label><input id="naText" placeholder="شارع، رقم العمارة، علامة مميزة" /></div>
+      <button class="btn" style="margin-top:9px" id="naAdd">أضف العنوان</button>
+    </div>
+    <button class="btn ghost" data-goto="account">رجوع</button>`;
+  return shell(inner, 'account');
+}
+
+function bindAddressBook(root) {
+  const add = root.querySelector('#naAdd');
+  if (add)
+    add.addEventListener('click', async () => {
+      try {
+        await api('/api/addresses', {
+          label: root.querySelector('#naLabel').value,
+          address_text: root.querySelector('#naText').value,
+        });
+        await refresh();
+        S.merchant.view = 'addresses';
+        renderMerchant();
+        toast('العنوان اتضاف');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  root.querySelectorAll('[data-addr-default]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      await api('/api/addresses', { id: Number(n.dataset.addrDefault), is_default: 1 }, 'PATCH');
+      await refresh();
+      S.merchant.view = 'addresses';
+      renderMerchant();
+    })
+  );
+  root.querySelectorAll('[data-addr-rename]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const label = prompt('الاسم الجديد', n.dataset.label);
+      if (!label) return;
+      await api('/api/addresses', { id: Number(n.dataset.addrRename), label }, 'PATCH');
+      await refresh();
+      S.merchant.view = 'addresses';
+      renderMerchant();
+    })
+  );
+  root.querySelectorAll('[data-addr-del]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      try {
+        await api('/api/addresses?id=' + n.dataset.addrDel, undefined, 'DELETE');
+        await refresh();
+        S.merchant.view = 'addresses';
+        renderMerchant();
+        toast('العنوان اتمسح');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
+}
+
+
+function proto09() {
+  const o = (S.data.merchantOrders || [])[0] || {};
+  return `<div class="tw-s09"><div class="phone"><div class="screen">
+<div class="screen">
+<div class="statusbar">
+  <span class="time"><bdi><span dir="ltr">٩:٤١</span></bdi></span>
+  <span class="island"></span>
+  <div class="system-icons">
+    <svg viewBox="0 0 18 14"><path d="M1 12V10M5 12V7M9 12V4M13 12V1" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
+    <svg viewBox="0 0 18 14"><path d="M1 4.5Q9 -2 17 4.5L9 13Z" fill="currentColor"></path></svg>
+    <svg viewBox="0 0 22 13"><rect x="1" y="1" width="17" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"></rect><rect x="3" y="3" width="12" height="7" rx="1" fill="currentColor"></rect><path d="M20 4V9" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
+  </div>
+</div>
+
+<div class="page-content">
+<header class="app-header">
+  <div class="brand">
+    <svg viewBox="0 0 42 36" fill="none" stroke="#CB8E02" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M2 11h22v15H2z" fill="#F3EBD5"></path>
+      <path d="M24 16h8l7 7v3H24z" fill="#F3EBD5"></path>
+      <path d="M28 16v7h11M7 11V6h12v5M2 17h22"></path>
+      <circle cx="11" cy="27" r="3.5" fill="#CB8E02"></circle>
+      <circle cx="32" cy="27" r="3.5" fill="#CB8E02"></circle>
+      <path d="M9 3h9l-4.5 4z" fill="#CB8E02"></path>
+    </svg>
+    <span class="brand-name">توصيلة</span>
+  </div>
+  <span class="header-spacer"></span>
+  <div class="language-switch">
+    <span class="language-active">عربي</span>
+    <span class="language-inactive"><bdi><span dir="ltr">EN</span></bdi></span>
+  </div>
+
+  <button class="bell-btn" type="button" aria-label="مركز الإشعارات" data-go="49"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span class="bell-count">٢</span></button>
+</header>
+
+<h1 class="page-title">حسابي</h1>
+<p class="subtitle">بياناتك ومتجرك وإعداداتك في مكان واحد.</p>
+
+<div class="card profile-card">
+  <div class="avatar">${initials()}</div>
+  <div class="profile-info">
+    <div class="shop-name-line">
+      <span class="shop-name">${S.me && S.me.shop_name ? S.me.shop_name : (S.me ? S.me.name : "متجري")}</span>
+      <span class="verified">موثّق</span>
+    </div>
+    <span class="person-name">${S.me && S.me.name ? S.me.name : ""}</span>
+    <span class="mobile-number"><bdi><span dir="ltr">${ar(S.me && S.me.phone ? S.me.phone : "")}</span></bdi></span>
+  </div>
+  <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+</div>
+
+<h2 class="section-heading">إحصائيات الطلبات</h2>
+<div class="card stats-card">
+  <div class="stat-cell">
+    <span class="stat-value"><bdi><span dir="ltr">${ar(countBy("completed"))}</span></bdi></span>
+    <span class="stat-label">مكتملة</span>
+  </div>
+  <div class="stat-cell">
+    <span class="stat-value"><bdi><span dir="ltr">${ar(countBy("active"))}</span></bdi></span>
+    <span class="stat-label">قيد التنفيذ</span>
+  </div>
+  <div class="stat-cell">
+    <span class="stat-value"><bdi><span dir="ltr">${ar(countBy("cancelled"))}</span></bdi></span>
+    <span class="stat-label">ملغية</span>
+  </div>
+</div>
+
+<h2 class="section-heading">التقييمات</h2>
+<div class="card ratings-card">
+  <div class="rating-row">
+    <span class="rating-title">تقييم المناديب</span>
+    <span class="rating-value"><bdi><span dir="ltr">—</span></bdi></span>
+    <svg class="star-icon" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8l-6.2 3.3L7 14.2 2 9.3l6.9-1z"></path></svg>
+    <span class="rating-count"><bdi><span dir="ltr">(٠ تقييم)</span></bdi></span>
+  </div>
+  <div class="rating-row">
+    <span class="rating-title">تقييم العملاء</span>
+    <span class="rating-value"><bdi><span dir="ltr">—</span></bdi></span>
+    <svg class="star-icon" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8l-6.2 3.3L7 14.2 2 9.3l6.9-1z"></path></svg>
+    <span class="rating-count"><bdi><span dir="ltr">(٠ تقييم)</span></bdi></span>
+  </div>
+  <div class="rating-row aggregate">
+    <span class="rating-title">التقييم المجمع</span>
+    <span class="rating-value"><bdi><span dir="ltr">—</span></bdi></span>
+    <svg class="star-icon" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8l-6.2 3.3L7 14.2 2 9.3l6.9-1z"></path></svg>
+    <span class="rating-count"><bdi><span dir="ltr">(٠ تقييم)</span></bdi></span>
+  </div>
+</div>
+
+<div class="card settings-card">
+  <div class="setting-row">
+    <svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 5 4h14l2 6M4 10v10h16V10M3 10h18M8 10v4h4v-4"></path></svg>
+    <div class="row-copy">
+      <span class="row-title">بيانات المتجر</span>
+      <span class="row-description">بيانات النشاط، منطقة العمل، وبيانات التواصل</span>
+    </div>
+    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+  </div>
+
+  <div class="settlement-section">
+    <div class="settlement-heading">
+      <svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"></rect><path d="M3 9h18M16 14h2"></path></svg>
+      <div class="row-copy">
+        <span class="row-title">طرق التسوية</span>
+        <span class="row-description">طرق استلام مستحقاتك</span>
+      </div>
+    </div>
+    <div class="settlement-chips">
+      <div class="settlement-chip">
+        <span class="settlement-name">إنستا باي</span>
+        <span class="settlement-number"><bdi><span dir="ltr">•••• ٤٨٢١</span></bdi></span>
+      </div>
+      <div class="settlement-chip">
+        <span class="settlement-name">فودافون كاش</span>
+        <span class="settlement-number"><bdi><span dir="ltr">•••• ٩٠${ar(countBy("active"))}٧</span></bdi></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="setting-row language-row">
+    <svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18M5 6h14M5 18h14"></path></svg>
+    <div class="row-copy"><span class="row-title">اللغة</span></div>
+    <div class="inline-language">
+      <span class="language-active">عربي</span>
+      <span class="language-inactive"><bdi><span dir="ltr">EN</span></bdi></span>
+    </div>
+  </div>
+
+  <div class="setting-row">
+    <svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"></path></svg>
+    <div class="row-copy">
+      <span class="row-title">الإشعارات</span>
+      <span class="row-description">العروض، التفاوض، التسوية، والأخبار</span>
+    </div>
+    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+  </div>
+
+  <div class="setting-row">
+    <svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v-2a8 8 0 0 1 16 0v2M4 12H2v5h4v-5H4ZM20 12h2v5h-4v-5h2ZM18 18a6 6 0 0 1-6 3h-2"></path></svg>
+    <div class="row-copy">
+      <span class="row-title">الدعم والمساعدة</span>
+      <span class="row-description">من <bdi><span dir="ltr">٨</span></bdi> ص لـ <bdi><span dir="ltr">١٢</span></bdi> م كل يوم</span>
+    </div>
+    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+  </div>
+
+  <div class="setting-row">
+    <svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l5 5v13H5zM14 3v6h6M9 13h7M9 17h7"></path></svg>
+    <div class="row-copy">
+      <span class="row-title">الشروط والسياسات</span>
+      <span class="row-description">شروط الاستخدام، الخصوصية، وسياسة الإلغاء</span>
+    </div>
+    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+  </div>
+</div>
+
+<div class="card logout-card">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4v16h6M14 8l5 4-5 4M8 12h11"></path></svg>
+  <span class="logout-label">تسجيل الخروج</span>
+</div>
+</div>
+
+<nav class="bottom-nav">
+  <div class="nav-item">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8v10h-6v-7H9v7H3z"></path></svg>
+    <span>الرئيسية</span>
+  </div>
+  <div class="nav-item">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linejoin="round"><path d="m12 2 9 5v10l-9 5-9-5V7z"></path><path d="m3 7 9 5 9-5M12 12v10"></path></svg>
+    <span>الطلبات</span>
+  </div>
+  <div class="nav-item">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v13H4zM7 7l3-4h4l3 4M8 12h8M8 16h5"></path></svg>
+    <span>عروضي</span>
+  </div>
+  <div class="nav-item">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"></rect><path d="M3 9h18M12 12v6M9 15h6"></path></svg>
+    <span>محفظتي</span>
+  </div>
+  <div class="nav-item active">
+    <svg class="filled" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"></circle><path d="M4 21v-2a8 8 0 0 1 16 0v2z"></path></svg>
+    <span>حسابي</span>
+  </div>
+</nav>
+</div>
+</div></div></div>`;
 }
 
 function merchantVerify() {
