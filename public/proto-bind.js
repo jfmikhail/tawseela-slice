@@ -672,6 +672,15 @@
       if (badge) badge.textContent = statusLabel(o.status);
       var price = q(c, '.merchant-price .num');
       if (price) price.textContent = ar(o.suggested_price || 0);
+      // سعر التوصيل أكبر رقم في الكارت، وشيب المناولة بوزن وحجم عاديين
+      var priceStrong = q(c, '.merchant-price strong');
+      if (priceStrong) { priceStrong.style.setProperty('font-size', '24px', 'important'); priceStrong.style.setProperty('line-height', '1.15', 'important'); }
+      var priceNum = q(c, '.merchant-price .num');
+      if (priceNum) { priceNum.style.setProperty('font-size', '24px', 'important'); priceNum.style.setProperty('font-weight', '900', 'important'); }
+      var priceLab = q(c, '.merchant-price > span');
+      if (priceLab) priceLab.style.setProperty('font-size', '12px', 'important');
+      var handleChip = q(c, '.handling-chip');
+      if (handleChip) { handleChip.style.setProperty('font-weight', '400', 'important'); handleChip.style.setProperty('font-size', '11px', 'important'); }
       var pk = q(c, '.address.pickup span');
       if (pk) pk.textContent = shortAddr(o.pickup_address) + ' (التاجر)';
       var dr = q(c, '.address.dropoff span');
@@ -754,6 +763,21 @@
           if (val) val.textContent = ar(o.cod_amount);
         }
       }
+      // سعر الشحنة = القيمة المعلنة، خلية مستقلة بعد خلية الدفع عشان ما تتلخبطش مع سعر التوصيل
+      var priceRow2 = q(c, '.price-row');
+      if (priceRow2 && o.declared_value) {
+        var declaredCell = document.createElement('div');
+        declaredCell.className = 'declared-cell';
+        declaredCell.style.setProperty('display', 'flex', 'important');
+        declaredCell.style.setProperty('flex-direction', 'column', 'important');
+        declaredCell.style.setProperty('align-items', 'flex-start', 'important');
+        declaredCell.style.setProperty('font-size', '10px', 'important');
+        declaredCell.style.setProperty('margin-inline-end', '12px', 'important');
+        declaredCell.style.setProperty('white-space', 'nowrap', 'important');
+        declaredCell.innerHTML = '<span style="font-size:10px;font-weight:700;color:#778092">سعر الشحنة</span>' +
+          '<strong style="font-size:12px;font-weight:900;color:#0B1B3A"><span class="num" dir="ltr">' + ar(o.declared_value) + '</span></strong>';
+        priceRow2.insertBefore(declaredCell, priceRow2.firstChild);
+      }
       var spec = q(c, '.parcel-spec');
       if (spec) spec.textContent = ar(o.weight_kg || 0) + ' كجم · ' + (o.size || '—');
       var chip = q(c, '.handling-chip');
@@ -779,6 +803,9 @@
           days = Math.max(0, left);
         }
         line.textContent = ar(o.offers_count || 0) + ' عروض · نافذة العروض: باقي ' + ar(days) + ' أيام';
+        line.style.setProperty('font-size', '11px', 'important');
+        line.style.setProperty('font-weight', '400', 'important');
+        line.style.setProperty('color', '#778092', 'important');
       }
       c.setAttribute('data-open-c', o.id);
       wrap.appendChild(c);
