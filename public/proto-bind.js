@@ -107,6 +107,162 @@
     }
   };
 
+
+  /* ---------- 27: تسليم واستلام المندوب ---------- */
+  B['27'] = function (root) {
+    var o = order(); if (!o) return;
+    set(root, '.order-number', '<bdi><span dir="ltr">#' + o.number + '</span></bdi>');
+    var tiles = qa(root, '.code-tile .code-digits');
+    var code = String(o.pickup_code || '');
+    var put = function (c) {
+      var parts = [c.slice(0, 3), c.slice(3, 6)];
+      if (tiles[0]) tiles[0].innerHTML = '<bdi><span dir="ltr">' + ar(parts[0] || '') + '</span></bdi>';
+      if (tiles[1]) tiles[1].innerHTML = '<bdi><span dir="ltr">' + ar(parts[1] || '') + '</span></bdi>';
+    };
+    put(code);
+    var qr = q(root, '.qr-tile');
+    if (qr) { var svg = (typeof qrSvg === 'function') ? qrSvg(String(o.pickup_code || '')) : ''; if (svg) qr.innerHTML = svg; }
+    var tabs = qa(root, '.tabs .tab');
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () {
+        tabs.forEach(function (x) { x.classList.remove('active'); });
+        t.classList.add('active');
+        put(i === 0 ? String(o.pickup_code || '') : String(o.return_code || ''));
+      });
+    });
+    var sup = q(root, '.support-card');
+    if (sup) sup.addEventListener('click', function () { var b = document.querySelector('[data-support-open]'); if (b) b.click(); });
+  };
+
+  /* ---------- 28: دفتر العناوين ---------- */
+  B['28'] = function (root) {
+    var list = (S.data && S.data.addresses) || [];
+    var wrap = q(root, '.address-card');
+    if (!wrap) return;
+    var holder = document.createElement('div');
+    holder.className = 'address-list';
+    wrap.parentNode.insertBefore(holder, wrap);
+    qa(root, '.address-card').forEach(function (c) { holder.appendChild(c); });
+    var tpl = holder.querySelector('.address-card').cloneNode(true);
+    var parent = holder;
+    var tabs = qa(root, '.tabs .tab');
+    if (tabs[0]) tabs[0].innerHTML = 'الكل <span class="tab-count"><bdi><span dir="ltr">' + ar(list.length) + '</span></bdi></span>';
+    {
+      parent.innerHTML = '';
+      list.forEach(function (a) {
+        var c = tpl.cloneNode(true);
+        set(c, '.place-title', a.label || 'عنوان');
+        var badge = q(c, '.default-badge');
+        if (a.is_default) { if (badge) badge.textContent = 'الافتراضي'; } else if (badge) badge.remove();
+        set(c, '.address-text', a.address_text || '');
+        var edit = q(c, '.small-outline'); if (edit) { edit.setAttribute('data-addr-rename', a.id); edit.setAttribute('data-label', a.label || ''); }
+        var use = q(c, '.small-primary');
+        if (use) {
+          if (a.is_default) { use.remove(); }
+          else { use.textContent = 'خليه افتراضي'; use.setAttribute('data-addr-default', a.id); }
+        }
+        parent.appendChild(c);
+      });
+      var box = document.createElement('div');
+      box.className = 'card';
+      box.style.margin = '10px 14px';
+      box.innerHTML = '<h2 class="section-heading">عنوان جديد</h2>' +
+        '<div class="field-group"><label class="section-label">اسم المكان</label><div class="field-box"><input id="naLabel" class="pb-input" placeholder="المحل — المهندسين" /></div></div>' +
+        '<div class="field-group"><label class="section-label">العنوان</label><div class="field-box"><input id="naText" class="pb-input" placeholder="شارع، رقم العمارة، علامة مميزة" /></div></div>' +
+        '<button class="small-button small-primary" id="naAdd" style="margin-top:10px">أضف العنوان</button>';
+      parent.appendChild(box);
+    }
+    var search = q(root, '.search-field');
+    if (search) {
+      search.innerHTML = '<input class="pb-search" id="addrSearch" placeholder="دوّر باسم المكان أو العنوان" />';
+      var inp = q(root, '#addrSearch');
+      if (inp) inp.addEventListener('input', function () {
+        var qv = inp.value.trim();
+        qa(parent, '.address-card').forEach(function (card) {
+          card.style.display = (!qv || (card.innerText || '').indexOf(qv) >= 0) ? '' : 'none';
+        });
+      });
+    }
+  };
+
+  /* ---------- 30: سجل العملاء ---------- */
+  B['30'] = function (root) {
+    var list = (S.data && S.data.customers) || [];
+    set(root, '.customer-count', '<bdi><span dir="ltr">' + ar(list.length) + '</span></bdi> عميل');
+    var first = q(root, '.customer-list .customer-card');
+    var parent = first ? first.parentNode : null;
+    var tpl = first ? first.cloneNode(true) : null;
+    {
+      parent.innerHTML = '';
+      list.forEach(function (c) {
+        var n = tpl.cloneNode(true);
+        set(n, '.avatar', initials(c.name));
+        set(n, '.customer-name', c.name || '—');
+        set(n, '.customer-phone', '<bdi><span dir="ltr">' + (c.phone || '') + '</span></bdi>');
+        set(n, '.order-count', '<bdi><span dir="ltr">' + ar(c.orders_count || 0) + '</span></bdi> أوردر');
+        set(n, '.last-order-date', c.last_order_at ? timeOf(c.last_order_at) : '—');
+        set(n, '.customer-address span', c.address || c.address_text || '—');
+        parent.appendChild(n);
+      });
+    }
+    var sb = q(root, '.search-box');
+    if (sb) {
+      sb.innerHTML = '<input class="pb-search" id="custSearch" placeholder="بحث بالاسم أو رقم الموبايل" />';
+      var inp = q(root, '#custSearch');
+      if (inp) inp.addEventListener('input', function () {
+        var qv = inp.value.trim();
+        qa(parent, '.customer-card').forEach(function (card) {
+          card.style.display = (!qv || (card.innerText || '').indexOf(qv) >= 0) ? '' : 'none';
+        });
+      });
+    }
+  };
+
+  /* ---------- 31: اختار المستلم ---------- */
+  B['31'] = function (root) {
+    var list = (S.data && S.data.customers) || [];
+    var chips = qa(root, '.quick-list .quick-chip');
+    var chipParent = chips[0] ? chips[0].parentNode : null;
+    if (chipParent && chips[0]) {
+      var ct = chips[0].cloneNode(true);
+      chipParent.innerHTML = '';
+      list.slice(0, 3).forEach(function (c) {
+        var n = ct.cloneNode(true);
+        set(n, '.quick-name', c.name || '—');
+        set(n, '.quick-phone', '<bdi><span dir="ltr">' + (c.phone || '') + '</span></bdi>');
+        n.setAttribute('data-pick', c.id);
+        chipParent.appendChild(n);
+      });
+    }
+    var res = q(root, '.result-list .result-card');
+    var resParent = res ? res.parentNode : null;
+    if (resParent && res) {
+      var rt = res.cloneNode(true);
+      resParent.innerHTML = '';
+      list.forEach(function (c) {
+        var n = rt.cloneNode(true);
+        set(n, '.avatar', initials(c.name));
+        set(n, '.result-name', c.name || '—');
+        set(n, '.result-phone', '<bdi><span dir="ltr">' + (c.phone || '') + '</span></bdi>');
+        set(n, '.result-address span', c.address || c.address_text || '—');
+        n.setAttribute('data-pick', c.id);
+        resParent.appendChild(n);
+      });
+    }
+    set(root, '.section-count', '<bdi><span dir="ltr">' + ar(list.length) + '</span></bdi> نتايج');
+    var sb = q(root, '.search-box');
+    if (sb) {
+      sb.innerHTML = '<input class="pb-search" id="pickSearch" placeholder="بحث بالاسم أو رقم الموبايل" />';
+      var inp = q(root, '#pickSearch');
+      if (inp) inp.addEventListener('input', function () {
+        var qv = inp.value.trim();
+        qa(resParent, '.result-card').forEach(function (card) {
+          card.style.display = (!qv || (card.innerText || '').indexOf(qv) >= 0) ? '' : 'none';
+        });
+      });
+    }
+  };
+
   window.PB_BIND = B;
   window.protoBind = function (root) {
     var w = root.querySelector('[data-proto]'); if (!w) return;

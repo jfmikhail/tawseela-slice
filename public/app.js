@@ -323,7 +323,10 @@ function renderMerchant() {
     });
   }
   else if (v === 'verify') html = merchantVerify();
-  else if (v === 'addresses') html = merchantAddressBook();
+  else if (v === 'addresses') html = protoScreen('28', 'account');
+  else if (v === 'customers') html = protoScreen('30', 'account');
+  else if (v === 'pick') html = protoScreen('31', 'create');
+  else if (v === 'codes') html = protoScreen('27', 'list');
   else if (v === 'chat') html = chatScreen('merchant');
   else if (v === 'notifications') html = notificationsView('merchant');
   else if (v === 'faq') html = staticPage('merchant', 'faq');
@@ -778,7 +781,7 @@ function merchantAddr() {
      </div>
 
      <div class="card">
-       <div class="card-head"><span class="card-title">المستلم <span class="req">*</span></span></div>
+       <div class="card-head"><span class="card-title">المستلم <span class="req">*</span></span><button class="btn ghost small" data-goto="pick">عرض الكل</button></div>
        <div class="chip-grid">${customers
          .map(
            (c) =>
@@ -1065,7 +1068,7 @@ function merchantAssigned25(o) {
 }
 function showPickupCode(o) {
   if (!o.pickup_code || !['assigned', 'on_way'].includes(o.status)) return '';
-  return `<div class="card"><div class="section-heading">كود الاستلام — إديه للمندوب</div><div style="font-size:22px;font-weight:900;letter-spacing:4px;color:#0B1B3A" dir="ltr">${o.pickup_code}</div></div>`;
+  return `<div class="card"><div class="section-heading">كود الاستلام — إديه للمندوب</div><div style="font-size:22px;font-weight:900;letter-spacing:4px;color:#0B1B3A" dir="ltr">${o.pickup_code}</div><button class="outline-button" style="margin-top:10px" data-open-codes="1">شاشة الكود والـQR</button></div>`;
 }
 
 function merchantDetail() {
@@ -2710,6 +2713,7 @@ function accountScreen(role) {
       <div class="card-head"><span class="card-title">دفتر العناوين</span><span class="chip">${ar((S.data.addresses || []).length)} عنوان</span></div>
       <span class="hint">عناوين الاستلام اللي بتظهر في إنشاء الأوردر، وواحد منهم افتراضي.</span>
       <button class="btn ghost small" style="margin-top:8px" data-goto="addresses">إدارة العناوين</button>
+      <button class="btn ghost small" style="margin-top:8px" data-goto="customers">سجل العملاء</button>
     </div>` : ''}
 
     ${role === 'merchant' ? merchantVerifyCard() : ''}
@@ -2933,6 +2937,21 @@ function bindShared(root, role) {
         toast(e.message, true);
       }
     });
+  root.querySelectorAll('[data-pick]').forEach((n) =>
+    n.addEventListener('click', () => {
+      const c = (S.data.customers || []).find((x) => x.id === Number(n.dataset.pick));
+      if (!c) return;
+      S.merchant.draft.customer = c;
+      S.merchant.draft.drop.name = c.name;
+      S.merchant.draft.drop.phone = c.phone;
+      S.merchant.draft.drop.address = c.address || c.address_text || S.merchant.draft.drop.address;
+      S.merchant.view = 'addr';
+      renderMerchant();
+    })
+  );
+  root.querySelectorAll('[data-open-codes]').forEach((n) =>
+    n.addEventListener('click', () => { S.merchant.view = 'codes'; renderMerchant(); })
+  );
   root.querySelectorAll('[data-goto]').forEach((n) =>
     n.addEventListener('click', async () => {
       const v = n.dataset.goto;
