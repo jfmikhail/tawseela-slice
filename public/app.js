@@ -2201,7 +2201,72 @@ const NOTIF_TYPE = {
   news: { label: 'خبر', cls: 'gray' },
 };
 
+function notifProto(role) {
+  const tab = role === 'merchant' ? 'list' : 'available';
+  const html = protoScreen('49', tab);
+  if (!html) return '';
+  setTimeout(() => bindNotifProto(role), 0);
+  return html;
+}
+
+function relTime(iso) {
+  const ms = Date.now() - new Date(iso).getTime();
+  const m = Math.round(ms / 60000);
+  if (m < 1) return 'دلوقتي';
+  if (m < 60) return 'من ' + ar(m) + ' دقيقة';
+  const h = Math.round(m / 60);
+  if (h < 24) return 'من ' + ar(h) + ' ساعة';
+  const d = Math.round(h / 24);
+  return d === 1 ? 'من يوم' : 'من ' + ar(d) + ' أيام';
+}
+
+function bindNotifProto(role) {
+  const root = document.querySelector('#stage .tw-s49') || document.querySelector('.tw-s49');
+  if (!root) return;
+  const items = (S.notif && S.notif.items) || [];
+  const list = root.querySelector('.notification-list');
+  if (!list) return;
+  const tpl = list.querySelector('.notification');
+  if (!tpl) return;
+  list.innerHTML = '';
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'notification';
+    empty.innerHTML = '<div class="notification-content"><div><h3 class="notification-title">مفيش إشعارات لسه</h3>' +
+      '<p class="notification-detail">أول ما يحصل حاجة على أوردراتك هتلاقيها هنا.</p></div></div>';
+    list.appendChild(empty);
+    return;
+  }
+  items.forEach((n) => {
+    const c = tpl.cloneNode(true);
+    const t = NOTIF_TYPE[n.type] || { label: n.type, cls: 'gray' };
+    c.classList.toggle('unread', !n.read_at);
+    const title = c.querySelector('.notification-title');
+    if (title) title.textContent = n.title || '';
+    const det = c.querySelector('.notification-detail');
+    if (det) det.textContent = n.body || '';
+    const badge = c.querySelector('.type-badge');
+    if (badge) badge.textContent = t.label;
+    const time = c.querySelector('.notification-time');
+    if (time) {
+      const dot = time.querySelector('.unread-dot');
+      const span = document.createElement('span');
+      span.textContent = relTime(n.at);
+      time.innerHTML = '';
+      if (!n.read_at && dot) time.appendChild(dot.cloneNode(true));
+      time.appendChild(span);
+    }
+    c.style.cursor = 'pointer';
+    c.addEventListener('click', async () => {
+      if (n.read_at) return;
+      try { await api('/api/notifications/' + n.id + '/read', {}); c.classList.remove('unread'); await loadNotifs(); } catch (e) {}
+    });
+    list.appendChild(c);
+  });
+}
+
 function notificationsView(role) {
+  if (window.PB_BODY && PB_BODY['49']) return notifProto(role);
   const items = (S.notif && S.notif.items) || [];
   const unread = (S.notif && S.notif.unread) || 0;
   const rows = items.length
@@ -4280,7 +4345,7 @@ function showRole(role) {
   stage.hidden = true;
   bar.hidden = true;
   if (auth) {
-    AUTH.mode = 'login';
+    AUTH.mode = (window.PB_BODY && PB_BODY['04']) ? 'role' : 'login';
     auth.hidden = false;
     renderAuth();
   }

@@ -169,3 +169,31 @@
 .tw-s07 .password-input .pb-input { direction: rtl; text-align: right; }
 .tw-s07 .forgot-row .text-link { cursor: pointer; }
 .tw-s07 .account-footer a { cursor: pointer; }
+/* 04 role picker */
+.tw-s04 .role-card { cursor: pointer; }
+.tw-s04 .role-card.selected { border-color: #CB8E02; box-shadow: 0 0 0 2px rgba(203,142,2,.22); }
+.tw-s04 .continue-button { cursor: pointer; }
+/* 08 forgot password: real inputs inside the prototype field boxes */
+.tw-s08 .phone-input .pb-input,
+.tw-s08 .password-input .pb-input {
+  flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none;
+  font-family: inherit; font-size: 15px; font-weight: 700; color: #0B1B3A; direction: ltr; text-align: left;
+}
+.tw-s08 .password-input .pb-input { direction: rtl; text-align: right; }
+.tw-s08 .code-box .pb-input {
+  width: 100%; height: 100%; border: 0; background: transparent; outline: none;
+  font-family: inherit; font-size: 20px; font-weight: 900; color: #0B1B3A; text-align: center;
+}
+.tw-s08 .code-box { overflow: hidden; }
+.tw-s08 .resend-link { cursor: pointer; }
+/* 49 notification centre */
+.tw-s49 .notification { cursor: pointer; }
+/* proto auth screens must fit the stage column, not the prototype's fixed 390px */
+.tw-s04 .phone, .tw-s08 .phone, .tw-s49 .phone { width: 100%; }
+.tw-s04 .phone { height: auto; min-height: 700px; }
+.tw-s08 .phone { height: auto; min-height: 700px; }
+.tw-s49 .phone { height: auto; min-height: 700px; }
+/* 49 body ships its own phone frame and status bar inside the shell's frame */
+.tw-s49 .page-content > .phone { border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 !important; border-radius: 0 !important; width: 100% !important; height: auto !important; }
+.tw-s49 .page-content > .phone > .notch,
+.tw-s49 .page-content > .phone > .status-bar { display: none !important; }

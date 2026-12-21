@@ -65,6 +65,107 @@ function bindJoin(root) {
 }
 
 function bindProtoAuth(root) {
+  if (AUTH.mode === 'role' && root.querySelector('.role-list')) {
+    var back0 = root.querySelector('.proto-auth-back'); if (back0) back0.style.display = 'none';
+    var bell0 = root.querySelector('.bell-btn'); if (bell0) bell0.style.display = 'none';
+    qa(root, '.role-card').forEach(function (card) {
+      var inp = card.querySelector('input');
+      var v = inp ? inp.value : null;
+      var on = v === AUTH.role;
+      card.classList.toggle('selected', on);
+      if (inp) inp.checked = on;
+      card.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (!v) return;
+        AUTH.role = v;
+        AUTH.form = {};
+        renderAuth();
+      });
+    });
+    var cont = root.querySelector('.continue-button');
+    if (cont) cont.id = 'rContinue';
+  }
+  if ((AUTH.mode === 'forgot' || AUTH.mode === 'reset') && root.querySelector('.code-row')) {
+    var stage2 = AUTH.mode === 'reset';
+    var back1 = root.querySelector('.proto-auth-back'); if (back1) back1.style.display = 'none';
+    var bell1 = root.querySelector('.bell-btn'); if (bell1) bell1.style.display = 'none';
+    var pbox = root.querySelector('.phone-input');
+    if (pbox) {
+      var fin = document.createElement('input');
+      fin.className = 'pb-input'; fin.id = 'fPhone'; fin.setAttribute('inputmode', 'tel'); fin.setAttribute('dir', 'ltr'); fin.placeholder = '01xxxxxxxxx';
+      if (AUTH.form.fPhone) fin.value = AUTH.form.fPhone;
+      pbox.innerHTML = '';
+      pbox.appendChild(fin);
+    }
+    var btns = qa(root, '.primary-button');
+    if (btns[0]) btns[0].id = 'fSend';
+    if (btns[1]) btns[1].id = 'rSubmit';
+    var stage2sel = qa(root, '.code-label').concat(qa(root, '.code-row')).concat(qa(root, '.resend-block')).concat(qa(root, '.divider')).concat(qa(root, '.success-card'));
+    var pwGroups = qa(root, '.divider ~ .field-group');
+    var phoneGroup = root.querySelector('.field-group');
+    var helper = root.querySelector('.helper');
+    var show = function (el, on) { if (el) el.style.display = on ? '' : 'none'; };
+    if (!stage2) {
+      stage2sel.forEach(function (el) { show(el, false); });
+      pwGroups.forEach(function (el) { show(el, false); });
+      if (btns[1]) btns[1].style.display = 'none';
+      if (btns[0]) btns[0].style.display = '';
+      show(phoneGroup, true);
+      show(helper, true);
+    } else {
+      show(phoneGroup, false);
+      show(helper, false);
+      if (btns[0]) btns[0].style.display = 'none';
+      stage2sel.forEach(function (el) { show(el, true); });
+      pwGroups.forEach(function (el) { show(el, true); });
+      if (btns[1]) btns[1].style.display = '';
+      var succ = root.querySelector('.success-card'); if (succ) succ.style.display = 'none';
+      var boxes = qa(root, '.code-box');
+      var hidden = document.createElement('input');
+      hidden.type = 'hidden'; hidden.id = 'rCode';
+      root.appendChild(hidden);
+      var digits = [];
+      boxes.forEach(function (b, i) {
+        var inp = document.createElement('input');
+        inp.className = 'pb-input otp-input'; inp.maxLength = 1;
+        inp.setAttribute('inputmode', 'numeric'); inp.setAttribute('dir', 'ltr');
+        b.innerHTML = ''; b.appendChild(inp);
+        inp.addEventListener('input', function () {
+          digits[i] = inp.value.replace(/\D/g, '').slice(-1);
+          inp.value = digits[i] || '';
+          hidden.value = digits.join('');
+          if (digits[i] && boxes[i + 1]) boxes[i + 1].querySelector('input').focus();
+        });
+      });
+      var pws = qa(root, '.password-input');
+      ['rPass', 'rPass2'].forEach(function (id, i) {
+        var box = pws[i]; if (!box) return;
+        var inp2 = document.createElement('input');
+        inp2.className = 'pb-input'; inp2.id = id; inp2.type = 'password'; inp2.placeholder = 'كلمة المرور';
+        box.innerHTML = '';
+        box.appendChild(inp2);
+      });
+      var resend = root.querySelector('.resend-link');
+      if (resend) {
+        resend.disabled = false;
+        resend.addEventListener('click', async function () {
+          try {
+            var r = await api('/api/auth/forgot', { phone: AUTH.phone });
+            AUTH.otpPreview = r.otp_preview;
+            toast('كود جديد اتبعت');
+          } catch (e) { toast(e.message, true); }
+        });
+      }
+      var note = root.querySelector('.form-section');
+      if (note && !q(root, '#rHint')) {
+        var h = document.createElement('div');
+        h.id = 'rHint';
+        h.style.cssText = 'margin:8px 0;font-size:11px;line-height:1.8;color:#8a7434;background:#f3ebd5;border-radius:12px;padding:8px 10px;text-align:center';
+        h.textContent = 'للتجربة: كود واتساب ' + ar(AUTH.otpPreview || '—');
+        note.insertBefore(h, note.firstChild);
+      }
+    }
+  }
   if (AUTH.mode === 'login' && root.querySelector('.login-form')) {
     var pc = root.querySelector('.page-content');
     if (pc && !pc.querySelector('.app-header')) {
@@ -283,7 +384,11 @@ function renderAuth() {
   const roleLabel = AUTH.role === 'courier' ? 'مندوب' : 'تاجر';
   let html = '';
 
-  if (AUTH.mode === 'login' && window.PB_BODY && PB_BODY['07']) {
+  if (AUTH.mode === 'role' && window.PB_BODY && PB_BODY['04']) {
+    html = protoAuthShell('04', PB_BODY['04']);
+  } else if ((AUTH.mode === 'forgot' || AUTH.mode === 'reset') && window.PB_BODY && PB_BODY['08']) {
+    html = protoAuthShell('08', PB_BODY['08']);
+  } else if (AUTH.mode === 'login' && window.PB_BODY && PB_BODY['07']) {
     html = protoAuthShell('07', PB_BODY['07']);
   } else if (AUTH.mode === 'login') {
     html = authShell(`
@@ -436,6 +541,11 @@ function bindAuth() {
     renderAuth();
   });
   on('aToLogin', 'click', () => {
+    AUTH.mode = 'login';
+    AUTH.form = {};
+    renderAuth();
+  });
+  on('rContinue', 'click', () => {
     AUTH.mode = 'login';
     AUTH.form = {};
     renderAuth();
