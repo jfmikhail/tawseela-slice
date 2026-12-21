@@ -190,7 +190,7 @@ async function handle(req, res, url, readBody, sendJson) {
   if (p === '/api/auth/resend' && req.method === 'POST') {
     const b = await readBody(req);
     const phone = String(b.phone || '').trim();
-    const u = db.prepare(`SELECT id, phone_verified FROM users WHERE phone = ?`).get(phone);
+    const u = db.prepare(`SELECT id FROM users WHERE phone = ?`).get(phone);
     if (!u) return sendJson(res, 404, { error: 'مفيش حساب بالرقم ده' });
     const code = createOtp(phone, 'signup');
     return sendJson(res, 200, { ok: true, otp_preview: code, simulated: true });
