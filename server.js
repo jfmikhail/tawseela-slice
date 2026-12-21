@@ -124,6 +124,20 @@ function getOrder(id) {
       order.courier_phone = c.phone;
       order.courier_vehicle = c.vehicle;
     }
+    // تقييم المندوب وعدد رحلاته وحالة توثيقه — من البيانات نفسها، مش أرقام ثابتة
+    const rAgg = db
+      .prepare(
+        `SELECT AVG(r.stars) AS avg, COUNT(*) AS n FROM ratings r JOIN orders o ON o.id = r.order_id
+          WHERE r.to_role = 'courier' AND r.revealed_at IS NOT NULL AND o.courier_id = ?`
+      )
+      .get(order.courier_id);
+    order.courier_rating = rAgg && rAgg.avg ? Math.round(rAgg.avg * 10) / 10 : null;
+    order.courier_rating_count = Number((rAgg && rAgg.n) || 0);
+    order.courier_trips = db
+      .prepare(`SELECT COUNT(*) AS n FROM orders WHERE courier_id = ? AND status = 'completed'`)
+      .get(order.courier_id).n;
+    const docs = db.prepare(`SELECT status FROM courier_docs WHERE courier_id = ?`).get(order.courier_id);
+    order.courier_verified = !!(docs && docs.status === 'approved');
   }
   order.events = db.prepare(`SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC`).all(id);
   order.last_location = db.prepare(`SELECT at, lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(id) || null;
@@ -710,6 +724,14 @@ function bootstrap(user) {
 // ---------------------------------------------------------------------------
 async function handleApi(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', 'orders', ':id', 'accept']
+
+  // لوحة الدعم/المدير: كل مسارات /api/support محتاجة جلسة دعم أو مدير (مفيش دخول مفتوح)
+  if (url.pathname.startsWith('/api/support/')) {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول بحساب دعم أو مدير' });
+    const admin = me.role === 'support' || me.role === 'manager' || me.admin_role === 'support' || me.admin_role === 'manager';
+    if (!admin) return sendJson(res, 403, { error: 'الصفحة دي للدعم والمدير بس' });
+  }
 
   if (req.method === 'POST' && /^\/api\/orders\/\d+\/guarantee$/.test(url.pathname)) {
     const id = Number(url.pathname.split('/')[3]);
@@ -1378,6 +1400,53 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, before, after });
   }
 
+  // ---------------------------------------------------------------- عقوبة على حساب (قرار ١٢٥/١٣٧): الحظر للمدير بس
+  if (req.method === 'POST' && /^\/api\/support\/users\/\d+\/penalty$/.test(url.pathname)) {
+    const actor = auth.currentUser(req);
+    const isManager = !!(actor && (actor.role === 'manager' || actor.admin_role === 'manager'));
+    const uid = Number(url.pathname.split('/')[4]);
+    const target = db.prepare(`SELECT id, role, name, penalty_type, penalty_reason, penalty_until FROM users WHERE id = ?`).get(uid);
+    if (!target) return sendJson(res, 404, { error: 'الحساب مش موجود' });
+    if (target.role !== 'merchant' && target.role !== 'courier') {
+      return sendJson(res, 400, { error: 'العقوبات على التجار والمناديب بس' });
+    }
+    const b = await readBody(req);
+    const action = ['warn', 'suspend', 'ban', 'clear'].includes(b.action) ? b.action : '';
+    if (!action) return sendJson(res, 400, { error: 'اختار نوع العقوبة' });
+    if (action === 'ban' && !isManager) return sendJson(res, 403, { error: 'الحظر للمدير بس (قرار ١٢٥)' });
+    const reason = String(b.reason || '').trim();
+    if (action !== 'clear' && !reason) return sendJson(res, 400, { error: 'سبب العقوبة إجباري' });
+    let until = null;
+    if (action === 'suspend') {
+      const days = [7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7;
+      until = new Date(Date.now() + days * 86400000).toISOString();
+    }
+    const type = action === 'clear' ? null : action;
+    db.prepare(`UPDATE users SET penalty_type = ?, penalty_reason = ?, penalty_until = ? WHERE id = ?`).run(
+      type,
+      action === 'clear' ? null : reason,
+      until,
+      uid
+    );
+    audit(
+      isManager ? 'manager' : 'support',
+      action === 'clear' ? 'penalty_clear' : 'penalty_' + action,
+      'user',
+      uid,
+      JSON.stringify({ penalty_type: target.penalty_type, penalty_reason: target.penalty_reason, penalty_until: target.penalty_until }),
+      JSON.stringify({ penalty_type: type, penalty_reason: action === 'clear' ? null : reason, penalty_until: until }),
+      reason || 'فك العقوبة'
+    );
+    notifications.notify(
+      uid,
+      null,
+      'account',
+      action === 'ban' ? 'حظر الحساب' : action === 'suspend' ? 'إيقاف الحساب' : action === 'clear' ? 'فك العقوبة' : 'إنذار',
+      reason || 'اتفك الحظر عن حسابك'
+    );
+    return sendJson(res, 200, { ok: true, penalty_type: type, penalty_until: until });
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/support/users') {
     const b = await readBody(req);
     const actor = auth.currentUser(req);
@@ -1937,6 +2006,15 @@ async function handleApi(req, res, url) {
       if (!text) return sendJson(res, 400, { error: 'خانة «المشكلة اللي حصلت» إجبارية' });
       if (text.length > 300) return sendJson(res, 400, { error: 'الحد الأقصى ٣٠٠ حرف' });
       const photoPath = savePhoto(b.photo);
+      // موقع التسليم: لو المندوب بعته مع الطلب (أو آخر موقع معروف)، بنسجله كدليل قبل حساب القرب
+      if (Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng)) && b.lat !== null && b.lng !== null) {
+        db.prepare(`INSERT INTO order_locations (order_id, at, lat, lng) VALUES (?, ?, ?, ?)`).run(
+          id,
+          nowIso(),
+          Number(b.lat),
+          Number(b.lng)
+        );
+      }
       // قرار ٥١/٥٢: نسجل لو المندوب كان جوه ١٥٠ متر من نقطة التسليم وقت التسليم من غير كود
       const lastLoc = db
         .prepare(`SELECT lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`)
@@ -2080,6 +2158,18 @@ async function handleApi(req, res, url) {
       const reason = String(b.reason || '').trim();
       if (!reason) return sendJson(res, 400, { error: 'سبب التأكيد اليدوي إجباري' });
       db.prepare(`UPDATE orders SET status = 'on_way', picked_up_at = ? WHERE id = ?`).run(nowIso(), id);
+      {
+        const actor = auth.currentUser(req);
+        audit(
+          actor && actor.admin_role === 'manager' ? 'manager' : 'support',
+          'pickup_confirmed_manual',
+          'order',
+          id,
+          JSON.stringify({ status: order.status }),
+          JSON.stringify({ status: 'on_way' }),
+          `تأكيد استلام يدوي: ${reason}`
+        );
+      }
       logEvent(id, 'picked_up_support', 'support', `الدعم أكد الاستلام يدويًا بسبب: ${reason} (بيتحسب «بدون كود» في التقارير)`);
       logEvent(id, 'ticket', 'system', 'تذكرة دعم اتفتحت: كود الاستلام فشل وتأكيد الدعم');
       notifications.notify(
@@ -2089,12 +2179,47 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { order: getOrder(id) });
     }
 
+    if (action === 'support-ticket') {
+      // قرار ٢٠٩: زرار «الدعم» جوه التطبيق بيفتح تذكرة مربوطة بالأوردر
+      const me = auth.currentUser(req);
+      if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+      const isParty = me.role === 'merchant' || me.role === 'courier';
+      if (!isParty) return sendJson(res, 403, { error: 'التذكرة من التاجر أو المندوب بس' });
+      const note = String(b.note || '').trim();
+      if (!note) return sendJson(res, 400, { error: 'اكتب المشكلة في خانة الدعم' });
+      const openT = db.prepare(`SELECT * FROM tickets WHERE order_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1`).get(id);
+      if (openT) return sendJson(res, 200, { ok: true, ticket: openT, already: true });
+      const info = db
+        .prepare(`INSERT INTO tickets (order_id, kind, status, opened_by, opened_at, note) VALUES (?, 'user_request', 'open', ?, ?, ?)`)
+        .run(id, me.id, nowIso(), note);
+      const ticket = db.prepare(`SELECT * FROM tickets WHERE id = ?`).get(Number(info.lastInsertRowid));
+      logEvent(id, 'ticket', me.role, `تذكرة دعم #${ticket.id} اتفتحت من ${me.role === 'merchant' ? 'التاجر' : 'المندوب'}: ${note}`);
+      notifyAdmins(id, 'trip', 'تذكرة دعم جديدة', `الأوردر ${order.number}: ${me.name} فتح تذكرة — ${note}`);
+      const other = me.role === 'merchant' ? notifications.courierUserId(order) : notifications.merchantUserId(order);
+      if (other) {
+        notifications.notify(other, id, 'trip', 'تذكرة دعم اتفتحت على الأوردر', `الأوردر ${order.number}: الطرف التاني فتح تذكرة دعم.`);
+      }
+      return sendJson(res, 201, { ok: true, ticket });
+    }
+
     if (action === 'support-confirm') {
 
       if (order.status !== 'pending_support') {
         return sendJson(res, 409, { error: 'الأوردر مش مستني تأكيد' });
       }
       db.prepare(`UPDATE orders SET status = 'completed', closed_at = ? WHERE id = ?`).run(nowIso(), id);
+      {
+        const actor = auth.currentUser(req);
+        audit(
+          actor && actor.admin_role === 'manager' ? 'manager' : 'support',
+          'delivery_confirmed_manual',
+          'order',
+          id,
+          JSON.stringify({ status: order.status }),
+          JSON.stringify({ status: 'completed' }),
+          'تأكيد تسليم بمكالمة للعميل — بدون كود'
+        );
+      }
       if (order.guaranteed && Number(order.locked_amount || 0) > 0) {
         const declared = Number(order.locked_amount || 0);
         const cod = Number(order.cod_amount || 0);

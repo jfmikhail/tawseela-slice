@@ -790,12 +790,18 @@ function merchantDetail() {
 
      ${amountsCard(o)}
      ${o.status === 'completed' ? ratingCard(o.rating_state, 'merchant') : ''}
+     ${supportCard(o)}
 
      ${
        (S.merchant.offers || []).length
          ? `<div class="card">
               <div class="card-head"><span class="card-title">العروض</span><span class="chip">${ar((S.merchant.offers || []).filter((x) => x.status === 'pending').length)} عرض مفتوح</span></div>
-              <div class="kv"><span>حالة العرض</span><b>${(S.merchant.offers || []).some((x) => x.status === 'pending' && x.side === 'courier') ? 'بانتظار ردك' : 'مفيش عروض مستنية ردك'}</b></div>
+              <div class="kv"><span>حالة العرض</span><b>${(() => {
+                const p = (S.merchant.offers || []).filter((x) => x.status === 'pending');
+                if (p.some((x) => x.side === 'courier')) return 'بانتظار ردك';
+                if (p.length) return 'بانتظار رد المندوب على عرضك';
+                return 'مفيش عروض مستنية ردك';
+              })()}</b></div>
               ${(S.merchant.offers || [])
                 .filter((x) => x.status === 'pending')
                 .map(
@@ -854,9 +860,10 @@ function merchantDetail() {
      ${
        o.courier_id
          ? `<div class="card">
-              <div class="card-head"><span class="card-title">المندوب</span><span class="chip green">موثّق</span></div>
-              <div class="kv"><span>الاسم</span><b>محمد سيد</b></div>
-              <div class="kv"><span>التقييم</span><b>${ar('4.8')} ★ · ${ar('132')} رحلة</b></div>
+              <div class="card-head"><span class="card-title">المندوب</span><span class="chip ${o.courier_verified ? 'green' : 'gray'}">${o.courier_verified ? 'موثّق' : 'توثيق قيد المراجعة'}</span></div>
+              <div class="kv"><span>الاسم</span><b>${o.courier_name || '—'}</b></div>
+              <div class="kv"><span>التقييم</span><b>${o.courier_rating ? `${ar(o.courier_rating)} ★${o.courier_rating_count ? ` (${ar(o.courier_rating_count)} تقييم)` : ''}` : 'لسه مفيش تقييم'} · ${ar(o.courier_trips || 0)} رحلة</b></div>
+              ${o.courier_phone ? `<div class="kv"><span>الموبايل</span><b dir="ltr">${o.courier_phone}</b></div>` : ''}
             </div>`
          : ''
      }
@@ -1664,7 +1671,8 @@ function courierCard(o, withButton) {
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
     ${o.guaranteed ? `<div class="kv"><span>مطلوب حجزه من محفظتك</span><b>${money(o.declared_value)}</b></div>` : ''}
     <div class="kv"><span>الطرد</span><b>${ar(o.weight_kg)} كجم · ${o.size || '—'}</b></div>
-    ${['published', 'offers'].includes(o.status) ? `<div class="kv"><span>نافذة العروض</span><b>${offerWindowLeft(o)} · ${ar(o.offers_count || 0)} عرض</b></div>` : ''}
+    ${['published', 'offers'].includes(o.status) ? `<div class="kv"><span>الأوردر مفتوح للعروض</span><b>${offerWindowLeft(o)} · ${ar(o.offers_count || 0)} عرض</b></div>
+      <span class="hint">ده وقت فتح الأوردر للعروض. عرضك إنت صالح ساعتين من تقديمه (قرار ٦٧).</span>` : ''}
     ${routeSketch(o)}
     ${
       o.pickup_lat != null && o.drop_lat != null
@@ -2201,6 +2209,20 @@ function ratingCard(state, role) {
 
 function bindShared(root, role) {
   const rerender = () => (role === 'merchant' ? renderMerchant() : renderCourier());
+  root.querySelectorAll('[data-sup]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const id = n.dataset.sup;
+      const note = ((root.querySelector('#supNote-' + id) || {}).value || '').trim();
+      if (!note) return toast('اكتب المشكلة الأول', true);
+      try {
+        await api(`/api/orders/${id}/support-ticket`, { note });
+        toast('تذكرة الدعم اتفتحت — الدعم هيتواصل معاك');
+        rerender();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
   const setView = (v) => {
     if (role === 'merchant') S.merchant.view = v;
     else S.courier.view = v;
@@ -2432,6 +2454,23 @@ function courierDetail() {
     S.courier.view = 'return';
     return courierReturn();
   }
+  // أوردر متعيّن/في الطريق/مستني الدعم: يفتح الرحلة بأزرارها، مش تفاصيل قراءة بس
+  if (['assigned', 'on_way', 'pending_support'].includes(o.status)) {
+    S.courier.view = 'trip';
+    return courierTrip();
+  }
+  if (o.status === 'disputed') {
+    return courierShell(
+      `<h2 class="page-title">الأوردر في نزاع</h2>
+       <p class="page-sub">${o.number}</p>
+       ${courierCard(o, false)}
+       <div class="notice">الدعم بيفحص النزاع بالأدلة — الشات والتذكرة متاحين تحت، ومفيش إجراء مطلوب منك دلوقتي.</div>
+       <button class="btn ghost" id="openChatC">الشات مع التاجر</button>
+       ${supportCard(o)}
+       <button class="btn ghost" data-back-c="1">رجوع</button>`,
+      'mine'
+    );
+  }
   const offers = S.courier.offers || [];
   const mine = offers.filter((x) => x.side === 'courier');
   const open = offers.find((x) => x.status === 'pending') || null;
@@ -2491,6 +2530,15 @@ function currentTrip() {
 }
 
 // قرار ٥٦: زرار الاتصال ولينك واتساب متاحين دايمًا — والنظام بيعد المحاولات بنفسه (مخفية عن المندوب)
+function supportCard(o) {
+  return `<div class="card">
+    <div class="card-head"><span class="card-title">الدعم</span><span class="card-label">تذكرة مربوطة بالأوردر</span></div>
+    <textarea id="supNote-${o.id}" maxlength="300" placeholder="اكتب المشكلة…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit"></textarea>
+    <button class="btn ghost small" style="width:100%;margin-top:6px" data-sup="${o.id}">افتح تذكرة دعم</button>
+    <span class="hint">التذكرة بتوصل للدعم مربوطو بالأوردر (قرار ٢٠٩) — ومش بتغير حالة الأوردر لوحدها.</span>
+  </div>`;
+}
+
 function contactCard(o) {
   const phone = String(o.drop_phone || '');
   const wa = phone.replace(/[^0-9]/g, '').replace(/^0/, '20');
@@ -2683,7 +2731,15 @@ function courierDeliver() {
        <input id="deliverPhoto" type="file" accept="image/*" style="display:none" />
      </div>
 
-     <div class="notice">مفيش تحديد موقع في المسار ده.</div>
+     <div class="card">
+       <div class="card-head"><span class="card-title">موقعك وقت التسليم</span><span class="card-label">اختياري</span></div>
+       ${S.courier.pos
+         ? `<div class="kv"><span>الموقع</span><b dir="ltr">${Number(S.courier.pos.lat).toFixed(5)}, ${Number(S.courier.pos.lng).toFixed(5)}</b></div>
+            <span class="hint">الموقع هيتسجل مع التسليم كدليل. لو مش دقيق، اضغط التحديث.</span>
+            <button class="btn ghost small" style="margin-top:6px;width:100%" id="usePosDeliver">تحديث الموقع</button>`
+         : `<span class="hint">مفيش موقع متسجل. التسليم من غير كود مش بيشترط موقع (قرار ١٩٢)، بس تسجيله بيقوي الدليل.</span>
+            <button class="btn ghost small" style="margin-top:6px;width:100%" id="usePosDeliver">ابعت موقعي الحالي</button>`}
+     </div>
 
      <button class="btn" id="confirmDeliver" ${len ? '' : 'disabled'}>تأكيد التسليم</button>
      <div style="height:6px"></div>`,
@@ -2748,6 +2804,21 @@ function courierMine() {
 function bindCourier(root) {
   bindShared(root, 'courier');
   const pos = root.querySelector('#usePos');
+  const posD = root.querySelector('#usePosDeliver');
+  if (posD)
+    posD.addEventListener('click', () => {
+      if (!navigator.geolocation) return toast('المتصفح مش بيدعم تحديد الموقع', true);
+      toast('بنجيب موقعك...');
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          S.courier.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+          renderCourier();
+          toast('الموقع اتسجل — هيروح مع تأكيد التسليم');
+        },
+        () => toast('مقدرناش نجيب موقعك — اسمح بالوصول للموقع', true),
+        { timeout: 8000 }
+      );
+    });
   if (pos)
     pos.addEventListener('click', () => {
       if (!navigator.geolocation) return toast('المتصفح مش بيدعم تحديد الموقع', true);
@@ -3160,7 +3231,12 @@ function bindCourier(root) {
     cd.addEventListener('click', async () => {
       const o = currentTrip();
       try {
-        await api(`/api/orders/${o.id}/deliver-no-code`, { problem_text: S.courier.text, photo: S.courier.photo });
+        await api(`/api/orders/${o.id}/deliver-no-code`, {
+          problem_text: S.courier.text,
+          photo: S.courier.photo,
+          lat: S.courier.pos ? S.courier.pos.lat : null,
+          lng: S.courier.pos ? S.courier.pos.lng : null,
+        });
         await refresh();
         S.courier.view = 'waiting';
         renderCourier();
@@ -3302,6 +3378,46 @@ function renderAll() {
 // ---------------------------------------------------------------- اختيار الدور
 const ROLE_INDEX = { merchant: 0, courier: 1, support: 2 };
 
+function renderSupportGate() {
+  const root = el('supportScreen');
+  root.innerHTML = `
+    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
+    <header class="appbar"><div class="brand">${ICON.box}<span>توصيلة</span></div><span class="role-chip">دعم</span></header>
+    <div class="body">
+      <h2 class="page-title">دخول الدعم</h2>
+      <p class="page-sub">اللوحة دي لموظفي الدعم والمدير بس. سجّل دخول بحسابك.</p>
+      <div class="field"><label>الموبايل</label><input id="sgPhone" dir="ltr" inputmode="tel" /></div>
+      <div class="field" style="margin-top:8px"><label>كلمة السر</label><input id="sgPass" type="password" /></div>
+      <button class="btn" style="margin-top:10px;width:100%" id="sgGo">دخول</button>
+      <button class="btn ghost small" style="margin-top:8px;width:100%" id="sgBack">رجوع لاختيار الدور</button>
+      <div id="sgErr"></div>
+    </div>`;
+  const go = async () => {
+    const phone = (root.querySelector('#sgPhone').value || '').trim();
+    const pass = (root.querySelector('#sgPass').value || '').trim();
+    const err = root.querySelector('#sgErr');
+    if (!phone || !pass) { err.innerHTML = '<div class="notice red">اكتب الموبايل وكلمة السر</div>'; return; }
+    try {
+      const r = await api('/api/auth/login', { phone, password: pass });
+      const u = r.user || {};
+      if (!(u.role === 'support' || u.role === 'manager' || u.admin_role === 'support' || u.admin_role === 'manager')) {
+        await api('/api/auth/logout', {}).catch(() => {});
+        S.me = null;
+        err.innerHTML = '<div class="notice red">الحساب ده مش حساب دعم ولا مدير</div>';
+        return;
+      }
+      S.me = u;
+      await refresh();
+      showStageForRole('support');
+    } catch (e) {
+      err.innerHTML = `<div class="notice red">${e.message}</div>`;
+    }
+  };
+  root.querySelector('#sgGo').addEventListener('click', go);
+  root.querySelector('#sgBack').addEventListener('click', () => showRole(null));
+  root.querySelectorAll('input').forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }));
+}
+
 function showStageForRole(role) {
   const picker = document.getElementById('rolePicker');
   const stage = document.getElementById('stage');
@@ -3342,15 +3458,17 @@ function showRole(role) {
   }
 
   if (role === 'support' || role === 'manager') {
-    // لوحة الدعم/المدير: دخول تلقائي بحساب تجريبي (قرار ٣٧/٩٢) ثم أحدث بيانات السيرفر
-    const phone = role === 'manager' ? '01000000002' : '01000000001';
-    api('/api/auth/login', { phone, password: '123456' })
-      .then((r) => {
-        S.me = r.user;
-        return refresh();
-      })
-      .then(() => showStageForRole('support'))
-      .catch(() => showStageForRole('support'));
+    // لوحة الدعم/المدير: مفيش دخول تلقائي — لازم حساب دعم/مدير بكلمة سر (فحص السيرفر كمان)
+    const isAdmin = !!(S.me && (S.me.role === 'support' || S.me.role === 'manager' || S.me.admin_role === 'support' || S.me.admin_role === 'manager'));
+    if (isAdmin) return showStageForRole('support');
+    S.role = 'support';
+    picker.hidden = true;
+    stage.hidden = false;
+    bar.hidden = false;
+    stage.classList.add('solo');
+    panes.forEach((p, i) => p.classList.toggle('is-hidden', i !== ROLE_INDEX.support));
+    if (auth) auth.hidden = true;
+    renderSupportGate();
     return;
   }
 
@@ -4881,6 +4999,24 @@ function renderSupportUsers(root, tabs) {
                </div>`
             : ''
         }
+        ${
+          u.role === 'merchant' || u.role === 'courier'
+            ? `<button class="btn ghost small" style="width:100%;margin-top:8px" data-pen="${u.id}">${u.penalty_type ? 'تعديل العقوبة' : isManager() ? 'إنذار / إيقاف / حظر' : 'إنذار / إيقاف'}</button>
+               <div id="pen-${u.id}" hidden style="margin-top:8px">
+                 <div class="field"><label>الإجراء</label>
+                   <select id="penAct-${u.id}">
+                     <option value="warn">إنذار</option>
+                     <option value="suspend">إيقاف</option>
+                     ${isManager() ? '<option value="ban">حظر نهائي</option>' : ''}
+                     ${u.penalty_type ? '<option value="clear">فك العقوبة</option>' : ''}
+                   </select>
+                 </div>
+                 <div class="field" style="margin-top:6px"><label>السبب (إجباري)</label><input id="penWhy-${u.id}" placeholder="مثال: شكاوى متكررة مؤكدة" /></div>
+                 <button class="btn small" style="width:100%;margin-top:6px" data-pen-go="${u.id}">تنفيذ العقوبة</button>
+                 <span class="hint">الحظر للمدير بس، والحظر بيوقف مستحقات المندوب لحد ما المدير يقرر (قرار ١٢٥). كل إجراء بيتسجل في سجل التدقيق.</span>
+               </div>`
+            : ''
+        }
       </div>`;
     })
     .join('');
@@ -4926,6 +5062,28 @@ function renderSupportUsers(root, tabs) {
     })
   );
   const btn = root.querySelector('#nuCreate');
+  root.querySelectorAll('[data-pen]').forEach((n) =>
+    n.addEventListener('click', () => {
+      const box = root.querySelector('#pen-' + n.dataset.pen);
+      if (box) box.hidden = false;
+    })
+  );
+  root.querySelectorAll('[data-pen-go]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const id = n.dataset.penGo;
+      const action = ((root.querySelector('#penAct-' + id) || {}).value || 'warn').trim();
+      const reason = ((root.querySelector('#penWhy-' + id) || {}).value || '').trim();
+      if (action !== 'clear' && !reason) return toast('سبب العقوبة إجباري', true);
+      try {
+        await api(`/api/support/users/${id}/penalty`, { action, reason, days: 7 });
+        await loadAdminUsers();
+        renderSupport();
+        toast(action === 'clear' ? 'العقوبة اتفكت' : 'العقوبة اتنفذت واتسجلت في التدقيق');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
   if (btn)
     btn.addEventListener('click', async () => {
       try {
