@@ -40,7 +40,11 @@ const ICON = {
   tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 12 22l-9-9V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg>',
   bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></svg>',
   empty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg>',
+  wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3"/><path d="M3 7.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8H5.5A2.5 2.5 0 0 1 3 7.5Z"/><circle cx="16.5" cy="14.5" r="1.2" fill="currentColor" stroke="none"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/></svg>',
 };
+
+window.ICON_SET = ICON;
 
 const STATUS = {
   pending_review: { label: 'قيد مراجعة الأدمن', cls: 'blue' },
@@ -421,16 +425,20 @@ function bottomNav(active, role) {
           ['account', 'حسابي', ICON.home],
         ]
       : [
-          ['available', 'متاحة', ICON.list],
-          ['mine', 'أوردراتي', ICON.truck],
+          ['available', 'الرئيسية', ICON.home],
+          ['mine', 'الطلبات', ICON.list],
           ['offers', 'عروضي', ICON.tag],
-          ['account', 'حسابي', ICON.home],
+          ['wallet', 'الأرباح', ICON.wallet],
+          ['account', 'حسابي', ICON.user],
         ];
+  // حالة الاختيار زي ٠٢: النص كحلي والأيقونة ذهبية — بالـ inline عشان CSS البروتوتايب بيغلب الكلاس
   return `<nav class="bottom-nav">${items
-    .map(
-      ([key, label, icon]) =>
-        `<button class="nav-item ${active === key ? 'on' : ''}" data-nav="${key}" data-role="${role}">${icon}<span>${label}</span></button>`
-    )
+    .map(([key, label, icon]) => {
+      const on = active === key;
+      const itemStyle = on ? ' style="color:#0B1B3A"' : '';
+      const svg = on ? icon.replace('<svg ', '<svg style="color:#C28706" ') : icon;
+      return `<button class="nav-item ${on ? 'on' : ''}" data-nav="${key}" data-role="${role}"${itemStyle}>${svg}<span>${label}</span></button>`;
+    })
     .join('')}</nav>`;
 }
 

@@ -876,11 +876,21 @@
     });
     // الناف بار بتاع ٠٢ بيستخدم نفس مكوّن الناف بار بتاع التطبيق (data-nav) — السلوك المعروف شغال
     var navKeys = ['available', 'mine', 'offers', 'wallet', 'account'];
+    var navIcons = ['home', 'list', 'tag', 'wallet', 'user'];
     var curView = (S.courier && S.courier.view) || 'available';
     qa(root, '.bottom-nav .nav-item').forEach(function (n, i) {
       n.setAttribute('data-nav', navKeys[i] || 'available');
       n.style.cursor = 'pointer';
       n.classList.toggle('selected', curView === navKeys[i]);
+      // سبرايت البروتوتايب مش موجود، فالأيقونات بترسم هنا بنفس شكل أيقونات التطبيق
+      var svg = n.querySelector('svg');
+      var key = navIcons[i];
+      if (svg && key && window.ICON_SET && window.ICON_SET[key]) {
+        var holder = document.createElement('span');
+        holder.innerHTML = window.ICON_SET[key];
+        var fresh = holder.firstChild;
+        if (fresh) { fresh.setAttribute('class', svg.getAttribute('class') || 'icon'); svg.replaceWith(fresh); }
+      }
     });
   };
 
