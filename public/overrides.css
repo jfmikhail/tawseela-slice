@@ -1,0 +1,6 @@
+/* تجاوزات بعد بروتوتيب المعتمد: تاب رابع في صف واحد + زرار العميل بيقول مجاش */
+.tw-s22 .tabs{flex-wrap:nowrap!important;gap:6px}
+.tw-s22 .tabs .tab{flex:1 1 0;font-size:12.5px;padding:9px 6px;white-space:nowrap}
+.tw-s22 .order-card{flex-wrap:nowrap}
+.tw-s22 .not-delivered{display:inline-block;margin-top:8px;background:#fff;border:1.5px solid var(--gold);color:#8A5A00;border-radius:12px;padding:7px 12px;font-family:inherit;font-size:12.5px;font-weight:800;white-space:nowrap}
+.tw-s22 .order-date{white-space:nowrap}

@@ -361,76 +361,139 @@ function bottomNav(active, role) {
 function merchantList() {
   const orders = S.data.merchantOrders || [];
   const tab = S.merchant.listTab || 'active';
-  const TABS = [
-    ['active', 'نشطة'],
-    ['done', 'تمت'],
-    ['cancelled', 'ملغية'],
-    ['returned', 'مرتجع'],
-  ];
   const ACTIVE = ['published', 'offers', 'assigned', 'on_way'];
-  const inTab = (o) => {
-    if (tab === 'active') return ACTIVE.includes(o.status);
-    if (tab === 'done') return o.status === 'completed';
-    if (tab === 'cancelled') return o.status === 'cancelled';
-    return o.status === 'returned';
-  };
+  const inTab = (o) =>
+    tab === 'active' ? ACTIVE.includes(o.status)
+      : tab === 'done' ? o.status === 'completed'
+      : tab === 'cancelled' ? o.status === 'cancelled'
+      : o.status === 'returned';
+  const nActive = orders.filter((o) => ACTIVE.includes(o.status)).length;
+  const nDone = orders.filter((o) => o.status === 'completed').length;
+  const nCancel = orders.filter((o) => o.status === 'cancelled').length;
+  const nRet = orders.filter((o) => o.status === 'returned').length;
   const list = orders.filter(inTab);
-  const rows = list.length
-    ? list
-        .map((o) => {
-          const isRet = o.status === 'returned';
-          const fare = Number(o.agreed_price || o.suggested_price || 0);
-          const retEvent = (o.events || []).filter((e) => e.type === 'returned').slice(-1)[0];
-          const reason = String(o.problem_text || (retEvent && retEvent.text) || '').trim();
-          return `<div class="order-row" data-open="${o.id}">
-          <div class="order-icon">${ICON.box}</div>
-          <div class="order-main">
-            <b>${o.drop_name}</b>
-            <span>${shipmentLabel(o)} · ${o.drop_address}</span>
-            <span class="order-num">${o.number}</span>
-            ${isRet ? `<span class="order-num">أجرة الإرجاع ${money(fare * 1.5)} (1.5×) — السبب: ${reason || 'غير مسجل'}</span>` : ''}
-          </div>
-          <div class="order-side">
-            ${statusChip(o.status)}
-            <span class="order-price">${money(o.agreed_price || o.suggested_price)}</span>
-            ${o.guaranteed ? '<span class="chip navy">مضمون</span>' : ''}
-          </div>
-        </div>`;
-        })
-        .join('')
-    : `<div class="empty">${ICON.empty}<div>${
-        tab === 'active'
-          ? 'مفيش أوردرات نشطة.<br>ابدأ أوردر جديد من الزرار تحت.'
-          : tab === 'done'
-            ? 'مفيش أوردرات مكتملة لسه.'
-            : tab === 'cancelled'
-              ? 'مفيش أوردرات ملغية.'
-              : 'مفيش مرتجعات.'
-      }</div></div>`;
 
-  const openCount = orders.filter((o) => ACTIVE.includes(o.status)).length;
-  const doneCount = orders.filter((o) => o.status === 'completed').length;
-  const tabBar = `<div class="chip-grid" style="margin-bottom:8px">${TABS.map(
-    ([k, l]) => `<button class="chip-btn ${tab === k ? 'on' : ''}" data-mtab="${k}">${l}</button>`
-  ).join('')}</div>`;
-  return shell(
-    `<div class="welcome">
-       <div>
-         <h2 class="page-title" style="margin-bottom:2px">صباح الخير،<br>إلكترونيات القاهرة</h2>
-         <p class="page-sub">تابع طلباتك وحالة التوصيل بسهولة.</p>
-       </div>
-     </div>
-     <div class="row2">
-       <div class="card tight"><div class="card-label">طلبات مفتوحة</div><div style="font-size:19px;font-weight:900">${ar(openCount)}</div></div>
-       <div class="card tight"><div class="card-label">مكتملة</div><div style="font-size:19px;font-weight:900">${ar(doneCount)}</div></div>
-     </div>
-     <h2 class="page-title">طلباتي</h2>
-     <p class="page-sub">كل أوردراتك وحالتها. اضغط على أي أوردر تشوف تفاصيله.</p>
-     <button class="btn" id="newOrder">+ إنشاء أوردر</button>
-     ${tabBar}
-     ${rows}`,
-    'list'
-  );
+  const chip = (o) => {
+    if (o.status === 'offers') return `<span class="status offers">فيه عروض (<bdi><span dir="ltr">${ar(o.offers_count || 0)}</span></bdi>)</span>`;
+    if (o.status === 'assigned') return '<span class="status assigned">متعيّن</span>';
+    if (o.status === 'on_way') return '<span class="status transit">في الطريق</span>';
+    if (o.status === 'completed') return '<span class="status done">خلصت</span>';
+    if (o.status === 'cancelled') return '<span class="status cancelled">ملغية</span>';
+    if (o.status === 'returned') return '<span class="status returned">مرتجع</span>';
+    if (o.status === 'disputed') return '<span class="status dispute">قيد نزاع</span>';
+    if (o.status === 'published') return '<span class="status draft">منشور</span>';
+    if (o.status === 'pending_support') return '<span class="status transit">بانتظار الدعم</span>';
+    return `<span class="status">${(STATUS[o.status] || {}).label || o.status}</span>`;
+  };
+
+  const dateBit = (o) => {
+    const d = o.created_at ? new Date(o.created_at) : null;
+    if (!d || isNaN(d.getTime())) return '';
+    return `<div class="order-date"><bdi><span dir="ltr">${ar(d.getDate())}</span></bdi> ${d.toLocaleDateString('ar-EG', { month: 'long' })}</div>`;
+  };
+
+  const card = (o) => `<article class="order-card" data-open="${o.id}" style="cursor:pointer">
+    <div class="parcel-icon">
+      <svg viewBox="0 0 36 38" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round">
+        <path d="M3 11 18 3l15 8v19l-15 6L3 30z"></path>
+        <path d="M3 11l15 9 15-9M18 20v16"></path>
+        <path d="m11 7 15 8M18 3l15 8"></path>
+      </svg>
+    </div>
+    <div class="order-main">
+      <div class="order-id"><bdi><span dir="ltr">#${o.number}</span></bdi></div>
+      ${dateBit(o)}
+      <div class="meta-row">
+        <svg viewBox="0 0 24 24" fill="#CB8E02" stroke="#CB8E02" stroke-width="1.5">
+          <path d="M12 22s8-8.1 8-13A8 8 0 0 0 4 9c0 4.9 8 13 8 13z"></path>
+          <circle cx="12" cy="9" r="2.7" fill="#FFF9F1" stroke="none"></circle>
+        </svg>
+        <span class="meta-text">${o.drop_address || '—'}</span>
+      </div>
+      <div class="meta-row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#0B1B3A" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="7" r="4"></circle>
+          <path d="M4 21v-2a8 8 0 0 1 16 0v2z"></path>
+        </svg>
+        <span class="meta-text">${o.drop_name} · <bdi><span dir="ltr">${o.drop_phone || ''}</span></bdi></span>
+      </div>
+      ${o.status === 'on_way' ? '<button class="not-delivered" data-notdelivered="' + o.id + '">العميل بيقول مجاش</button>' : ''}
+    </div>
+    <div class="order-side">
+      ${chip(o)}
+      <div class="cod">
+        <span class="cod-label">${o.payment_status === 'paid' ? 'مدفوع بالكامل' : o.payment_status === 'deposit' ? 'عربون مدفوع' : 'دفع عند الاستلام'}</span>
+        <strong class="cod-amount"><bdi><span dir="ltr">${ar(Number(o.cod_amount || 0).toLocaleString('en-US'))}</span></bdi> جنيه</strong>
+      </div>
+    </div>
+    </div>
+  </article>`;
+
+  const rows = list.length
+    ? list.map(card).join('')
+    : '<div class="orders-empty">مفيش أوردرات في التاب ده.</div>';
+
+  return `<div class="tw-s22"><div class="phone"><div class="screen">
+<div class="statusbar">
+  <span class="time"><bdi><span dir="ltr">٩:٤١</span></bdi></span>
+  <span class="island"></span>
+  <div class="system-icons"><i class="signal"></i><i class="wifi"></i><i class="battery"></i></div>
+</div>
+<div class="page-content">
+<header class="app-header">
+  <div class="menu-icon" aria-label="القائمة"><span></span><span></span><span></span></div>
+  <div class="brand">
+    <svg class="truck-logo" viewBox="0 0 42 32" aria-hidden="true">
+      <path d="M3 11h22v15H3z" fill="#CB8E02"></path>
+      <path d="M25 16h8l6 7v3H25z" fill="#DCA51F"></path>
+      <path d="M25 16h8l6 7H25z" fill="#E8B12D"></path>
+      <path d="M5 8h20v4H5z" fill="#E8B12D"></path>
+      <path d="M9 14h10v9H9z" fill="#FFF0C7" opacity=".8"></path>
+      <path d="M25 19h7v5h-7z" fill="#FFF0C7" opacity=".8"></path>
+      <circle cx="11" cy="27" r="3" fill="#0B1B3A"></circle>
+      <circle cx="32" cy="27" r="3" fill="#0B1B3A"></circle>
+      <path d="M2 5h13M0 10h9M2 15h5" stroke="#CB8E02" stroke-width="2" stroke-linecap="round"></path>
+    </svg>
+    <span class="brand-name">توصيلة</span>
+  </div>
+  <div class="language-switch">
+    <span class="language-inactive"><bdi><span dir="ltr">EN</span></bdi></span>
+    <span class="language-active">عربي</span>
+  </div>
+  <button class="bell-btn" type="button" id="bell" aria-label="مركز الإشعارات"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>${S.notif && S.notif.bell ? `<span class="bell-count">${ar(S.notif.bell)}</span>` : ''}</button>
+</header>
+<div class="title-row">
+  <h1 class="page-title">طلباتي</h1>
+  <div class="create-order" data-create="1"><span class="plus">+</span>إنشاء أوردر</div>
+</div>
+<p class="subtitle">إدارة كل طلباتك وعروض المناديب وحالة التسليم</p>
+${S.me && S.me.penalty && S.me.penalty.type ? `<div class="account-hold">
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#8A5A00" stroke-width="2" stroke-linecap="round"><path d="M12 3 2.6 20h18.8z"/><path d="M12 9.5v4.5M12 17h.01"/></svg>
+  <span>حسابك موقوف: الأوردر مش ظاهر للمناديب</span>
+</div>` : ''}
+<div class="tabs" style="display:flex;flex-wrap:nowrap;gap:6px">
+  <div class="tab ${tab === 'active' ? 'active' : ''}" style="flex:1 1 0;font-size:12.5px;padding:9px 4px;white-space:nowrap" data-mtab="active">شغالة (<bdi><span dir="ltr">${ar(nActive)}</span></bdi>)</div>
+  <div class="tab ${tab === 'done' ? 'active' : ''}" style="flex:1 1 0;font-size:12.5px;padding:9px 4px;white-space:nowrap" data-mtab="done">خلصت (<bdi><span dir="ltr">${ar(nDone)}</span></bdi>)</div>
+  <div class="tab ${tab === 'cancelled' ? 'active' : ''}" style="flex:1 1 0;font-size:12.5px;padding:9px 4px;white-space:nowrap" data-mtab="cancelled">ملغية (<bdi><span dir="ltr">${ar(nCancel)}</span></bdi>)</div>
+  <div class="tab ${tab === 'returned' ? 'active' : ''}" style="flex:1 1 0;font-size:12.5px;padding:9px 4px;white-space:nowrap" data-mtab="returned">مرتجع (<bdi><span dir="ltr">${ar(nRet)}</span></bdi>)</div>
+</div>
+<div class="search-row">
+  <div class="search-box">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <circle cx="10.8" cy="10.8" r="7.2"></circle>
+      <path d="m16.2 16.2 5 5"></path>
+    </svg>
+    <input class="search-field" id="mSearch" placeholder="ابحث برقم الأوردر أو المستلم أو الموبايل" value="${S.merchant.q || ''}" />
+  </div>
+  <div class="filter-button">
+    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <path d="M3 5h18M6 11h12M10 17h4"></path><path d="M12 17v3"></path>
+    </svg>
+  </div>
+</div>
+<div class="orders-list">${rows}</div>
+</div>
+</div></div></div>`;
 }
 
 function merchantShip() {
