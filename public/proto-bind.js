@@ -677,7 +677,7 @@
       var dr = q(c, '.address.dropoff span');
       if (dr) dr.textContent = shortAddr(o.drop_address) + ' (المستلم)';
       // أيقونات الموقع: دبوس استلام على عنوان التاجر ودبوس تسليم على عنوان المستلم + أيقونات المسار والوقت
-      var NAVY = '#0B1B3A', GOLD = '#CB8E02';
+      var NAVY = '#0B1B3A', ORANGE = '#E36D42', GREEN = '#1F9D55';
       var pinSvg = function (el, color) {
         if (!el) return;
         el.setAttribute('viewBox', '0 0 24 24');
@@ -688,8 +688,17 @@
         el.innerHTML = '<path d="M12 22s8-8.1 8-13A8 8 0 0 0 4 9c0 4.9 8 13 8 13z"></path>' +
           '<circle cx="12" cy="9" r="2.7" fill="' + color + '" stroke="none"></circle>';
       };
-      pinSvg(q(c, '.address.pickup svg.pin-icon'), NAVY);
-      pinSvg(q(c, '.address.dropoff svg.pin-icon'), GOLD);
+      var parcel = q(c, '.card-parcel');
+      if (parcel) {
+        parcel.setAttribute('viewBox', '0 0 36 38');
+        parcel.setAttribute('fill', 'none');
+        parcel.setAttribute('stroke', NAVY);
+        parcel.setAttribute('stroke-width', '2.1');
+        parcel.setAttribute('stroke-linejoin', 'round');
+        parcel.innerHTML = '<path d="M3 11 18 3l15 8v19l-15 6L3 30z"></path><path d="M3 11l15 9 15-9M18 20v16"></path><path d="m11 7 15 8M18 3l15 8"></path>';
+      }
+      pinSvg(q(c, '.address.pickup svg.pin-icon'), ORANGE);
+      pinSvg(q(c, '.address.dropoff svg.pin-icon'), GREEN);
       var metaIcons = qa(c, '.trip-meta .meta-item svg.icon');
       if (metaIcons[0]) {
         metaIcons[0].setAttribute('viewBox', '0 0 24 24');
@@ -765,33 +774,14 @@
       c.setAttribute('data-open-c', o.id);
       wrap.appendChild(c);
     });
-    // الناف بار بتاع ٠٢ بيربط على تبويبات المندوب — تفويض على مستوى الصفحة عشان يفضل شغال بعد أي إعادة رسم
+    // الناف بار بتاع ٠٢ بيستخدم نفس مكوّن الناف بار بتاع التطبيق (data-nav) — السلوك المعروف شغال
     var navKeys = ['available', 'mine', 'offers', 'wallet', 'account'];
-    var navs = qa(root, '.bottom-nav .nav-item');
-    var activeIdx = navKeys.indexOf(S.courier && S.courier.view);
-    navs.forEach(function (n, i) {
+    var curView = (S.courier && S.courier.view) || 'available';
+    qa(root, '.bottom-nav .nav-item').forEach(function (n, i) {
+      n.setAttribute('data-nav', navKeys[i] || 'available');
       n.style.cursor = 'pointer';
-      n.classList.toggle('selected', i === (activeIdx < 0 ? 0 : activeIdx));
+      n.classList.toggle('selected', curView === navKeys[i]);
     });
-    if (!window.__s02NavWired) {
-      window.__s02NavWired = true;
-      // capture: عشان أي handler تاني بيعمل stopPropagation ما يمنعش التنقل
-      var labelToView = { 'الرئيسية': 'available', 'الطلبات': 'mine', 'عروضي': 'offers', 'الأرباح': 'wallet', 'حسابي': 'account' };
-      document.addEventListener('click', function (ev) {
-        var item = ev.target && ev.target.closest ? ev.target.closest('.tw-s02 .bottom-nav .nav-item') : null;
-        if (!item || !window.S || !S.courier) return;
-        var label = (item.innerText || '').trim();
-        var view = labelToView[label];
-        if (!view) {
-          var idx = Array.prototype.indexOf.call(item.parentNode.children, item);
-          view = navKeys[idx] || 'available';
-        }
-        ev.preventDefault();
-        ev.stopPropagation();
-        S.courier.view = view;
-        renderCourier();
-      }, true);
-    }
   };
 
   B['34'] = function (root) {

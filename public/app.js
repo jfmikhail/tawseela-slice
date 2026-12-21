@@ -3978,6 +3978,7 @@ function bindCourier(root) {
       if (k === 'available') S.courier.view = 'available';
       if (k === 'mine') S.courier.view = 'mine';
       if (k === 'offers') S.courier.view = 'offers';
+      if (k === 'wallet') S.courier.view = 'wallet';
       if (k === 'account') return openAccount('courier');
       renderCourier();
     })
