@@ -676,6 +676,51 @@
       if (pk) pk.textContent = shortAddr(o.pickup_address) + ' (التاجر)';
       var dr = q(c, '.address.dropoff span');
       if (dr) dr.textContent = shortAddr(o.drop_address) + ' (المستلم)';
+      // أيقونات الموقع: دبوس استلام على عنوان التاجر ودبوس تسليم على عنوان المستلم + أيقونات المسار والوقت
+      var NAVY = '#0B1B3A', GOLD = '#CB8E02';
+      var pinSvg = function (el, color) {
+        if (!el) return;
+        el.setAttribute('viewBox', '0 0 24 24');
+        el.setAttribute('fill', 'none');
+        el.setAttribute('stroke', color);
+        el.setAttribute('stroke-width', '1.9');
+        el.setAttribute('stroke-linejoin', 'round');
+        el.innerHTML = '<path d="M12 22s8-8.1 8-13A8 8 0 0 0 4 9c0 4.9 8 13 8 13z"></path>' +
+          '<circle cx="12" cy="9" r="2.7" fill="' + color + '" stroke="none"></circle>';
+      };
+      pinSvg(q(c, '.address.pickup svg.pin-icon'), NAVY);
+      pinSvg(q(c, '.address.dropoff svg.pin-icon'), GOLD);
+      var metaIcons = qa(c, '.trip-meta .meta-item svg.icon');
+      if (metaIcons[0]) {
+        metaIcons[0].setAttribute('viewBox', '0 0 24 24');
+        metaIcons[0].setAttribute('fill', 'none');
+        metaIcons[0].setAttribute('stroke', NAVY);
+        metaIcons[0].setAttribute('stroke-width', '1.9');
+        metaIcons[0].setAttribute('stroke-linecap', 'round');
+        metaIcons[0].innerHTML = '<path d="M6.6 17.4 17.4 6.6" stroke-dasharray="2 2.4"></path>' +
+          '<circle cx="5" cy="19" r="2.1" fill="' + NAVY + '" stroke="none"></circle>' +
+          '<circle cx="19" cy="5" r="2.1" fill="' + NAVY + '" stroke="none"></circle>';
+      }
+      if (metaIcons[1]) {
+        metaIcons[1].setAttribute('viewBox', '0 0 24 24');
+        metaIcons[1].setAttribute('fill', 'none');
+        metaIcons[1].setAttribute('stroke', NAVY);
+        metaIcons[1].setAttribute('stroke-width', '1.9');
+        metaIcons[1].setAttribute('stroke-linecap', 'round');
+        metaIcons[1].innerHTML = '<circle cx="12" cy="12" r="8.4"></circle><path d="M12 7.6V12l3 1.9"></path>';
+      }
+      var carIcon = q(c, '.trip-meta .vehicle-icon svg.icon');
+      if (carIcon) {
+        carIcon.setAttribute('viewBox', '0 0 24 24');
+        carIcon.setAttribute('fill', 'none');
+        carIcon.setAttribute('stroke', NAVY);
+        carIcon.setAttribute('stroke-width', '1.9');
+        carIcon.setAttribute('stroke-linejoin', 'round');
+        carIcon.innerHTML = '<path d="M4 16.4v-2.2c0-.5.2-1 .5-1.4l1.4-2.1c.3-.5.9-.8 1.5-.8h9.2c.6 0 1.2.3 1.5.8l1.4 2.1c.3.4.5.9.5 1.4v2.2"></path>' +
+          '<path d="M4 16.4h16"></path>' +
+          '<circle cx="7.4" cy="17.9" r="1.5"></circle><circle cx="16.6" cy="17.9" r="1.5"></circle>';
+      }
+
       var meta = qa(c, '.trip-meta .meta-item .num');
       if (meta[0]) meta[0].textContent = ar(o.distance_km || 0);
       if (meta[1]) meta[1].textContent = ar(o.duration_min || 0);
