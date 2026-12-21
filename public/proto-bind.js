@@ -667,9 +667,46 @@
         if (!desc) desc = (typeof shortType === 'function' ? shortType(o) : o.shipment_type || 'شحنة') + ' · ' + (o.size || 'وسط');
         num.removeAttribute('dir');
         num.textContent = desc;
+        num.style.setProperty('white-space', 'normal', 'important');
+        num.style.setProperty('overflow-wrap', 'anywhere', 'important');
+        num.style.setProperty('line-height', '1.35', 'important');
       }
       var badge = q(c, '.open-badge');
       if (badge) badge.textContent = statusLabel(o.status);
+      // الصف العلوي: الوصف يبدأ من أول الكارت مع البادينج، مفيش سطر فاضي فوقه
+      var headRow = q(c, '.card-head');
+      if (headRow) {
+        headRow.style.setProperty('height', 'auto', 'important');
+        headRow.style.setProperty('flex', '0 0 auto', 'important');
+        headRow.style.setProperty('align-items', 'flex-start', 'important');
+        headRow.style.setProperty('white-space', 'normal', 'important');
+      }
+      var ident = q(c, '.order-identity');
+      if (ident) {
+        ident.style.setProperty('align-items', 'flex-start', 'important');
+        ident.style.setProperty('white-space', 'normal', 'important');
+        ident.style.setProperty('flex-wrap', 'wrap', 'important');
+      }
+      // الكارت يطول مع المحتوى بدل ما يقطع نص طويل، ويفضل بنفس الطول لما المحتوى قصير
+      c.style.setProperty('height', 'auto', 'important');
+      c.style.setProperty('flex', '0 0 auto', 'important');
+      c.style.setProperty('min-height', '175px', 'important');
+      // سعر التوصيل عمود ثابت على الشمال، والوصف والعناوين بتبدأ من أول الكارت تحته مباشرة
+      // من غير ما سعر التوصيل يزق الصفوف لتحت ويسيب فراغ
+      var priceBox = q(c, '.merchant-price');
+      if (priceBox && headRow) {
+        c.style.setProperty('position', 'relative', 'important');
+        priceBox.style.setProperty('position', 'absolute', 'important');
+        priceBox.style.setProperty('top', '8px', 'important');
+        priceBox.style.setProperty('left', '8px', 'important');
+        priceBox.style.setProperty('z-index', '1', 'important');
+        // مساحة محجوزة على شمال النص عشان ما يركبش على السعر لما يلف
+        var reserve = '52px';
+        headRow.style.setProperty('padding-left', reserve, 'important');
+        qa(c, '.address').forEach(function (a) {
+          a.style.setProperty('padding-left', reserve, 'important');
+        });
+      }
       var price = q(c, '.merchant-price .num');
       if (price) price.textContent = ar(o.suggested_price || 0);
       // سعر التوصيل أكبر رقم في الكارت، وشيب المناولة بوزن وحجم عاديين
@@ -685,6 +722,18 @@
       if (pk) pk.textContent = shortAddr(o.pickup_address) + ' (التاجر)';
       var dr = q(c, '.address.dropoff span');
       if (dr) dr.textContent = shortAddr(o.drop_address) + ' (المستلم)';
+      // عنوان طويل يلف بدل ما يتقطع
+      qa(c, '.address').forEach(function (a) {
+        a.style.setProperty('height', 'auto', 'important');
+        a.style.setProperty('flex', '0 0 auto', 'important');
+        a.style.setProperty('white-space', 'normal', 'important');
+        a.style.setProperty('line-height', '1.35', 'important');
+        a.style.setProperty('align-items', 'flex-start', 'important');
+        var svg = a.querySelector('svg');
+        if (svg) { svg.style.setProperty('flex', 'none', 'important'); svg.style.setProperty('margin-top', '1px', 'important'); }
+        var sp = a.querySelector('span');
+        if (sp) { sp.style.setProperty('white-space', 'normal', 'important'); sp.style.setProperty('overflow-wrap', 'anywhere', 'important'); }
+      });
       // أيقونات الموقع: دبوس استلام على عنوان التاجر ودبوس تسليم على عنوان المستلم + أيقونات المسار والوقت
       var NAVY = '#0B1B3A', ORANGE = '#E36D42', GREEN = '#1F9D55';
       // دبوس مليان (بلوك) مش إطار — والقطة الداخلية بلون الكارت
@@ -789,9 +838,23 @@
           chip.style.setProperty('font-weight', '400', 'important');
         } else chip.style.display = 'none';
       }
+      // الشيب على نفس خط نص الصف: السطر والشيب والملاحظة كلهم inline-flex متركزين
+      var parcelLine = q(c, '.parcel-line');
+      if (parcelLine) {
+        parcelLine.style.setProperty('display', 'inline-flex', 'important');
+        parcelLine.style.setProperty('align-items', 'center', 'important');
+      }
+      if (chip && chip.style.display !== 'none') {
+        chip.style.setProperty('display', 'inline-flex', 'important');
+        chip.style.setProperty('align-items', 'center', 'important');
+        chip.style.setProperty('line-height', '1.2', 'important');
+      }
       var note = q(c, '.parcel-note');
       if (note) {
         note.textContent = 'قابل للتفاوض';
+        note.style.setProperty('display', 'inline-flex', 'important');
+        note.style.setProperty('align-items', 'center', 'important');
+        note.style.setProperty('line-height', '1.2', 'important');
         // نفس معاملة باقي ليبلات الكارت: صغير ووزن عادي
         note.style.setProperty('font-size', '9px', 'important');
         note.style.setProperty('font-weight', '400', 'important');
