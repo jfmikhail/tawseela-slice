@@ -329,6 +329,7 @@ function renderMerchant() {
   else if (v === 'faq') html = staticPage('merchant', 'faq');
   else if (v === 'terms') html = staticPage('merchant', 'terms');
   root.innerHTML = html;
+  if (window.protoBind) protoBind(root);
   bindMerchant(root);
   if (v === 'wallet') bindWallet(root);
   if (v === 'verify') bindVerify(root);
@@ -341,7 +342,7 @@ function renderMerchant() {
 
 function shell(inner, activeTab, sid) {
   sid = sid || S._sid || '22';
-  return `<div class="tw-s${sid || '22'}"><div class="phone"><div class="screen">
+  return `<div class="tw-s${sid || '22'}" data-proto="${sid || '22'}"><div class="phone"><div class="screen">
     <div class="statusbar"><span class="time"><bdi><span dir="ltr">٩:٤١</span></bdi></span><span class="island"></span><div class="system-icons"><i class="signal"></i><i class="wifi"></i><i class="battery"></i></div></div>
     <div class="page-content">
       <header class="app-header">
@@ -1068,9 +1069,17 @@ function showPickupCode(o) {
 }
 
 function merchantDetail() {
-  S._sid = '25';
   const pre = (S.data.merchantOrders || []).find((x) => x.id === S.merchant.orderId);
-  if (pre && ['assigned', 'on_way'].includes(pre.status)) return merchantAssigned25(pre);const o = S.data.merchantOrders.find((x) => x.id === S.merchant.orderId) || S.data.merchantOrders[0];
+  if (pre && ['published', 'offers'].includes(pre.status)) {
+    S._sid = '23';
+    return protoScreen('23', 'list');
+  }
+  if (pre && ['on_way', 'completed'].includes(pre.status)) {
+    S._sid = '26';
+    return protoScreen('26', 'list');
+  }
+  S._sid = '25';
+  if (pre && pre.status === 'assigned') return merchantAssigned25(pre);const o = S.data.merchantOrders.find((x) => x.id === S.merchant.orderId) || S.data.merchantOrders[0];
   if (!o) return shell('<div class="empty">مفيش أوردر</div>', 'list');
   const timeline = o.events
     .map(
