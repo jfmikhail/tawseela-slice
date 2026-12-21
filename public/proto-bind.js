@@ -724,12 +724,17 @@
       var meta = qa(c, '.trip-meta .meta-item .num');
       if (meta[0]) meta[0].textContent = ar(o.distance_km || 0);
       if (meta[1]) meta[1].textContent = ar(o.duration_min || 0);
+      // خانة الدفع عند الاستلام بتختفي خالص لو مفيش COD — بدل ما تكرر سعر التوصيل
       var cod = q(c, '.price-row .price-cell');
       if (cod) {
-        var lab = cod.querySelector('span');
-        var val = cod.querySelector('.num');
-        if (lab) lab.textContent = o.cod_amount ? 'الدفع عند الاستلام' : 'التوصيل';
-        if (val) val.textContent = ar(o.cod_amount || o.suggested_price || 0);
+        if (!o.cod_amount) {
+          cod.style.display = 'none';
+        } else {
+          var lab = cod.querySelector('span');
+          var val = cod.querySelector('.num');
+          if (lab) lab.textContent = 'الدفع عند الاستلام';
+          if (val) val.textContent = ar(o.cod_amount);
+        }
       }
       var spec = q(c, '.parcel-spec');
       if (spec) spec.textContent = ar(o.weight_kg || 0) + ' كجم · ' + (o.size || '—');
