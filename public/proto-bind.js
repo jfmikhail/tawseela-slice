@@ -57,7 +57,7 @@
       if (meta[2]) meta[2].innerHTML = '<bdi><span dir="ltr">' + ar(f.courier_trips || 0) + '</span></bdi> رحلة';
       if (meta[3]) meta[3].innerHTML = '<bdi><span dir="ltr">' + ar(o.distance_km || 0) + '</span></bdi> كم';
       var acc = q(c, '.accept-button'); if (acc) acc.setAttribute('data-accept-offer', f.id);
-      var neg = q(c, '.negotiate-button'); if (neg) neg.setAttribute('data-counter-open', f.id);
+      var neg = q(c, '.negotiate-button'); if (neg) neg.setAttribute('data-negotiate', f.id);
       var rej = q(c, '.reject-button'); if (rej) rej.setAttribute('data-reject-offer', f.id);
       list.appendChild(c);
     });
@@ -389,6 +389,226 @@
         });
       }
     }
+  };
+
+
+  /* ---------- 16: خطوة الشحنة ---------- */
+  B['16'] = function (root) {
+    var d = S.merchant && S.merchant.draft; if (!d) return;
+    var sel = function (arr, attr, val) { arr.forEach(function (c) { c.setAttribute(attr, (c.textContent || '').trim()); c.classList.toggle('selected', (c.textContent || '').trim() === val); }); };
+    var types = qa(root, '.type-chips .chip');
+    types.forEach(function (c) {
+      var t = (c.textContent || '').trim();
+      c.setAttribute('data-type', t);
+      c.classList.toggle('selected', d.shipment_type === t);
+    });
+    var sizes = qa(root, '.size-chips .chip');
+    sizes.forEach(function (c) {
+      var t = (c.textContent || '').trim();
+      c.setAttribute('data-size', t);
+      c.classList.toggle('selected', d.size === t);
+    });
+    var payMap = { 'مدفوع بالكامل': 'paid', 'عربون مدفوع': 'partial', 'الدفع عند الاستلام': 'cod' };
+    qa(root, '.payment-chips .chip').forEach(function (c) {
+      var k = payMap[(c.textContent || '').trim()] || 'cod';
+      c.setAttribute('data-pay', k);
+      c.classList.toggle('selected', d.payment_status === k);
+    });
+    qa(root, '.handling-chips .chip').forEach(function (c) {
+      var t = (c.textContent || '').trim();
+      c.setAttribute('data-handle', t);
+      c.classList.toggle('selected', (d.handling_tags || []).indexOf(t) >= 0);
+    });
+    var fields = qa(root, '.form-card .field');
+    var ids = ['weight', 'declared', 'cod', 'handleNote', 'notesField'];
+    var vals = [d.weight_kg, d.declared_value, d.cod_amount, d.handling_note, d.notes];
+    fields.forEach(function (f, i) {
+      var id = ids[i]; if (!id) return;
+      var span = f.querySelector('.field-value');
+      var unit = f.querySelector('.field-unit');
+      var input = document.createElement('input');
+      input.className = 'pb-input';
+      input.id = id;
+      input.value = vals[i] != null && vals[i] !== '' ? ar(vals[i]) : '';
+      if (span) span.replaceWith(input);
+      if (unit) unit.style.marginInlineStart = '6px';
+    });
+    var gal = q(root, '.photo-gallery');
+    if (gal) {
+      var addTile = gal.querySelector('.photo-tile.add');
+      qa(gal, '.photo-tile.existing').forEach(function (t) { t.remove(); });
+      (d.photos || []).forEach(function (src, i) {
+        var t = document.createElement('div');
+        t.className = 'photo-tile existing';
+        t.innerHTML = '<img src="' + src + '" style="width:100%;height:100%;object-fit:cover;border-radius:inherit" />' +
+          '<span class="remove-photo" data-photo-del="' + i + '">×</span>';
+        gal.insertBefore(t, addTile);
+      });
+      var cnt = q(root, '.photo-count');
+      if (cnt) cnt.innerHTML = '<bdi><span dir="ltr">' + ar((d.photos || []).length) + '</span></bdi> / <bdi><span dir="ltr">٣</span></bdi>';
+      if (addTile) {
+        var file = document.createElement('input');
+        file.type = 'file'; file.accept = 'image/*'; file.id = 'photoInput'; file.style.display = 'none';
+        addTile.appendChild(file);
+        addTile.addEventListener('click', function (e) { if (e.target !== file) file.click(); });
+      }
+      qa(gal, '[data-photo-del]').forEach(function (n) {
+        n.addEventListener('click', function (e) {
+          e.stopPropagation();
+          d.photos.splice(Number(n.dataset.photoDel), 1);
+          renderMerchant();
+        });
+      });
+    }
+    var next = q(root, '.form-area ~ .primary, button.primary');
+    if (next) {
+      next.id = 'toAddr';
+      var ok = d.shipment_type && d.size && Number(d.weight_kg) > 0;
+      next.disabled = !ok;
+    }
+  };
+
+  /* ---------- 17: خطوة العناوين ---------- */
+  B['17'] = function (root) {
+    var d = S.merchant && S.merchant.draft; if (!d) return;
+    var list = (S.data && S.data.addresses) || [];
+    var card = q(root, '.saved-card');
+    if (card && list.length) {
+      var holder = document.createElement('div');
+      card.parentNode.insertBefore(holder, card);
+      var tpl = card.cloneNode(true);
+      card.remove();
+      list.forEach(function (a) {
+        var n = tpl.cloneNode(true);
+        set(n, '.saved-name', a.label || 'عنوان');
+        set(n, '.saved-detail', a.address_text || '');
+        var badge = q(n, '.default-badge');
+        if (a.is_default) { if (badge) badge.textContent = 'الافتراضي'; } else if (badge) badge.remove();
+        n.setAttribute('data-pickup', a.id);
+        if (d.pickup && d.pickup.id === a.id) n.classList.add('on');
+        holder.appendChild(n);
+      });
+    }
+    var info = q(root, '.info-view');
+    if (info) {
+      var rows = qa(info, '.info-row .info-v');
+      if (rows[0]) rows[0].textContent = (d.drop && d.drop.name) || (d.customer && d.customer.name) || '—';
+      if (rows[1]) rows[1].innerHTML = '<bdi><span dir="ltr">' + ((d.drop && d.drop.phone) || (d.customer && d.customer.phone) || '—') + '</span></bdi>';
+      if (rows[2]) rows[2].textContent = (d.drop && d.drop.address) || '—';
+    }
+    var editInputs = qa(root, '.edit-form .field-input, .edit-form input');
+    var mapIds = ['newName', 'newPhone', 'newAddr', 'newFloor', 'newLandmark', 'newNote'];
+    editInputs.forEach(function (inp, i) { if (mapIds[i]) inp.id = mapIds[i]; });
+    if (editInputs[0] && !editInputs[0].value) editInputs[0].value = (d.drop && d.drop.name) || '';
+    if (editInputs[1] && !editInputs[1].value) editInputs[1].value = (d.drop && d.drop.phone) || '';
+    if (editInputs[2] && !editInputs[2].value) editInputs[2].value = (d.drop && d.drop.address) || '';
+    var acts = qa(root, '.actions .primary');
+    if (acts[0]) acts[0].id = 'toReview';
+    var back = qa(root, '.actions .secondary');
+    if (back[0]) back[0].id = 'backShip';
+  };
+
+  /* ---------- 19: خطوة المراجعة ---------- */
+  B['19'] = function (root) {
+    var d = S.merchant && S.merchant.draft; if (!d) return;
+    var payLabel = { paid: 'مدفوع بالكامل', partial: 'عربون مدفوع', cod: 'الدفع عند الاستلام' };
+    qa(root, '.summary-row').forEach(function (row) {
+      var label = ((q(row, '.summary-label') || {}).textContent || '').trim();
+      var val = q(row, '.summary-value');
+      if (!val) return;
+      if (label.indexOf('نوع') >= 0 || label.indexOf('الشحنة') >= 0) val.textContent = d.shipment_type || '—';
+      else if (label.indexOf('الحجم') >= 0) val.textContent = d.size || '—';
+      else if (label.indexOf('الوزن') >= 0) val.innerHTML = '<bdi><span dir="ltr">' + ar(d.weight_kg || 0) + '</span></bdi> كجم';
+      else if (label.indexOf('القيمة') >= 0) val.innerHTML = '<bdi><span dir="ltr">' + ar(d.declared_value || 0) + '</span></bdi> جنيه';
+      else if (label.indexOf('حالة الدفع') >= 0) val.textContent = payLabel[d.payment_status] || '—';
+      else if (label.indexOf('المتبقي') >= 0) val.innerHTML = '<bdi><span dir="ltr">' + ar(d.cod_amount || 0) + '</span></bdi> جنيه';
+      else if (label.indexOf('الاستلام') >= 0) val.textContent = (d.pickup && d.pickup.address_text) || '—';
+      else if (label.indexOf('التسليم') >= 0) val.textContent = (d.drop && d.drop.address) || '—';
+    });
+    var price = q(root, '.price-amount');
+    if (price) price.innerHTML = '<bdi><span dir="ltr">' + ar(d.suggested_price || d.estimated_price || 0) + '</span></bdi> جنيه';
+    var pub = q(root, '.primary-button');
+    if (pub) pub.id = 'publish';
+  };
+
+
+  /* ---------- 24: التفاوض ---------- */
+  B['24'] = function (root) {
+    var o = order(); if (!o) return;
+    var pend = offers('pending');
+    var mine = pend.filter(function (f) { return f.side === 'courier'; });
+    var f = mine[0] || pend[0] || null;
+    var cName = (f && f.courier_name) || o.courier_name || 'المندوب';
+    set(root, '.title-area .avatar', initials(cName));
+    set(root, '.title-area .courier-name', cName);
+    set(root, '.title-area .rating-line', '<bdi><span dir="ltr">' + ((f && f.courier_rating) ? ar(f.courier_rating) : '—') + '</span></bdi> <span>(<bdi><span dir="ltr">' + ar((f && f.courier_rating_count) || 0) + '</span></bdi>)</span>');
+    var ref = q(root, '.reference-line');
+    if (ref) ref.innerHTML = '<bdi><span dir="ltr">#' + o.number + '</span></bdi><span class="reference-dot"></span><span>' + shortAddr(o.pickup_address) + ' ← ' + shortAddr(o.drop_address) + '</span>';
+    set(root, '.state-label', mine.length ? 'مستني ردك' : 'بانتظار رد المندوب');
+    var th = q(root, '.timer-heading span');
+    if (th) th.innerHTML = 'فاضل <bdi><span dir="ltr">' + ar(f ? mins(f.expires_at) : 0) + '</span></bdi> دقيقة على انتهاء وقت الرد';
+    var thread = q(root, '.thread');
+    if (thread) {
+      var tC = thread.querySelector('.message.courier');
+      var tM = thread.querySelector('.message.merchant');
+      var cTpl = tC ? tC.cloneNode(true) : null;
+      var mTpl = tM ? tM.cloneNode(true) : null;
+      thread.innerHTML = '';
+      ((S.chat && S.chat.items) || []).forEach(function (m) {
+        var isMine = m.side === 'merchant' || m.role === 'merchant' || m.from === 'merchant' || m.author === 'merchant' || m.sender === 'merchant';
+        var tpl = isMine ? mTpl : cTpl;
+        if (!tpl) return;
+        var n = tpl.cloneNode(true);
+        set(n, '.message-text', m.body || m.text || '');
+        set(n, '.message-time', m.at || m.created_at ? timeOf(m.at || m.created_at) + ' م' : '');
+        thread.appendChild(n);
+      });
+      if (!thread.children.length) {
+        var empty = document.createElement('div');
+        empty.className = 'message courier';
+        empty.innerHTML = '<div class="message-text">لسه مفيش رسايل — ابدأ التفاوض من الكارت تحت</div>';
+        thread.appendChild(empty);
+      }
+    }
+    var input = q(root, '.composer .message-input');
+    if (input) { input.id = 'chatInput'; }
+    var comp = q(root, '.composer');
+    if (comp && !q(comp, '#chatSend')) {
+      var send = document.createElement('button');
+      send.className = 'send-button';
+      send.id = 'chatSend';
+      send.type = 'button';
+      send.textContent = 'ابعت';
+      comp.appendChild(send);
+    }
+    var acts = qa(root, '.actions .action');
+    acts.forEach(function (b) {
+      var t = (b.textContent || '').trim();
+      if (t.indexOf('قبول') >= 0 && f) b.setAttribute('data-accept-offer', f.id);
+      else if (t.indexOf('رفض') >= 0 && f) b.setAttribute('data-reject-offer', f.id);
+      else if (t.indexOf('تفاوض') >= 0) b.setAttribute('data-focus-counter', '1');
+    });
+    var cv = q(root, '.counter-value');
+    if (cv && f) {
+      var inp = document.createElement('input');
+      inp.id = 'cntp-' + f.id;
+      inp.className = 'pb-input counter-input';
+      inp.value = ar(f.price || 0);
+      inp.setAttribute('inputmode', 'numeric');
+      cv.innerHTML = '';
+      cv.appendChild(inp);
+      qa(root, '.counter-control').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var cur = Number(String(inp.value).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); })) || 0;
+          var delta = (btn.textContent || '').indexOf('+') >= 0 ? 10 : -10;
+          inp.value = ar(Math.max(0, cur + delta));
+        });
+      });
+    }
+    var so = q(root, '.send-offer');
+    if (so && f) so.setAttribute('data-counter-send', f.id);
+    var rem = q(root, '.remaining');
+    if (rem) rem.innerHTML = 'فاضل <bdi><span dir="ltr">' + ar(pend.length) + '</span></bdi> من <bdi><span dir="ltr">' + ar(offers().length) + '</span></bdi> عروض';
   };
 
   window.PB_BIND = B;

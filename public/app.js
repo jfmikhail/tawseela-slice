@@ -294,6 +294,21 @@ function startOfferTicker() {
   }, 30000);
 }
 
+async function loadNegotiation() {
+  const o = merchantCurrentOrder ? merchantCurrentOrder() : null;
+  if (!o) return;
+  try {
+    const r = await api('/api/orders/' + o.id + '/messages');
+    S.chat = { items: r.messages || [], locked: r.locked };
+  } catch (e) { S.chat = { items: [], locked: false }; }
+  if (S.merchant.view === 'negotiation') {
+    const root = el('merchantScreen');
+    root.innerHTML = protoScreen('24', 'list');
+    if (window.protoBind) protoBind(root);
+    bindMerchant(root);
+  }
+}
+
 async function loadCustomer() {
   const id = S.merchant.customerId;
   if (!id) return;
@@ -341,6 +356,7 @@ function renderMerchant() {
   else if (v === 'customers') html = protoScreen('30', 'account');
   else if (v === 'pick') html = protoScreen('31', 'create');
   else if (v === 'codes') html = protoScreen('27', 'list');
+  else if (v === 'negotiation') html = protoScreen('24', 'list');
   else if (v === 'addAddress') html = protoScreen('29', 'account');
   else if (v === 'addCustomer') html = protoScreen('32', 'account');
   else if (v === 'customer') html = protoScreen('33', 'account');
@@ -352,6 +368,7 @@ function renderMerchant() {
   if (window.protoBind) protoBind(root);
   bindMerchant(root);
   if (v === 'customer') loadCustomer();
+  if (v === 'negotiation') loadNegotiation();
   if (v === 'wallet') bindWallet(root);
   if (v === 'verify') bindVerify(root);
   if (v === 'addresses') bindAddressBook(root);
@@ -670,6 +687,7 @@ ${S.me && S.me.penalty && S.me.penalty.type ? `<div class="account-hold">
 function merchantShip() {
   const d = S.merchant.draft;
   S._sid = '16';
+  if (window.PB_BODY && PB_BODY['16']) return protoScreen('16', 'create');
   const types = ['إلكترونيات', 'ملابس', 'طعام', 'مستندات', 'أخرى'];
   const sizes = ['صغير', 'وسط', 'كبير'];
   const handling = ['قابل للكسر', 'سائل', 'ساخن', 'ثقيل'];
@@ -771,6 +789,7 @@ function merchantShip() {
 function merchantAddr() {
   const d = S.merchant.draft;
   S._sid = '17';
+  if (window.PB_BODY && PB_BODY['17']) return protoScreen('17', 'create');
   const customers = S.data.customers.slice(0, 3);
   const ok = d.customer && d.drop.name && d.drop.phone && d.drop.address;
   const missing2 = [];
@@ -878,6 +897,7 @@ function insuranceCost(declared) {
 function merchantReview() {
   const d = S.merchant.draft;
   S._sid = '19';
+  if (window.PB_BODY && PB_BODY['19']) return protoScreen('19', 'create');
   const q = d.quote || { distance_km: 0, duration_min: 0, price: 0 };
   return shell(
     `<div class="stepper"><div class="step completed"><div class="step-circle"><bdi><span dir="ltr">١</span></bdi></div><div class="step-label">الشحنة</div></div><div class="connector active"></div><div class="step completed"><div class="step-circle"><bdi><span dir="ltr">٢</span></bdi></div><div class="step-label">العناوين</div></div><div class="connector active"></div><div class="step active"><div class="step-circle"><bdi><span dir="ltr">٣</span></bdi></div><div class="step-label">المراجعة</div></div></div>
@@ -1877,6 +1897,7 @@ function renderCourier() {
   if (v === 'trip') startLocTimer();
   else stopLocTimer();
   if (v === 'customer') loadCustomer();
+  if (v === 'negotiation') loadNegotiation();
   if (v === 'wallet') bindWallet(root);
   if (v === 'detail' && S.courier.orderId) watchDetail('courier', S.courier.orderId);
   else stopDetailPoll();
@@ -2956,6 +2977,12 @@ function bindShared(root, role) {
         toast(e.message, true);
       }
     });
+  root.querySelectorAll('[data-negotiate]').forEach((n) =>
+    n.addEventListener('click', () => { S.merchant.view = 'negotiation'; renderMerchant(); })
+  );
+  root.querySelectorAll('[data-focus-counter]').forEach((n) =>
+    n.addEventListener('click', () => { const i = document.querySelector('.counter-input'); if (i) { i.focus(); i.select && i.select(); } })
+  );
   root.querySelectorAll('[data-open-customer]').forEach((n) =>
     n.addEventListener('click', () => { S.merchant.customerId = Number(n.dataset.openCustomer); S.merchant.customerData = null; S.merchant.view = 'customer'; renderMerchant(); })
   );
@@ -2988,6 +3015,8 @@ function bindShared(root, role) {
       } catch (e) { toast(e.message, true); }
     })
   );
+  const bsh = root.querySelector('#backShip');
+  if (bsh) bsh.addEventListener('click', () => { S.merchant.view = 'ship'; renderMerchant(); });
   root.querySelectorAll('[data-pick]').forEach((n) =>
     n.addEventListener('click', () => {
       const c = (S.data.customers || []).find((x) => x.id === Number(n.dataset.pick));

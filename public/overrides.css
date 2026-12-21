@@ -22,3 +22,8 @@
   font-family: inherit; font-size: 15px; color: #0B1B3A; padding: 0; text-align: right;
 }
 .tw-s30 .title-row .pb-add { margin-inline-start: 8px; }
+.tw-s16 .form-card .field { display: flex; align-items: center; gap: 8px; }
+.tw-s16 .form-card .field .pb-input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-family: inherit; font-size: 16px; font-weight: 700; color: #0B1B3A; text-align: right; }
+.tw-s16 .photo-tile.existing img { border-radius: 14px; }
+.tw-s24 .counter-input { border: 0; background: transparent; outline: none; text-align: center; font-family: inherit; font-weight: 800; font-size: 22px; color: #0B1B3A; width: 100%; }
+.tw-s24 .composer .send-button { border: 0; background: #CB8E02; color: #FFF9F1; font-family: inherit; font-size: 13px; font-weight: 800; border-radius: 12px; padding: 10px 14px; height: auto; width: auto; flex: 0 0 auto; }
