@@ -36,6 +36,94 @@ function authShell(inner) {
   </div>`;
 }
 
+function protoAuthShell(nn, body) {
+  return `<div class="tw-s${nn}"><div class="phone"><div class="screen"><div class="page-content">${body}
+    <button class="proto-auth-back" id="authBack" type="button">رجوع</button></div></div></div></div>`;
+}
+
+function bindProtoAuth(root) {
+  if (AUTH.mode === 'signup') {
+    var spans = [];
+    root.querySelectorAll('.field-control .field-value, .phone-number .field-value, .password-control .password-dots').forEach(function (s) { spans.push(s); });
+    var ids = ['sName', 'sShop', 'sPhone', 'sArea', 'sPass'];
+    spans.forEach(function (span, i) {
+      var id = ids[i]; if (!id) return;
+      var inp = document.createElement('input');
+      inp.className = 'pb-input';
+      inp.id = id;
+      if (id === 'sPhone') { inp.setAttribute('inputmode', 'tel'); inp.setAttribute('dir', 'ltr'); inp.placeholder = '01xxxxxxxxx'; }
+      else if (id === 'sPass') { inp.type = 'password'; inp.placeholder = '٦ حروف على الأقل'; }
+      else inp.placeholder = ({ sName: 'اكتب الاسم بالكامل', sShop: 'اسم المتجر أو النشاط', sArea: 'منطقة العمل' })[id] || '';
+      if (AUTH.form[id]) inp.value = AUTH.form[id];
+      span.replaceWith(inp);
+    });
+    var helper = root.querySelector('.password-helper');
+    if (helper) helper.style.display = 'none';
+    var rules = root.querySelector('.password-rules');
+    if (rules) rules.style.display = 'none';
+    var pw = root.querySelector('.password-control');
+    if (pw) pw.classList.remove('is-disabled');
+    var submit = root.querySelector('.primary-button, .submit-button, button.primary');
+    if (submit) { submit.id = 'sSubmit'; submit.textContent = 'التالي: كود التأكيد'; }
+  }
+  if (AUTH.mode === 'otp') {
+    var boxes = Array.prototype.slice.call(root.querySelectorAll('.otp-box'));
+    var hidden = document.createElement('input');
+    hidden.type = 'hidden';
+    hidden.id = 'aOtp';
+    root.appendChild(hidden);
+    var digits = [];
+    boxes.forEach(function (b, i) {
+      var inp = document.createElement('input');
+      inp.className = 'pb-input otp-input';
+      inp.maxLength = 1;
+      inp.setAttribute('inputmode', 'numeric');
+      inp.setAttribute('dir', 'ltr');
+      b.innerHTML = '';
+      b.appendChild(inp);
+      inp.addEventListener('input', function () {
+        digits[i] = inp.value.replace(/\D/g, '').slice(-1);
+        inp.value = digits[i] || '';
+        hidden.value = digits.join('');
+        if (digits[i] && boxes[i + 1]) boxes[i + 1].querySelector('input').focus();
+        var go = root.querySelector('.primary-button');
+        if (go) go.disabled = hidden.value.length < 6;
+      });
+    });
+    var num = root.querySelector('.channel-number');
+    if (num) num.innerHTML = '<span dir="ltr">' + AUTH.phone + '</span>';
+    var preview = root.querySelector('.success-card');
+    if (preview) preview.style.display = 'none';
+    var go2 = root.querySelector('.primary-button');
+    if (go2) { go2.id = 'aVerify'; go2.disabled = true; }
+    var resend = root.querySelector('.resend');
+    var cd = root.querySelector('.countdown span');
+    var left = 24;
+    if (cd) cd.innerHTML = 'تقدر تطلب كود جديد بعد <bdi><span dir="ltr">' + ar(left) + '</span></bdi> ثانية';
+    var timer = setInterval(function () {
+      if (!document.body.contains(root)) return clearInterval(timer);
+      left--;
+      if (cd) cd.innerHTML = left > 0 ? 'تقدر تطلب كود جديد بعد <bdi><span dir="ltr">' + ar(left) + '</span></bdi> ثانية' : 'تقدر تطلب كود جديد دلوقتي';
+      if (left <= 0) {
+        clearInterval(timer);
+        if (resend) { resend.disabled = false; resend.textContent = 'إعادة إرسال الكود'; }
+      }
+    }, 1000);
+    if (resend) {
+      resend.disabled = true;
+      resend.addEventListener('click', async function () {
+        try {
+          const r = await api('/api/auth/resend', { phone: AUTH.phone });
+          AUTH.otpPreview = r.otp_preview;
+          toast('كود جديد اتبعت');
+          resend.disabled = true;
+          left = 24;
+        } catch (e) { toast(e.message, true); }
+      });
+    }
+  }
+}
+
 function renderAuth() {
   const el = authEl();
   el.hidden = false;
@@ -57,6 +145,10 @@ function renderAuth() {
       </div>
       <div class="auth-note">للتجربة: التاجر 01001234567 · المندوب 01009876543 · كلمة السر 123456</div>
     `);
+  } else if (AUTH.mode === 'signup' && AUTH.role === 'merchant' && window.PB_BODY && PB_BODY['05']) {
+    html = protoAuthShell('05', PB_BODY['05']);
+  } else if (AUTH.mode === 'otp' && window.PB_BODY && PB_BODY['06']) {
+    html = protoAuthShell('06', PB_BODY['06']);
   } else if (AUTH.mode === 'signup') {
     html = authShell(`
       <h2 class="auth-title">إنشاء حساب ${roleLabel}</h2>
@@ -134,6 +226,7 @@ function renderAuth() {
   }
 
   el.innerHTML = html;
+  bindProtoAuth(el);
   bindAuth();
 }
 
