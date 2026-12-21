@@ -205,3 +205,6 @@
 .tw-s02 .phone { width: 100% !important; height: auto !important; }
 .tw-s02 .screen { height: auto !important; min-height: 0; overflow: visible !important; }
 .tw-s02 .order-list { padding-bottom: 10px; }
+/* 02: مكان الرقم بقى وصف الأوردر — لازم يتقطع لو طويل من غير ما يبوّظ الصف */
+.tw-s02 .order-identity { min-width: 0; }
+.tw-s02 .order-number { max-width: 168px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }

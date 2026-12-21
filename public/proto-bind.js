@@ -660,8 +660,14 @@
     }
     list.forEach(function (o) {
       var c = tpl.cloneNode(true);
+      // طلب جوزيف: مكان رقم الأوردر بيعرض وصف الأوردر — ملاحظات التاجر، ولو مفيش: نوع الشحنة والحجم
       var num = q(c, '.order-number');
-      if (num) num.textContent = '#' + ar(o.number);
+      if (num) {
+        var desc = String(o.notes || '').trim();
+        if (!desc) desc = (typeof shortType === 'function' ? shortType(o) : o.shipment_type || 'شحنة') + ' · ' + (o.size || 'وسط');
+        num.removeAttribute('dir');
+        num.textContent = desc;
+      }
       var badge = q(c, '.open-badge');
       if (badge) badge.textContent = statusLabel(o.status);
       var price = q(c, '.merchant-price .num');
