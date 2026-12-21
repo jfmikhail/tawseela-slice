@@ -339,16 +339,20 @@ function renderMerchant() {
   else stopDetailPoll();
 }
 
-function shell(inner, activeTab) {
-  return `
-    <div class="statusbar"><span>٩:٤١</span><span class="dots">●●●●</span></div>
-    <header class="appbar">
-      <div class="brand">${ICON.box}<span>توصيلة</span></div>
-      <div class="appbar-side">${bellBtn()}<span class="role-chip">تاجر</span></div>
-    </header>
-    <div class="body">${inner}</div>
+function shell(inner, activeTab, sid) {
+  return `<div class="tw-s${sid || '22'}"><div class="phone"><div class="screen">
+    <div class="statusbar"><span class="time"><bdi><span dir="ltr">٩:٤١</span></bdi></span><span class="island"></span><div class="system-icons"><i class="signal"></i><i class="wifi"></i><i class="battery"></i></div></div>
+    <div class="page-content">
+      <header class="app-header">
+        <div class="header-back" data-nav-back="1"><span class="back-arrow"></span></div>
+        <div class="brand"><span class="logo-mark"><span class="logo-lines"></span></span><span class="brand-name">توصيلة</span></div>
+        <div class="language-switch"><span class="language-active">عربي</span><span class="language-inactive"><bdi><span dir="ltr">EN</span></bdi></span></div>
+        <button class="bell-btn" type="button" id="bell" aria-label="مركز الإشعارات"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>${S.notif && S.notif.bell ? `<span class="bell-count">${ar(S.notif.bell)}</span>` : ''}</button>
+      </header>
+      ${inner}
+    </div>
     ${bottomNav(activeTab, 'merchant')}
-  `;
+  </div></div></div>`;
 }
 
 function bottomNav(active, role) {
