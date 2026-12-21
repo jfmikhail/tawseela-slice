@@ -776,15 +776,19 @@
     if (!window.__s02NavWired) {
       window.__s02NavWired = true;
       // capture: عشان أي handler تاني بيعمل stopPropagation ما يمنعش التنقل
+      var labelToView = { 'الرئيسية': 'available', 'الطلبات': 'mine', 'عروضي': 'offers', 'الأرباح': 'wallet', 'حسابي': 'account' };
       document.addEventListener('click', function (ev) {
         var item = ev.target && ev.target.closest ? ev.target.closest('.tw-s02 .bottom-nav .nav-item') : null;
         if (!item || !window.S || !S.courier) return;
-        var parent = item.parentNode;
-        var idx = Array.prototype.indexOf.call(parent.children, item);
-        if (idx < 0) return;
+        var label = (item.innerText || '').trim();
+        var view = labelToView[label];
+        if (!view) {
+          var idx = Array.prototype.indexOf.call(item.parentNode.children, item);
+          view = navKeys[idx] || 'available';
+        }
         ev.preventDefault();
         ev.stopPropagation();
-        S.courier.view = navKeys[idx] || 'available';
+        S.courier.view = view;
         renderCourier();
       }, true);
     }
