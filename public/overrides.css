@@ -93,3 +93,52 @@
 .tw-s40 .app-header .bell-btn { order: 3; position: static; }
 .tw-s39 .app-header .header-back,
 .tw-s40 .app-header .header-back { display: none; }
+
+/* 41-45 — خانات الكود والأدوات الجديدة جوه شاشات الرحلة */
+.tw-s42 .code-row .pb-code-input,
+.tw-s45 .code-boxes .pb-code-input {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; border: 0; background: transparent; font-size: 16px;
+}
+.tw-s42 .pb-counter,
+.tw-s45 .pb-counter,
+.tw-s44 .pb-counter {
+  display: flex; flex-direction: column; gap: 8px; padding: 0 16px 12px;
+}
+.tw-s42 .pb-counter .pb-input,
+.tw-s45 .pb-counter .pb-input {
+  border: 1px solid #E6DCC8; border-radius: 14px; padding: 12px; background: #FFF9F1;
+  font-family: inherit; font-size: 14px; color: #0B1B3A; text-align: right; min-height: 70px; outline: none;
+}
+.tw-s41 .contact-actions .outline-button { text-decoration: none; }
+.tw-s41 .photo-tile { cursor: pointer; }
+
+/* 41-45 — هيدر الشل بنفس تخطيط باقي شاشات المندوب */
+.tw-s41 .app-header,
+.tw-s42 .app-header,
+.tw-s43 .app-header,
+.tw-s44 .app-header,
+.tw-s45 .app-header {
+  height: 47px; flex: 0 0 47px; display: flex; align-items: center; gap: 6px;
+  direction: rtl; margin-bottom: 8px;
+}
+.tw-s41 .app-header .brand,
+.tw-s42 .app-header .brand,
+.tw-s43 .app-header .brand,
+.tw-s44 .app-header .brand,
+.tw-s45 .app-header .brand { order: 2; flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+.tw-s41 .app-header .language-switch,
+.tw-s42 .app-header .language-switch,
+.tw-s43 .app-header .language-switch,
+.tw-s44 .app-header .language-switch,
+.tw-s45 .app-header .language-switch { order: 1; display: flex; align-items: center; gap: 4px; }
+.tw-s41 .app-header .bell-btn,
+.tw-s42 .app-header .bell-btn,
+.tw-s43 .app-header .bell-btn,
+.tw-s44 .app-header .bell-btn,
+.tw-s45 .app-header .bell-btn { order: 3; position: static; }
+.tw-s41 .app-header .header-back,
+.tw-s42 .app-header .header-back,
+.tw-s43 .app-header .header-back,
+.tw-s44 .app-header .header-back,
+.tw-s45 .app-header .header-back { display: none; }

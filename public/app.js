@@ -1897,11 +1897,14 @@ function renderCourier() {
   else if (v === 'negotiation') { S._sid = '38'; html = protoScreen('38', 'offers') || courierDetail(); }
   else if (v === 'accepted') { S._sid = '39'; html = protoScreen('39', 'mine') || courierMine(); }
   else if (v === 'mine') { S._sid = '40'; html = protoScreen('40', 'mine') || courierMine(); }
-  else if (v === 'trip') html = courierTrip();
+  else if (v === 'trip') { S._sid = '41'; html = protoScreen('41', 'mine') || courierTrip(); }
+  else if (v === 'pickup') { S._sid = '42'; html = protoScreen('42', 'mine') || courierTrip(); }
+  else if (v === 'deliverAddr') { S._sid = '43'; html = protoScreen('43', 'mine') || courierTrip(); }
+  else if (v === 'cannotReach') { S._sid = '44'; html = protoScreen('44', 'mine') || courierTrip(); }
+  else if (v === 'return') { S._sid = '45'; html = protoScreen('45', 'mine') || courierReturn(); }
   else if (v === 'deliver') html = courierDeliver();
   else if (v === 'deliverCode') html = courierDeliverCode();
   else if (v === 'waiting') html = courierWaiting();
-  else if (v === 'return') html = courierReturn();
   else if (v === 'offers') html = courierOffers();
   else if (v === 'chat') html = chatScreen('courier');
   else if (v === 'wallet' && !(S.data && S.data.flags && S.data.flags.wallet_enabled)) html = accountScreen('courier');

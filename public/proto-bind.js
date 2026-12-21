@@ -1004,6 +1004,254 @@
     });
   };
 
+
+  /* ---------- أدوات مشتركة لشاشات الرحلة (41-45) ---------- */
+  function moneyHtml(v) { return '<bdi><span dir="ltr">' + ar(v) + '</span></bdi> جنيه'; }
+  function waLink(phone) { return 'https://wa.me/' + String(phone || '').replace(/[^0-9]/g, '').replace(/^0/, '20'); }
+  function codePad(root, inputId, initial, onChange) {
+    var row = q(root, '.code-row') || q(root, '.code-boxes');
+    var boxes = qa(root, '.code-box');
+    var input = document.createElement('input');
+    input.id = inputId;
+    input.className = 'pb-code-input';
+    input.setAttribute('inputmode', 'numeric');
+    input.maxLength = 6;
+    input.value = initial || '';
+    function paint() {
+      boxes.forEach(function (b, i) { b.textContent = input.value[i] || ''; });
+    }
+    if (row) {
+      row.style.position = 'relative';
+      row.appendChild(input);
+      row.addEventListener('click', function () { input.focus(); });
+    } else {
+      root.appendChild(input);
+    }
+    input.addEventListener('input', function () {
+      input.value = String(input.value).replace(/[^0-9]/g, '').slice(0, 6);
+      paint();
+      if (onChange) onChange(input.value);
+    });
+    paint();
+    return input;
+  }
+
+  /* ---------- 41: الرحلة الحالية ---------- */
+  B['41'] = function (root) {
+    var o = cOrder(); if (!o) return;
+    set(root, '.order-ref', '<bdi><span dir="ltr">' + esc(o.number || '') + '</span></bdi>');
+    var mv = qa(root, '.money-value');
+    if (mv[0]) mv[0].innerHTML = moneyHtml(o.agreed_price || o.suggested_price || 0);
+    if (mv[1]) mv[1].innerHTML = moneyHtml(o.cod_amount || 0);
+    var picked = !!o.picked_up_at || o.status === 'on_way';
+    var idx = picked ? 3 : 0;
+    if (o.delivered_at) idx = 4;
+    qa(root, '.step').forEach(function (s, i) {
+      s.classList.remove('current', 'done');
+      if (i < idx) s.classList.add('done');
+      else if (i === idx) s.classList.add('current');
+    });
+    var cards = qa(root, '.contact-card');
+    var mc = cards[0];
+    if (mc) {
+      set(mc, '.contact-name', esc(o.pickup_name || 'التاجر'));
+      var rating = q(mc, '.rating');
+      if (rating && !o.merchant_rating) rating.style.display = 'none';
+      var btns = qa(mc, '.outline-button');
+      if (btns[0]) btns[0].setAttribute('data-call', 'merchant');
+      if (btns[1]) btns[1].id = 'openChatC';
+    }
+    var rc = cards[1];
+    if (rc) {
+      set(rc, '.contact-name', esc(o.drop_name || 'المستلم'));
+      if (picked) {
+        var lock = q(rc, '.locked-notice');
+        if (lock) lock.remove();
+        var acts = document.createElement('div');
+        acts.className = 'contact-actions';
+        acts.innerHTML = '<button class="outline-button" data-call="customer">اتصال</button>' +
+          '<a class="outline-button" target="_blank" rel="noopener" href="' + waLink(o.drop_phone) + '">واتساب</a>';
+        rc.appendChild(acts);
+      }
+    }
+    var tile = q(root, '.photo-tile');
+    if (tile) {
+      if (picked) tile.style.display = 'none';
+      else {
+        tile.style.cursor = 'pointer';
+        tile.addEventListener('click', function () { var i = document.getElementById('pickupPhoto'); if (i) i.click(); });
+        var fi = document.createElement('input');
+        fi.type = 'file'; fi.accept = 'image/*'; fi.id = 'pickupPhoto'; fi.style.display = 'none';
+        root.appendChild(fi);
+      }
+    }
+    var mb = q(root, '.map-button');
+    if (mb) {
+      if (o.drop_lat != null && o.drop_lng != null) mb.addEventListener('click', function () {
+        window.open('https://www.google.com/maps/search/?api=1&query=' + o.drop_lat + ',' + o.drop_lng, '_blank');
+      });
+      else mb.style.display = 'none';
+    }
+    var prim = q(root, '.primary');
+    if (prim) {
+      prim.textContent = picked ? 'تسليم الشحنة' : 'تأكيد الاستلام';
+      prim.addEventListener('click', function () {
+        S.courier.view = picked ? 'deliverAddr' : 'pickup';
+        renderCourier();
+      });
+    }
+  };
+
+  /* ---------- 42: كود الاستلام / QR ---------- */
+  B['42'] = function (root) {
+    var o = cOrder(); if (!o) return;
+    set(root, '.order-value', '<bdi class="num" dir="ltr">' + esc(o.number || '') + '</bdi>');
+    var frame = q(root, '.scan-frame');
+    if (frame) {
+      frame.style.cursor = 'pointer';
+      frame.addEventListener('click', function () {
+        scanQR(function (v) { var i = document.getElementById('pickupCode'); if (i) { i.value = String(v).replace(/[^0-9]/g, '').slice(0, 6); i.dispatchEvent(new Event('input')); } });
+      });
+    }
+    codePad(root, 'pickupCode', S.courier.code || '', function (v) { S.courier.code = v; });
+    var prim = q(root, '.primary');
+    if (prim) prim.id = 'confirmPickup';
+    var sup = q(root, '.support-button');
+    if (sup) sup.addEventListener('click', function () {
+      var box = q(root, '.pb-counter');
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'pb-counter';
+        box.innerHTML = '<textarea id="pickupReason" class="pb-input" placeholder="اكتب سبب التأكيد اليدوي…"></textarea>' +
+          '<button class="primary-button" type="button" id="askSupportPickup">اطلب تأكيد الدعم</button>';
+        sup.parentNode.insertBefore(box, sup);
+      }
+      box.hidden = false;
+    });
+  };
+
+  /* ---------- 43: عنوان التسليم ---------- */
+  B['43'] = function (root) {
+    var o = cOrder(); if (!o) return;
+    set(root, '.order-reference', '<bdi class="num" dir="ltr">' + esc(o.number || '') + '</bdi>');
+    set(root, '.address-value', esc(o.drop_address || '—'));
+    var floor = q(root, '.floor');
+    if (floor) {
+      if (o.drop_building) floor.innerHTML = esc(o.drop_building);
+      else floor.style.display = 'none';
+    }
+    var extra = q(root, '.address-extra');
+    if (extra) {
+      var lines = [];
+      if (o.drop_landmark) lines.push('علامة مميزة: ' + esc(o.drop_landmark));
+      if (o.drop_note) lines.push('ملاحظات: ' + esc(o.drop_note));
+      extra.innerHTML = lines.join('<br>');
+      if (!lines.length) extra.style.display = 'none';
+    }
+    var copy = q(root, '.copy-action');
+    if (copy) copy.addEventListener('click', function () {
+      try { navigator.clipboard.writeText(o.drop_address || ''); toast('العنوان اتنسخ'); } catch (e) { toast('مش قادر أنسخ', true); }
+    });
+    var rm = q(root, '.route-main');
+    if (rm) rm.innerHTML = 'فاضل <bdi class="num" dir="ltr">' + arNum(o.distance_km || 0) + '</bdi> كم';
+    var eta = q(root, '.eta-value');
+    if (eta) {
+      var t = new Date(Date.now() + (Number(o.duration_min) || 0) * 60000);
+      eta.innerHTML = '<bdi class="num" dir="ltr">' + hhmm(t) + '</bdi>';
+    }
+    var mapBtn = q(root, '.map-action');
+    if (mapBtn) mapBtn.addEventListener('click', function () {
+      window.open('https://www.google.com/maps/search/?api=1&query=' + (o.drop_lat || 0) + ',' + (o.drop_lng || 0), '_blank');
+    });
+    var rec = q(root, '.recipient-card');
+    if (rec) {
+      set(rec, '.recipient-name', esc(o.drop_name || 'المستلم'));
+      var acts = qa(rec, '.outline-action');
+      if (acts[0]) acts[0].setAttribute('data-call', 'customer');
+      if (acts[1]) {
+        var a = document.createElement('a');
+        a.className = 'outline-action';
+        a.target = '_blank'; a.rel = 'noopener';
+        a.href = waLink(o.drop_phone);
+        a.textContent = 'واتساب';
+        acts[1].replaceWith(a);
+      }
+    }
+    var prim = q(root, '.primary');
+    if (prim) prim.addEventListener('click', function () {
+      S.courier.view = 'deliverCode';
+      S.courier.deliverCode = '';
+      S.courier.sig = null;
+      renderCourier();
+    });
+    var sec = q(root, '.secondary');
+    if (sec) sec.addEventListener('click', async function () {
+      try { await api('/api/orders/' + o.id + '/arrived', {}); await refresh(); toast('اتسجل إنك وصلت'); }
+      catch (e) { toast(e.message, true); }
+    });
+    var prob = q(root, '.problem-link');
+    if (prob) prob.addEventListener('click', function () { S.courier.view = 'cannotReach'; renderCourier(); });
+  };
+
+  /* ---------- 44: مش قادر أوصل ---------- */
+  B['44'] = function (root) {
+    var o = cOrder(); if (!o) return;
+    var ct = q(root, '.condition-title');
+    if (ct) {
+      var mins = o.arrived_at ? Math.round((Date.now() - new Date(o.arrived_at).getTime()) / 60000) : 0;
+      var left = Math.max(0, 10 - mins);
+      ct.innerHTML = left > 0
+        ? 'فاضل <bdi class="num" dir="ltr">' + ar(left) + '</bdi> دقيقة بعد ما وصلت'
+        : 'خلصت الـ<bdi class="num" dir="ltr">١٠</bdi> دقايق بعد ما وصلت';
+    }
+    set(root, '.order-value', '<bdi class="num" dir="ltr">' + esc(o.number || '') + '</bdi>');
+    var prim = q(root, '.primary');
+    if (prim) prim.addEventListener('click', async function () {
+      var note = ((q(root, '.issue-textarea') || {}).value || '').trim();
+      prim.disabled = true;
+      try {
+        await api('/api/orders/' + o.id + '/cannot-reach', { note: note });
+        await refresh();
+        S.courier.view = 'waiting';
+        renderCourier();
+        toast('التذكرة اتفتحت — الدعم هيتواصل معاك');
+      } catch (e) {
+        prim.disabled = false;
+        toast(e.message, true);
+      }
+    });
+  };
+
+  /* ---------- 45: إرجاع الطرد ---------- */
+  B['45'] = function (root) {
+    var o = cOrder() || ((S.data.courierOrders || []).filter(function (x) { return x.status === 'returning'; })[0]);
+    if (!o) return;
+    set(root, '.order-header', '<bdi><span dir="ltr">' + esc(o.number || '') + '</span></bdi>');
+    var fare = Number(o.agreed_price || o.suggested_price || 0);
+    var money = qa(root, '.money-value');
+    if (money[0]) money[0].textContent = ar(fare) + ' جنيه';
+    if (money[1]) money[1].textContent = ar(Math.round(fare * 1.5 * 10) / 10) + ' جنيه';
+    var at = q(root, '.approval-time');
+    if (at) at.style.display = 'none';
+    var frame = q(root, '.scan-frame');
+    if (frame) {
+      frame.style.cursor = 'pointer';
+      frame.addEventListener('click', function () {
+        scanQR(function (v) { var i = document.getElementById('returnCode'); if (i) { i.value = String(v).replace(/[^0-9]/g, '').slice(0, 6); i.dispatchEvent(new Event('input')); } });
+      });
+    }
+    codePad(root, 'returnCode', '', null);
+    var prim = q(root, '.primary');
+    if (prim) prim.id = 'confirmReturn';
+    var sup = q(root, '.outline');
+    if (sup) sup.addEventListener('click', async function () {
+      try {
+        await api('/api/orders/' + o.id + '/support-ticket', { note: 'المندوب محتاج مساعدة في كود الإرجاع' });
+        toast('تذكرة الدعم اتفتحت');
+      } catch (e) { toast(e.message, true); }
+    });
+  };
+
   window.PB_BIND = B;
   window.protoBind = function (root) {
     var w = root.querySelector('[data-proto]'); if (!w) return;
