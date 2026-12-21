@@ -1893,7 +1893,13 @@ function renderCourier() {
   const root = el('courierScreen');
   const v = S.courier.view;
   let html = '';
-  if (v === 'available') { S._sid = '34'; html = (window.PB_BODY && PB_BODY['34']) ? protoScreen('34', 'available') : courierAvailable(); }
+  if (v === 'available') {
+    // شاشة «الطلبات المتاحة» بتتبع البروتوتايب ٠٢ نفسه (ماركب وبطاقاته وهيدره والناف بار)
+    S._sid = '02';
+    html = (window.PB_BODY && PB_BODY['02'])
+      ? '<div class="tw-s02" data-proto="02">' + PB_BODY['02'] + '</div>'
+      : courierAvailable();
+  }
   else if (v === 'detail') { S._sid = '36'; html = (window.PB_BODY && PB_BODY['36']) ? protoScreen('36', 'available') : courierDetail(); }
   else if (v === 'offer') { S._sid = '37'; html = protoScreen('37', 'available') || courierDetail(); }
   else if (v === 'negotiation') { S._sid = '38'; html = protoScreen('38', 'offers') || courierDetail(); }

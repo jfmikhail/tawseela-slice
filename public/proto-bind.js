@@ -642,6 +642,82 @@
 
 
   /* ---------- 34: الأوردرات المتاحة ---------- */
+  /* ---------- 02: الطلبات المتاحة (المندوب) ---------- */
+  B['02'] = function (root) {
+    var list = (S.data && S.data.available) || [];
+    var sortNote = q(root, '.sort-note');
+    if (sortNote) sortNote.textContent = 'مرتب حسب الأقرب';
+    var wrap = q(root, '.order-list');
+    var tpl0 = wrap ? wrap.querySelector('.order-card') : null;
+    if (!wrap || !tpl0) return;
+    var tpl = tpl0.cloneNode(true);
+    wrap.innerHTML = '';
+    if (!list.length) {
+      var empty = document.createElement('div');
+      empty.className = 'order-card';
+      empty.innerHTML = '<div class="offers-line" style="padding:14px 0">مفيش أوردرات متاحة دلوقتي — اسحب لتحديث.</div>';
+      wrap.appendChild(empty);
+    }
+    list.forEach(function (o) {
+      var c = tpl.cloneNode(true);
+      var num = q(c, '.order-number');
+      if (num) num.textContent = '#' + ar(o.number);
+      var badge = q(c, '.open-badge');
+      if (badge) badge.textContent = statusLabel(o.status);
+      var price = q(c, '.merchant-price .num');
+      if (price) price.textContent = ar(o.suggested_price || 0);
+      var pk = q(c, '.address.pickup span');
+      if (pk) pk.textContent = shortAddr(o.pickup_address) + ' (التاجر)';
+      var dr = q(c, '.address.dropoff span');
+      if (dr) dr.textContent = shortAddr(o.drop_address) + ' (المستلم)';
+      var meta = qa(c, '.trip-meta .meta-item .num');
+      if (meta[0]) meta[0].textContent = ar(o.distance_km || 0);
+      if (meta[1]) meta[1].textContent = ar(o.duration_min || 0);
+      var cod = q(c, '.price-row .price-cell');
+      if (cod) {
+        var lab = cod.querySelector('span');
+        var val = cod.querySelector('.num');
+        if (lab) lab.textContent = o.cod_amount ? 'الدفع عند الاستلام' : 'التوصيل';
+        if (val) val.textContent = ar(o.cod_amount || o.suggested_price || 0);
+      }
+      var spec = q(c, '.parcel-spec');
+      if (spec) spec.textContent = ar(o.weight_kg || 0) + ' كجم · ' + (o.size || '—');
+      var chip = q(c, '.handling-chip');
+      if (chip) {
+        var tag = String(o.handling_tags || '').split(',')[0];
+        if (tag) chip.textContent = tag; else chip.style.display = 'none';
+      }
+      var note = q(c, '.parcel-note');
+      if (note) note.textContent = 'قابل للتفاوض';
+      var offerBtn = q(c, '.offer-button');
+      if (offerBtn) offerBtn.setAttribute('data-open-c', o.id);
+      var myBtn = q(c, '.my-offers-button');
+      var mine = (((S.data && S.data.myOffers) || []).filter(function (f) { return f.order_id === o.id; })).length;
+      if (myBtn) {
+        myBtn.innerHTML = 'عروضي (<span class="num" dir="ltr">' + ar(mine) + '</span>)';
+        myBtn.setAttribute('data-open-c', o.id);
+      }
+      var line = q(c, '.offers-line');
+      if (line) {
+        var days = 7;
+        if (o.created_at) {
+          var left = 7 - Math.floor((Date.now() - new Date(o.created_at).getTime()) / 86400000);
+          days = Math.max(0, left);
+        }
+        line.textContent = ar(o.offers_count || 0) + ' عروض · نافذة العروض: باقي ' + ar(days) + ' أيام';
+      }
+      c.setAttribute('data-open-c', o.id);
+      wrap.appendChild(c);
+    });
+    // الناف بار بتاع ٠٢ بيربط على تبويبات المندوب
+    var navs = qa(root, '.bottom-nav .nav-item');
+    var keys = ['home', 'mine', 'offers', 'wallet', 'account'];
+    navs.forEach(function (n, i) {
+      n.style.cursor = 'pointer';
+      n.addEventListener('click', function () { if (window.S && S.courier) { S.courier.view = keys[i] || 'available'; renderCourier(); } });
+    });
+  };
+
   B['34'] = function (root) {
     var list = (S.data && S.data.available) || [];
     var first = q(root, '.screen-body .order-card');
