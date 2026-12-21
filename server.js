@@ -595,7 +595,7 @@ function noCodeWatch() {
   return out;
 }
 
-function bootstrap(user) {
+function bootstrap(user, courierPos) {
   // كل واحد بيشوف بياناته هو — مكنش كده، وكان التاني بيشوف أوردرات الأول
   const myMerchant = (user && user.role === 'merchant' && auth.merchantOf(user.id)) || db.prepare(`SELECT * FROM merchants WHERE id = 1`).get();
   const myCourier = (user && user.role === 'courier' && auth.courierOf(user.id)) || db.prepare(`SELECT * FROM couriers WHERE id = 1`).get();
@@ -615,6 +615,21 @@ function bootstrap(user) {
     .prepare(`SELECT * FROM orders WHERE status IN ('published', 'offers') ORDER BY priority DESC, id DESC`)
     .all()
     .map((o) => getOrder(o.id));
+  // الأقرب الأول لما موقع المندوب معروف (مسافة المندوب ← نقطة الاستلام)؛ وإلا الترتيب زي ما هو
+  if (courierPos && Number.isFinite(courierPos.lat) && Number.isFinite(courierPos.lng)) {
+    available.forEach((o) => {
+      o.courier_distance_km =
+        o.pickup_lat != null && o.pickup_lng != null
+          ? Math.round(haversineKm(courierPos, { lat: o.pickup_lat, lng: o.pickup_lng }) * 10) / 10
+          : null;
+    });
+    available.sort((a, b) => {
+      const da = a.courier_distance_km == null ? Number.POSITIVE_INFINITY : a.courier_distance_km;
+      const dbv = b.courier_distance_km == null ? Number.POSITIVE_INFINITY : b.courier_distance_km;
+      if (da !== dbv) return da - dbv;
+      return (b.priority || 0) - (a.priority || 0) || b.id - a.id;
+    });
+  }
 
   const courierOrders = db
     .prepare(`SELECT * FROM orders WHERE courier_id = ? ORDER BY id DESC`)
@@ -1941,7 +1956,11 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/bootstrap') {
-    return sendJson(res, 200, bootstrap(auth.currentUser(req)));
+    // قرار ٢٩ نوفمبر / بند ١٠٧: قايمة «متاحة» بالأقرب لما موقع المندوب يكون معروف
+    const qLat = Number(url.searchParams.get('lat'));
+    const qLng = Number(url.searchParams.get('lng'));
+    const pos = Number.isFinite(qLat) && Number.isFinite(qLng) && (qLat !== 0 || qLng !== 0) ? { lat: qLat, lng: qLng } : null;
+    return sendJson(res, 200, bootstrap(auth.currentUser(req), pos));
   }
 
   if (req.method === 'POST' && url.pathname === '/api/orders') {

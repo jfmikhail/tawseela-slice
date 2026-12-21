@@ -113,7 +113,12 @@ function toast(msg, isErr) {
 }
 
 async function refresh() {
-  S.data = await api('/api/bootstrap');
+  // بنبعت موقع المندوب لو معروف عشان تاب «متاحة» يترتب بالأقرب
+  const pos = S.courier && S.courier.pos;
+  const qs = pos && Number.isFinite(Number(pos.lat)) && Number.isFinite(Number(pos.lng))
+    ? '?lat=' + encodeURIComponent(pos.lat) + '&lng=' + encodeURIComponent(pos.lng)
+    : '';
+  S.data = await api('/api/bootstrap' + qs);
   await loadNotifs();
   await loadSettings();
   await loadWallet();
