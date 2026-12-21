@@ -300,6 +300,10 @@ CREATE TABLE IF NOT EXISTS tickets (
   if (!cols.includes('arrived_at')) db.exec('ALTER TABLE orders ADD COLUMN arrived_at TEXT');
   if (!cols.includes('call_attempts')) db.exec('ALTER TABLE orders ADD COLUMN call_attempts INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('no_code_near')) db.exec('ALTER TABLE orders ADD COLUMN no_code_near INTEGER NOT NULL DEFAULT 0');
+  const mcols = db.prepare('PRAGMA table_info(merchants)').all().map((c) => c.name);
+  if (!mcols.includes('payout_method')) db.exec('ALTER TABLE merchants ADD COLUMN payout_method TEXT');
+  if (!mcols.includes('payout_account')) db.exec('ALTER TABLE merchants ADD COLUMN payout_account TEXT');
+  if (!mcols.includes('payout_name')) db.exec('ALTER TABLE merchants ADD COLUMN payout_name TEXT');
   if (!cols.includes('pickup_photo')) db.exec('ALTER TABLE orders ADD COLUMN pickup_photo TEXT');
   if (!cols.includes('priority')) db.exec('ALTER TABLE orders ADD COLUMN priority INTEGER NOT NULL DEFAULT 0');
 }

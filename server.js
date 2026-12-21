@@ -935,6 +935,42 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { settings: notifications.prefsOf(me.id) });
   }
 
+  // طرق استلام المستحقات (قرار ٥١/٧٢): المندوب بيستلم كاش من التاجر بره التطبيق،
+  // فالتاجر بيسجل الطريقة اللي بيستلم بيها مستحقاته من المنصة (فودافون كاش/إنستاباي/تحويل بنكي).
+  if (req.method === 'GET' && url.pathname === '/api/me/payout') {
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'merchant') return sendJson(res, 403, { error: 'للتجار بس' });
+    const m = auth.merchantOf(me.id);
+    const w = walletOf(me.id);
+    return sendJson(res, 200, {
+      method: m ? m.payout_method : null,
+      account: m ? m.payout_account : null,
+      name: m ? m.payout_name : null,
+      balance: w ? Number(w.balance) : 0,
+    });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/me/payout') {
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'merchant') return sendJson(res, 403, { error: 'للتجار بس' });
+    const b = await readBody(req);
+    const method = ['vodafone', 'instapay', 'bank'].includes(b.method) ? b.method : null;
+    if (!method) return sendJson(res, 400, { error: 'اختار طريقة الاستلام' });
+    const account = String(b.account || '').trim();
+    if (!account) return sendJson(res, 400, { error: 'اكتب رقم المحفظة أو الحساب' });
+    const m = auth.merchantOf(me.id);
+    if (!m) return sendJson(res, 404, { error: 'مفيش حساب تاجر' });
+    const before = { method: m.payout_method, account: m.payout_account };
+    db.prepare(`UPDATE merchants SET payout_method = ?, payout_account = ?, payout_name = ? WHERE id = ?`).run(
+      method,
+      account,
+      String(b.name || me.name || '').trim(),
+      m.id
+    );
+    audit('merchant', 'payout_method_change', 'user', me.id, JSON.stringify(before), JSON.stringify({ method, account }), 'طرق استلام المستحقات');
+    return sendJson(res, 200, { ok: true, method, account });
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/wallet') {
     // محفظة اللي داخل بس — مكنش كده وكل مندوب كان بيشوف محفظة محمد سيد
     const me = auth.currentUser(req);

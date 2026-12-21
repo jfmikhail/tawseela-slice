@@ -308,6 +308,20 @@ function renderMerchant() {
   else if (v === 'wallet' && !(S.data && S.data.flags && S.data.flags.wallet_enabled)) html = accountScreen('merchant');
   else if (v === 'wallet') html = merchantWallet();
   else if (v === 'account') html = proto09();
+  if (v === 'account') { loadPayout().then(() => { const c = document.getElementById('payoutChips'); if (c) c.innerHTML = payoutChips(); });
+    const po = document.getElementById('poSave');
+    if (po) po.addEventListener('click', async () => {
+      const method = (document.getElementById('poMethod') || {}).value;
+      const account = ((document.getElementById('poAccount') || {}).value || '').trim();
+      if (!account) return toast('اكتب رقم المحفظة أو الحساب', true);
+      try {
+        await api('/api/me/payout', { method, account }, 'POST');
+        await loadPayout();
+        const c2 = document.getElementById('payoutChips'); if (c2) c2.innerHTML = payoutChips();
+        toast('طريقة الاستلام اتحفظت');
+      } catch (e) { toast(e.message, true); }
+    });
+  }
   else if (v === 'verify') html = merchantVerify();
   else if (v === 'addresses') html = merchantAddressBook();
   else if (v === 'chat') html = chatScreen('merchant');
@@ -436,6 +450,19 @@ function nToday() {
 function initials() {
   const n = (S.me && S.me.name ? S.me.name : '').trim().split(/\s+/).slice(0, 2);
   return n.map((w) => w[0] || '').join('.') || '—';
+}
+function payoutLabel(m) {
+  return m === 'vodafone' ? 'فودافون كاش' : m === 'instapay' ? 'إنستا باي' : m === 'bank' ? 'تحويل بنكي' : '';
+}
+function payoutChips() {
+  const p = S.payout;
+  if (!p || !p.method) return '<div class="settlement-chip"><span class="settlement-name">لسه مفيش طريقة استلام</span><span class="settlement-number">ضيف واحدة تحت</span></div>';
+  const masked = String(p.account || '').slice(-4);
+  return `<div class="settlement-chip"><span class="settlement-name">${payoutLabel(p.method)}</span><span class="settlement-number"><bdi><span dir="ltr">•••• ${ar(masked)}</span></bdi></span></div>
+    <div class="settlement-chip"><span class="settlement-name">الرصيد المتاح</span><span class="settlement-number"><bdi><span dir="ltr">${ar(p.balance || 0)}</span></bdi> جنيه</span></div>`;
+}
+async function loadPayout() {
+  try { S.payout = await api('/api/me/payout'); } catch (e) { S.payout = null; }
 }
 function mProfile() {
   const r = (S.data && (S.data.merchantRatings || S.data.ratings)) || null;
@@ -2376,15 +2403,18 @@ function proto09() {
         <span class="row-description">طرق استلام مستحقاتك</span>
       </div>
     </div>
-    <div class="settlement-chips">
-      <div class="settlement-chip">
-        <span class="settlement-name">إنستا باي</span>
-        <span class="settlement-number"><bdi><span dir="ltr">•••• ٤٨٢١</span></bdi></span>
+    <div class="settlement-chips" id="payoutChips">${payoutChips()}</div>
+    <div style="margin-top:10px">
+      <div class="field"><label>طريقة الاستلام</label>
+        <select id="poMethod">
+          <option value="vodafone">فودافون كاش</option>
+          <option value="instapay">إنستا باي</option>
+          <option value="bank">تحويل بنكي</option>
+        </select>
       </div>
-      <div class="settlement-chip">
-        <span class="settlement-name">فودافون كاش</span>
-        <span class="settlement-number"><bdi><span dir="ltr">•••• ٩٠${ar(countBy("active"))}٧</span></bdi></span>
-      </div>
+      <div class="field" style="margin-top:6px"><label>رقم المحفظة / الحساب</label><input id="poAccount" dir="ltr" placeholder="01xxxxxxxxx" value="${(S.payout && S.payout.account) || ''}" /></div>
+      <button class="btn small" style="margin-top:6px;width:100%" id="poSave">حفظ طريقة الاستلام</button>
+      <span class="hint">المستحقات بتتحول على الطريقة دي بعد التسويات. المنصة مش بتخصم من الرقم (قرار ٧٢).</span>
     </div>
   </div>
 
