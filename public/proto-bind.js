@@ -678,21 +678,22 @@
       if (dr) dr.textContent = shortAddr(o.drop_address) + ' (المستلم)';
       // أيقونات الموقع: دبوس استلام على عنوان التاجر ودبوس تسليم على عنوان المستلم + أيقونات المسار والوقت
       var NAVY = '#0B1B3A', ORANGE = '#E36D42', GREEN = '#1F9D55';
+      // دبوس مليان (بلوك) مش إطار — والقطة الداخلية بلون الكارت
       var pinSvg = function (el, color) {
         if (!el) return;
         el.setAttribute('viewBox', '0 0 24 24');
-        el.setAttribute('fill', 'none');
+        el.setAttribute('fill', color);
         el.setAttribute('stroke', color);
-        el.setAttribute('stroke-width', '1.9');
+        el.setAttribute('stroke-width', '1.4');
         el.setAttribute('stroke-linejoin', 'round');
-        el.innerHTML = '<path d="M12 22s8-8.1 8-13A8 8 0 0 0 4 9c0 4.9 8 13 8 13z"></path>' +
-          '<circle cx="12" cy="9" r="2.7" fill="' + color + '" stroke="none"></circle>';
+        el.innerHTML = '<path d="M12 22.4s7.4-7.6 7.4-13.1A7.4 7.4 0 0 0 4.6 9.3c0 5.5 7.4 13.1 7.4 13.1z"></path>' +
+          '<circle cx="12" cy="9.2" r="2.6" fill="#FFF9F1" stroke="none"></circle>';
       };
       var parcel = q(c, '.card-parcel');
       if (parcel) {
         parcel.setAttribute('viewBox', '0 0 36 38');
         parcel.setAttribute('fill', 'none');
-        parcel.setAttribute('stroke', NAVY);
+        parcel.setAttribute('stroke', ORANGE);
         parcel.setAttribute('stroke-width', '2.1');
         parcel.setAttribute('stroke-linejoin', 'round');
         parcel.innerHTML = '<path d="M3 11 18 3l15 8v19l-15 6L3 30z"></path><path d="M3 11l15 9 15-9M18 20v16"></path><path d="m11 7 15 8M18 3l15 8"></path>';
@@ -703,17 +704,17 @@
       if (metaIcons[0]) {
         metaIcons[0].setAttribute('viewBox', '0 0 24 24');
         metaIcons[0].setAttribute('fill', 'none');
-        metaIcons[0].setAttribute('stroke', NAVY);
+        metaIcons[0].setAttribute('stroke', ORANGE);
         metaIcons[0].setAttribute('stroke-width', '1.9');
         metaIcons[0].setAttribute('stroke-linecap', 'round');
         metaIcons[0].innerHTML = '<path d="M6.6 17.4 17.4 6.6" stroke-dasharray="2 2.4"></path>' +
-          '<circle cx="5" cy="19" r="2.1" fill="' + NAVY + '" stroke="none"></circle>' +
-          '<circle cx="19" cy="5" r="2.1" fill="' + NAVY + '" stroke="none"></circle>';
+          '<circle cx="5" cy="19" r="2.1" fill="' + ORANGE + '" stroke="none"></circle>' +
+          '<circle cx="19" cy="5" r="2.1" fill="' + ORANGE + '" stroke="none"></circle>';
       }
       if (metaIcons[1]) {
         metaIcons[1].setAttribute('viewBox', '0 0 24 24');
         metaIcons[1].setAttribute('fill', 'none');
-        metaIcons[1].setAttribute('stroke', NAVY);
+        metaIcons[1].setAttribute('stroke', ORANGE);
         metaIcons[1].setAttribute('stroke-width', '1.9');
         metaIcons[1].setAttribute('stroke-linecap', 'round');
         metaIcons[1].innerHTML = '<circle cx="12" cy="12" r="8.4"></circle><path d="M12 7.6V12l3 1.9"></path>';
@@ -722,7 +723,7 @@
       if (carIcon) {
         carIcon.setAttribute('viewBox', '0 0 24 24');
         carIcon.setAttribute('fill', 'none');
-        carIcon.setAttribute('stroke', NAVY);
+        carIcon.setAttribute('stroke', ORANGE);
         carIcon.setAttribute('stroke-width', '1.9');
         carIcon.setAttribute('stroke-linejoin', 'round');
         carIcon.innerHTML = '<path d="M4 16.4v-2.2c0-.5.2-1 .5-1.4l1.4-2.1c.3-.5.9-.8 1.5-.8h9.2c.6 0 1.2.3 1.5.8l1.4 2.1c.3.4.5.9.5 1.4v2.2"></path>' +
