@@ -202,8 +202,6 @@
 .tw-s02 .order-card { cursor: pointer; }
 .tw-s02 .screen { min-height: 800px; }
 .tw-s02 .bottom-nav { margin-top: auto; }
-.tw-s02 .parcel-spec .num, .tw-s02 .parcel-note { font-size: 12px; }
 .tw-s02 .phone { width: 100% !important; height: auto !important; }
 .tw-s02 .screen { height: auto !important; min-height: 0; overflow: visible !important; }
-.tw-s02 .offers-line, .tw-s02 .parcel-note, .tw-s02 .parcel-spec { font-size: 11px; color: #778092; }
 .tw-s02 .order-list { padding-bottom: 10px; }
