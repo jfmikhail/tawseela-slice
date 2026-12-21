@@ -976,7 +976,8 @@ function merchantReview() {
 }
 
 function merchantPublished() {
-  const o = S.data.merchantOrders[0];
+  S._sid = '21';
+  const o = (S.merchant.orderId && S.data.merchantOrders.find((x) => x.id === S.merchant.orderId)) || S.data.merchantOrders[0];
   const route = `${(o.pickup_address || '').split('،').pop() || o.pickup_address || ''} ← ${(o.drop_address || '').split('،').pop() || o.drop_address || ''}`;
   const payLabel = o.payment_status === 'paid' ? 'مدفوع بالكامل' : o.payment_status === 'deposit' ? 'عربون' : 'دفع عند الاستلام';
   return `<div class="tw-s21"><div class="phone"><div class="screen">
@@ -1809,6 +1810,7 @@ function bindMerchant(root) {
             }
           }
           await refresh();
+          S.merchant.orderId = created.order.id;
           S.merchant.view = 'published';
           renderMerchant();
           toast('الأوردر اتنشر وظهر للمناديب');
