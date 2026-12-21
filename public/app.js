@@ -991,8 +991,86 @@ function stepper(status) {
     </div>`;
 }
 
+
+function merchantAssigned25(o) {
+  const rating = o.courier_rating ? ar(o.courier_rating) : '—';
+  const trips = ar(o.courier_trips || 0);
+  const eta = o.accepted_at ? timeOf(o.accepted_at) : '—';
+  const steps = [
+    ['اتنشر', 'published'],
+    ['متعيّن', 'assigned'],
+    ['تم الاستلام', 'picked'],
+    ['في الطريق', 'on_way'],
+    ['مكتمل', 'completed'],
+  ];
+  const doneIdx = o.status === 'completed' ? 4 : o.status === 'on_way' ? 3 : o.picked_up_at ? 2 : 1;
+  return `<div class="tw-s25"><div class="phone"><div class="screen">
+  <div class="statusbar"><span class="time"><bdi><span dir="ltr">٩:٤١</span></bdi></span><span class="island"></span><div class="system-icons"><i class="signal"></i><i class="wifi"></i><i class="battery"></i></div></div>
+  <div class="page-content">
+    <header class="app-header">
+      <div class="header-back" data-back-m="1"><span class="back-arrow"></span></div>
+      <div class="brand"><span class="logo-mark"><span class="logo-lines"></span></span><span class="brand-name">توصيلة</span></div>
+      <div class="language-switch"><span class="language-active">عربي</span><span class="language-inactive"><bdi><span dir="ltr">EN</span></bdi></span></div>
+      <button class="bell-btn" type="button" id="bell"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>${S.notif && S.notif.bell ? `<span class="bell-count">${ar(S.notif.bell)}</span>` : ''}</button>
+    </header>
+    <div class="title-row">
+      <div class="title-group"><h1 class="page-title">الأوردر</h1><span class="order-number"><bdi><span dir="ltr">#${o.number}</span></bdi></span></div>
+      <span class="status-pill">${(STATUS[o.status] || {}).label || o.status}</span>
+    </div>
+    <div class="card money-card">
+      <div class="money-col"><div class="money-label">السعر المتفق عليه</div><div class="money-value"><bdi><span dir="ltr">${ar(o.agreed_price || o.suggested_price)}</span></bdi> جنيه</div></div>
+      <div class="money-col"><div class="money-label">المبلغ المطلوب عند الاستلام (COD)</div><div class="money-value"><bdi><span dir="ltr">${ar(o.cod_amount || 0)}</span></bdi> جنيه</div></div>
+    </div>
+    <div class="card courier-card">
+      <h2 class="section-heading">المندوب</h2>
+      <div class="courier-profile">
+        <div class="avatar">${(o.courier_name || '').split(' ').map((w) => w[0] || '').slice(0, 2).join('')}</div>
+        <div>
+          <div class="courier-name">${o.courier_name || '—'}</div>
+          <div class="rating-line"><svg class="star" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8L12 2Z"/></svg> <bdi><span dir="ltr">${rating}</span></bdi> <span>(${ar(o.courier_rating_count || 0)})</span></div>
+        </div>
+      </div>
+      <div class="info-row"><span class="info-label">عدد الرحلات</span><span class="info-value"><bdi><span dir="ltr">${trips}</span></bdi> رحلة</span></div>
+      <div class="info-row"><span class="info-label">المركبة</span><span class="info-value">${o.courier_vehicle || 'موتوسيكل'}</span></div>
+      <div class="info-row"><span class="info-label">وقت قبول الأوردر</span><span class="info-value"><bdi><span dir="ltr">${eta}</span></bdi></span></div>
+      <div class="button-pair">
+        <button class="outline-button" id="openChatM">شات</button>
+        <button class="outline-button" data-call="courier">اتصال</button>
+      </div>
+    </div>
+    <div class="card route-card">
+      <h2 class="section-heading">الطريق</h2>
+      <div class="route-row"><span class="route-label">الاستلام</span><span class="route-value">${o.pickup_address || '—'}</span></div>
+      <div class="route-connector"></div>
+      <div class="route-row"><span class="route-label">التسليم</span><span class="route-value">${o.drop_address || '—'}</span></div>
+      <div class="map-art"><svg viewBox="0 0 340 91" preserveAspectRatio="none"><path d="M42 67 C74 62 85 22 124 27 S176 70 208 48 S263 24 302 30" fill="none" stroke="#CB8E02" stroke-width="3.5" stroke-linecap="round"></path><circle cx="42" cy="67" r="6" fill="#CB8E02" stroke="#FFF9F1" stroke-width="2"></circle><circle cx="302" cy="30" r="7" fill="#0B1B3A" stroke="#FFF9F1" stroke-width="2"></circle></svg></div>
+      ${o.pickup_lat != null && o.drop_lat != null ? `<a class="map-button" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none" href="https://www.google.com/maps/dir/?api=1&origin=${o.pickup_lat},${o.pickup_lng}&destination=${o.drop_lat},${o.drop_lng}&travelmode=driving">افتح في خرائط جوجل</a>` : ''}
+    </div>
+    <div class="card timeline-card">
+      <h2 class="section-heading">مراحل الأوردر</h2>
+      <div class="timeline-list">
+        ${steps.map(([label], i) => `<div class="timeline-step ${i <= doneIdx ? 'done' : ''}"><div class="marker-column"><span class="marker"></span></div><div class="step-copy"><div class="step-title">${label}</div></div></div>`).join('')}
+      </div>
+    </div>
+    ${showPickupCode(o)}
+    ${supportCard(o)}
+  </div>
+  <nav class="bottom-nav">
+    <div class="nav-item" data-nav="list"><span class="nav-icon icon-orders"></span><span>الطلبات</span></div>
+    <div class="nav-item" data-nav="create"><span class="nav-icon icon-home"></span><span>إنشاء</span></div>
+    <div class="nav-item" data-nav="account"><span class="nav-icon icon-account"></span><span>حسابي</span></div>
+  </nav>
+  </div></div></div>`;
+}
+function showPickupCode(o) {
+  if (!o.pickup_code || !['assigned', 'on_way'].includes(o.status)) return '';
+  return `<div class="card"><div class="section-heading">كود الاستلام — إديه للمندوب</div><div style="font-size:22px;font-weight:900;letter-spacing:4px;color:#0B1B3A" dir="ltr">${o.pickup_code}</div></div>`;
+}
+
 function merchantDetail() {
-  S._sid = '25';const o = S.data.merchantOrders.find((x) => x.id === S.merchant.orderId) || S.data.merchantOrders[0];
+  S._sid = '25';
+  const pre = (S.data.merchantOrders || []).find((x) => x.id === S.merchant.orderId);
+  if (pre && ['assigned', 'on_way'].includes(pre.status)) return merchantAssigned25(pre);const o = S.data.merchantOrders.find((x) => x.id === S.merchant.orderId) || S.data.merchantOrders[0];
   if (!o) return shell('<div class="empty">مفيش أوردر</div>', 'list');
   const timeline = o.events
     .map(
