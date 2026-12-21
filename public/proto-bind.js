@@ -1252,6 +1252,114 @@
     });
   };
 
+
+  /* ---------- 15: حسابي (المندوب) ---------- */
+  B['15'] = function (root) {
+    var c = (S.data && S.data.courier) || {};
+    var me = S.me || {};
+    set(root, '.profile-name', esc(me.name || c.name || 'المندوب'));
+    var meta = q(root, '.profile-meta');
+    if (meta) meta.innerHTML = '<span>مندوب</span><span>·</span><span class="verified">' + (c.verified ? 'موثّق' : 'لسه مش موثّق') + '</span>';
+    var avatar = q(root, '.avatar');
+    if (avatar) avatar.addEventListener('click', function () { S.courier.view = 'wallet'; renderCourier(); });
+
+    var wallet = (S.data && S.data.wallet && S.data.wallet.courier) || null;
+    qa(root, '.data-row').forEach(function (row) {
+      var title = ((q(row, '.row-title') || {}).textContent || '').trim();
+      var detail = q(row, '.row-detail');
+      if (title.indexOf('المركبة') >= 0) {
+        if (detail) detail.textContent = (c.vehicle || '—') + (c.trips ? ' · ' + ar(c.trips) + ' رحلة' : '');
+      } else if (title.indexOf('الرخص') >= 0) {
+        if (detail) detail.textContent = c.verified ? 'الرخصة والمركبة موثّقتين' : 'المستندات تحت المراجعة';
+        var gc = q(row, '.green-check');
+        if (gc && !c.verified) gc.style.display = 'none';
+      } else if (title.indexOf('التسوية') >= 0) {
+        if (detail) detail.innerHTML = wallet ? 'المحفظة · <bdi><span dir="ltr">' + ar(wallet.balance) + '</span></bdi> جنيه' : 'المحفظة';
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', function () { S.courier.view = 'wallet'; renderCourier(); });
+      } else if (title.indexOf('الإشعارات') >= 0) {
+        if (detail) detail.textContent = 'العروض والتفاوض والتسويات والأخبار';
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', function () {
+          var panel = q(root, '.pb-toggles');
+          if (!panel) {
+            panel = document.createElement('div');
+            panel.className = 'pb-toggles';
+            panel.innerHTML = [
+              ['notify_offers', 'إشعارات العروض والقبول'],
+              ['notify_negotiation', 'إشعارات التفاوض والعرض المضاد'],
+              ['notify_settlements', 'إشعارات التسويات والنزاعات'],
+              ['notify_news', 'أخبار توصيلة'],
+            ].map(function (p) {
+              var on = Number((S.settings || {})[p[0]]);
+              return '<button class="chip-btn ' + (on ? 'on' : '') + '" data-set="' + p[0] + '">' + p[1] + ' · ' + (on ? 'مفعّل' : 'مقفول') + '</button>';
+            }).join('');
+            row.parentNode.insertBefore(panel, row.nextSibling);
+            panel.querySelectorAll('[data-set]').forEach(function (b) {
+              b.addEventListener('click', async function (ev) {
+                ev.stopPropagation();
+                var key = b.dataset.set;
+                var cur = S.settings || {};
+                try {
+                  var r = await api('/api/settings', { [key]: Number(cur[key]) ? 0 : 1 }, 'PATCH');
+                  S.settings = r.settings;
+                  renderCourier();
+                } catch (e) { toast(e.message, true); }
+              });
+            });
+          } else {
+            panel.hidden = !panel.hidden;
+          }
+        });
+      } else if (title.indexOf('الدعم') >= 0) {
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', function () { S.courier.view = 'faq'; renderCourier(); });
+      } else if (title.indexOf('الأسئلة') >= 0) {
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', function () { S.courier.view = 'faq'; renderCourier(); });
+      } else if (title.indexOf('تسجيل الخروج') >= 0) {
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', async function () {
+          try { await api('/api/auth/logout', {}); } catch (e) { /* نكمل الخروج */ }
+          window.location.reload();
+        });
+      }
+    });
+
+    var list = (S.data && S.data.courierOrders) || [];
+    var done = list.filter(function (o) { return o.status === 'completed'; }).length;
+    var pct = list.length ? Math.round((done * 100) / list.length) : 0;
+    var cv = q(root, '.completion-value');
+    if (cv) cv.innerHTML = '<bdi><span dir="ltr">' + ar(pct) + '</span></bdi>٪';
+    var pf = q(root, '.progress-fill');
+    if (pf) pf.style.width = pct + '%';
+
+    var prof = (S.data && S.data.profiles && S.data.profiles.courier) || null;
+    var rr = qa(root, '.rating-row');
+    function rateHtml(cell) {
+      if (!cell || !cell.count) return '<span class="rating-value">—</span>';
+      return '<span class="rating-value"><bdi><span dir="ltr">' + arNum(cell.avg) + '</span></bdi></span>' +
+        '<span class="star">★</span><span class="rating-count">(<bdi><span dir="ltr">' + ar(cell.count) + '</span></bdi> تقييم)</span>';
+    }
+    if (rr[0]) set(rr[0], '.rating-result', rateHtml(prof && prof.from_party));
+    if (rr[1]) set(rr[1], '.rating-result', rateHtml(prof && prof.from_customers));
+    if (rr[2]) set(rr[2], '.rating-result', rateHtml(prof && prof.combined));
+
+    var lang = q(root, '.inline-language');
+    if (lang) {
+      lang.style.cursor = 'pointer';
+      lang.addEventListener('click', async function () {
+        var cur = S.settings || {};
+        try {
+          var r = await api('/api/settings', { lang: cur.lang === 'ar' ? 'en' : 'ar' }, 'PATCH');
+          S.settings = r.settings;
+          if (r.settings.lang === 'en') toast('الواجهة عربي في النسخة دي — التفضيل اتسجل والترجمة لسه مش مبنية');
+          renderCourier();
+        } catch (e) { toast(e.message, true); }
+      });
+    }
+  };
+
   window.PB_BIND = B;
   window.protoBind = function (root) {
     var w = root.querySelector('[data-proto]'); if (!w) return;

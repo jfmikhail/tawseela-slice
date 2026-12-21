@@ -44,6 +44,26 @@ function protoAuthShell(nn, body) {
     <button class="proto-auth-back" id="authBack" type="button">رجوع</button></div></div></div></div>`;
 }
 
+function bindJoin(root) {
+  if (AUTH.mode !== 'join') return;
+  var prim = root.querySelector('.primary-button');
+  if (prim) prim.addEventListener('click', function () {
+    AUTH.role = 'courier';
+    AUTH.mode = 'signup';
+    AUTH.form = {};
+    renderAuth();
+  });
+  var links = root.querySelectorAll('.footer-link');
+  if (links[0]) {
+    links[0].style.cursor = 'pointer';
+    links[0].addEventListener('click', function () { AUTH.mode = 'login'; AUTH.form = {}; renderAuth(); });
+  }
+  if (links[1]) {
+    links[1].style.cursor = 'pointer';
+    links[1].addEventListener('click', function () { AUTH.role = 'merchant'; AUTH.mode = 'login'; AUTH.form = {}; renderAuth(); });
+  }
+}
+
 function bindProtoAuth(root) {
   if (AUTH.mode === 'signup') {
     var spans = [];
@@ -232,6 +252,8 @@ function renderAuth() {
     `);
   } else if (AUTH.mode === 'signup' && AUTH.role === 'merchant' && window.PB_BODY && PB_BODY['05']) {
     html = protoAuthShell('05', PB_BODY['05']);
+  } else if (AUTH.mode === 'join' && window.PB_BODY && PB_BODY['10']) {
+    html = protoAuthShell('10', PB_BODY['10']);
   } else if (AUTH.mode === 'signup' && AUTH.role === 'courier' && window.PB_BODY && PB_BODY['11']) {
     html = protoAuthShell('11', PB_BODY['11']);
   } else if (AUTH.mode === 'otp' && window.PB_BODY && PB_BODY['06']) {
@@ -320,6 +342,7 @@ function renderAuth() {
 
   el.innerHTML = html;
   bindProtoAuth(el);
+  bindJoin(el);
   bindAuth();
 }
 
@@ -358,7 +381,7 @@ function bindAuth() {
   });
 
   on('aSignup', 'click', () => {
-    AUTH.mode = 'signup';
+    AUTH.mode = AUTH.role === 'courier' ? 'join' : 'signup';
     AUTH.form = {};
     renderAuth();
   });

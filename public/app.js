@@ -1909,7 +1909,7 @@ function renderCourier() {
   else if (v === 'chat') html = chatScreen('courier');
   else if (v === 'wallet' && !(S.data && S.data.flags && S.data.flags.wallet_enabled)) html = accountScreen('courier');
   else if (v === 'wallet') html = courierWallet();
-  else if (v === 'account') html = accountScreen('courier');
+  else if (v === 'account') { S._sid = '15'; html = protoScreen('15', 'account') || accountScreen('courier'); }
   else if (v === 'notifications') html = notificationsView('courier');
   else if (v === 'faq') html = staticPage('courier', 'faq');
   else if (v === 'terms') html = staticPage('courier', 'terms');
