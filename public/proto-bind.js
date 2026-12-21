@@ -719,6 +719,14 @@
         metaIcons[1].setAttribute('stroke-linecap', 'round');
         metaIcons[1].innerHTML = '<circle cx="12" cy="12" r="8.4"></circle><path d="M12 7.6V12l3 1.9"></path>';
       }
+      // أيقونات صف الرحلة: اللون بالـ inline style عشان CSS البروتوتايب بيغلب الـ attribute
+      qa(c, '.trip-meta svg').forEach(function (svg) {
+        svg.style.stroke = ORANGE;
+        svg.style.color = ORANGE;
+        svg.querySelectorAll('path,circle').forEach(function (sh) {
+          if (sh.getAttribute('stroke') !== 'none') sh.style.stroke = ORANGE;
+        });
+      });
       var carIcon = q(c, '.trip-meta .vehicle-icon svg.icon');
       if (carIcon) {
         carIcon.setAttribute('viewBox', '0 0 24 24');
