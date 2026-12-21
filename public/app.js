@@ -668,8 +668,8 @@ function merchantShip() {
 
   return shell(
     `<div class="stepper"><div class="step active"><div class="step-circle"><bdi><span dir="ltr">١</span></bdi></div><div class="step-label">الشحنة</div></div><div class="connector "></div><div class="step"><div class="step-circle"><bdi><span dir="ltr">٢</span></bdi></div><div class="step-label">العناوين</div></div><div class="connector "></div><div class="step"><div class="step-circle"><bdi><span dir="ltr">٣</span></bdi></div><div class="step-label">المراجعة</div></div></div>
-     <h2 class="page-title">إنشاء أوردر — بيانات الشحنة</h2>
-     <p class="page-sub">الخطوة ١ من ٣</p>
+     <h1 class="page-title">إنشاء أوردر</h1>
+     <p class="step-description">خطوة <bdi><span dir="ltr">١</span></bdi> من <bdi><span dir="ltr">٣</span></bdi> · بيانات الشحنة</p>
 
      <div class="card">
        <div class="card-head"><span class="card-title">نوع الشحنة <span class="req">*</span></span></div>
@@ -762,8 +762,8 @@ function merchantAddr() {
 
   return shell(
     `<div class="stepper"><div class="step completed"><div class="step-circle"><bdi><span dir="ltr">١</span></bdi></div><div class="step-label">الشحنة</div></div><div class="connector active"></div><div class="step active"><div class="step-circle"><bdi><span dir="ltr">٢</span></bdi></div><div class="step-label">العناوين</div></div><div class="connector "></div><div class="step"><div class="step-circle"><bdi><span dir="ltr">٣</span></bdi></div><div class="step-label">المراجعة</div></div></div>
-     <h2 class="page-title">إنشاء أوردر — العناوين</h2>
-     <p class="page-sub">الخطوة ٢ من ٣</p>
+     <h1 class="page-title">إنشاء أوردر</h1>
+     <p class="step-description">خطوة <bdi><span dir="ltr">٢</span></bdi> من <bdi><span dir="ltr">٣</span></bdi> · العناوين</p>
 
      <div class="card">
        <div class="card-head"><span class="card-title">عنوان الاستلام</span><span class="card-label">من دفتر العناوين</span></div>
@@ -859,8 +859,8 @@ function merchantReview() {
   const q = d.quote || { distance_km: 0, duration_min: 0, price: 0 };
   return shell(
     `<div class="stepper"><div class="step completed"><div class="step-circle"><bdi><span dir="ltr">١</span></bdi></div><div class="step-label">الشحنة</div></div><div class="connector active"></div><div class="step completed"><div class="step-circle"><bdi><span dir="ltr">٢</span></bdi></div><div class="step-label">العناوين</div></div><div class="connector active"></div><div class="step active"><div class="step-circle"><bdi><span dir="ltr">٣</span></bdi></div><div class="step-label">المراجعة</div></div></div>
-     <h2 class="page-title">مراجعة الأوردر قبل النشر</h2>
-     <p class="page-sub">الخطوة ٣ من ٣</p>
+     <h1 class="page-title">إنشاء أوردر</h1>
+     <p class="step-description">خطوة <bdi><span dir="ltr">٣</span></bdi> من <bdi><span dir="ltr">٣</span></bdi> · المراجعة</p>
 
      <div class="card">
        <div class="card-head"><span class="card-title">المسار</span><span class="chip navy">${ar(q.distance_km)} كم</span></div>
@@ -992,7 +992,7 @@ function stepper(status) {
 }
 
 function merchantDetail() {
-  const o = S.data.merchantOrders.find((x) => x.id === S.merchant.orderId) || S.data.merchantOrders[0];
+  S._sid = '25';const o = S.data.merchantOrders.find((x) => x.id === S.merchant.orderId) || S.data.merchantOrders[0];
   if (!o) return shell('<div class="empty">مفيش أوردر</div>', 'list');
   const timeline = o.events
     .map(
