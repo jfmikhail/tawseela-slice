@@ -340,6 +340,7 @@ function renderMerchant() {
 }
 
 function shell(inner, activeTab, sid) {
+  sid = sid || S._sid || '22';
   return `<div class="tw-s${sid || '22'}"><div class="phone"><div class="screen">
     <div class="statusbar"><span class="time"><bdi><span dir="ltr">٩:٤١</span></bdi></span><span class="island"></span><div class="system-icons"><i class="signal"></i><i class="wifi"></i><i class="battery"></i></div></div>
     <div class="page-content">
@@ -646,6 +647,7 @@ ${S.me && S.me.penalty && S.me.penalty.type ? `<div class="account-hold">
 
 function merchantShip() {
   const d = S.merchant.draft;
+  S._sid = '16';
   const types = ['إلكترونيات', 'ملابس', 'طعام', 'مستندات', 'أخرى'];
   const sizes = ['صغير', 'وسط', 'كبير'];
   const handling = ['قابل للكسر', 'سائل', 'ساخن', 'ثقيل'];
@@ -665,7 +667,7 @@ function merchantShip() {
     : '';
 
   return shell(
-    `<div class="steps"><span class="step-dot on"></span><span class="step-dot"></span><span class="step-dot"></span></div>
+    `<div class="stepper"><div class="step active"><div class="step-circle"><bdi><span dir="ltr">١</span></bdi></div><div class="step-label">الشحنة</div></div><div class="connector "></div><div class="step"><div class="step-circle"><bdi><span dir="ltr">٢</span></bdi></div><div class="step-label">العناوين</div></div><div class="connector "></div><div class="step"><div class="step-circle"><bdi><span dir="ltr">٣</span></bdi></div><div class="step-label">المراجعة</div></div></div>
      <h2 class="page-title">إنشاء أوردر — بيانات الشحنة</h2>
      <p class="page-sub">الخطوة ١ من ٣</p>
 
@@ -746,6 +748,7 @@ function merchantShip() {
 
 function merchantAddr() {
   const d = S.merchant.draft;
+  S._sid = '17';
   const customers = S.data.customers.slice(0, 3);
   const ok = d.customer && d.drop.name && d.drop.phone && d.drop.address;
   const missing2 = [];
@@ -758,7 +761,7 @@ function merchantAddr() {
     : '';
 
   return shell(
-    `<div class="steps"><span class="step-dot on"></span><span class="step-dot on"></span><span class="step-dot"></span></div>
+    `<div class="stepper"><div class="step completed"><div class="step-circle"><bdi><span dir="ltr">١</span></bdi></div><div class="step-label">الشحنة</div></div><div class="connector active"></div><div class="step active"><div class="step-circle"><bdi><span dir="ltr">٢</span></bdi></div><div class="step-label">العناوين</div></div><div class="connector "></div><div class="step"><div class="step-circle"><bdi><span dir="ltr">٣</span></bdi></div><div class="step-label">المراجعة</div></div></div>
      <h2 class="page-title">إنشاء أوردر — العناوين</h2>
      <p class="page-sub">الخطوة ٢ من ٣</p>
 
@@ -852,9 +855,10 @@ function insuranceCost(declared) {
 
 function merchantReview() {
   const d = S.merchant.draft;
+  S._sid = '19';
   const q = d.quote || { distance_km: 0, duration_min: 0, price: 0 };
   return shell(
-    `<div class="steps"><span class="step-dot on"></span><span class="step-dot on"></span><span class="step-dot on"></span></div>
+    `<div class="stepper"><div class="step completed"><div class="step-circle"><bdi><span dir="ltr">١</span></bdi></div><div class="step-label">الشحنة</div></div><div class="connector active"></div><div class="step completed"><div class="step-circle"><bdi><span dir="ltr">٢</span></bdi></div><div class="step-label">العناوين</div></div><div class="connector active"></div><div class="step active"><div class="step-circle"><bdi><span dir="ltr">٣</span></bdi></div><div class="step-label">المراجعة</div></div></div>
      <h2 class="page-title">مراجعة الأوردر قبل النشر</h2>
      <p class="page-sub">الخطوة ٣ من ٣</p>
 
