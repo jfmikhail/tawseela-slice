@@ -160,3 +160,12 @@
 /* wallet is longer than one viewport: let the screen grow instead of clipping */
 .tw-s15 .screen:has(.wallet-hero) { overflow: visible; min-height: 0; }
 .tw-s15 .page-content:has(.wallet-hero) { min-height: 0; flex: 0 0 auto; }
+/* 07 login: real inputs inside the prototype's field boxes */
+.tw-s07 .phone-input .pb-input,
+.tw-s07 .password-input .pb-input {
+  flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none;
+  font-family: inherit; font-size: 15px; font-weight: 700; color: #0B1B3A; direction: ltr; text-align: left;
+}
+.tw-s07 .password-input .pb-input { direction: rtl; text-align: right; }
+.tw-s07 .forgot-row .text-link { cursor: pointer; }
+.tw-s07 .account-footer a { cursor: pointer; }

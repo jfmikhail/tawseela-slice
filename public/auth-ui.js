@@ -65,6 +65,54 @@ function bindJoin(root) {
 }
 
 function bindProtoAuth(root) {
+  if (AUTH.mode === 'login' && root.querySelector('.login-form')) {
+    var pc = root.querySelector('.page-content');
+    if (pc && !pc.querySelector('.app-header')) {
+      var hd = document.createElement('header');
+      hd.className = 'app-header';
+      hd.innerHTML = '<div class="brand"><span class="brand-name">توصيلة</span></div><span class="header-spacer"></span>' +
+        '<div class="language-switch"><span class="language-active">عربي</span><span class="language-inactive"><bdi><span dir="ltr">EN</span></bdi></span></div>';
+      pc.insertBefore(hd, pc.firstChild);
+    }
+    var sub = root.querySelector('.subtitle');
+    if (sub) sub.textContent = AUTH.role === 'courier' ? 'ادخل على حساب المندوب وتابع رحلاتك.' : 'ادخل على حساب التاجر وتابع شحناتك.';
+    var ph = root.querySelector('.phone-input');
+    if (ph) {
+      var pin = document.createElement('input');
+      pin.className = 'pb-input'; pin.id = 'aPhone'; pin.setAttribute('inputmode', 'tel'); pin.setAttribute('dir', 'ltr'); pin.placeholder = '01xxxxxxxxx'; pin.autocomplete = 'off';
+      if (AUTH.form.aPhone) pin.value = AUTH.form.aPhone;
+      ph.innerHTML = '';
+      ph.appendChild(pin);
+    }
+    var dots = root.querySelector('.password-input .password-dots');
+    if (dots) {
+      var pw = document.createElement('input');
+      pw.className = 'pb-input'; pw.id = 'aPass'; pw.type = 'password'; pw.placeholder = 'كلمة المرور';
+      dots.replaceWith(pw);
+    }
+    var eye = root.querySelector('.password-input .eye-icon');
+    if (eye) {
+      eye.style.cursor = 'pointer';
+      eye.addEventListener('click', function () {
+        var f = root.querySelector('#aPass'); if (!f) return;
+        f.type = f.type === 'password' ? 'text' : 'password';
+      });
+    }
+    var forgot = root.querySelector('.forgot-row .text-link');
+    if (forgot) { forgot.id = 'aForgot'; forgot.setAttribute('role', 'button'); }
+    var go = root.querySelector('.login-form .primary-button');
+    if (go) go.id = 'aLogin';
+    var foot = root.querySelector('.account-footer a');
+    if (foot) { foot.id = 'aSignup'; foot.textContent = AUTH.role === 'courier' ? 'انضم كمندوب' : 'اعمل حساب تاجر'; }
+    var note = root.querySelector('.login-form');
+    if (note && !q(root, '#aHint')) {
+      var hint = document.createElement('div');
+      hint.id = 'aHint';
+      hint.style.cssText = 'margin-top:10px;font-size:11px;line-height:1.8;color:#8a7434;background:#f3ebd5;border-radius:12px;padding:8px 10px;text-align:center';
+      hint.textContent = 'للتجربة: التاجر 01001234567 · المندوب 01009876543 · كلمة السر 123456';
+      note.appendChild(hint);
+    }
+  }
   if (AUTH.mode === 'signup') {
     var spans = [];
     root.querySelectorAll('.field-control .field-value, .phone-number .field-value, .password-control .password-dots').forEach(function (s) { spans.push(s); });
@@ -235,7 +283,9 @@ function renderAuth() {
   const roleLabel = AUTH.role === 'courier' ? 'مندوب' : 'تاجر';
   let html = '';
 
-  if (AUTH.mode === 'login') {
+  if (AUTH.mode === 'login' && window.PB_BODY && PB_BODY['07']) {
+    html = protoAuthShell('07', PB_BODY['07']);
+  } else if (AUTH.mode === 'login') {
     html = authShell(`
       <h2 class="auth-title">تسجيل الدخول — ${roleLabel}</h2>
       <p class="auth-sub">برقم الموبايل وكلمة السر (قرار ٢٢).</p>
