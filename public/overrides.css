@@ -17,3 +17,8 @@
   width: 100%; border: 0; background: transparent; outline: none;
   font-family: inherit; font-size: 15px; color: #0B1B3A; text-align: right;
 }
+.tw-s29 .field-box .pb-input, .tw-s32 .input-control .pb-input {
+  width: 100%; border: 0; background: transparent; outline: none;
+  font-family: inherit; font-size: 15px; color: #0B1B3A; padding: 0; text-align: right;
+}
+.tw-s30 .title-row .pb-add { margin-inline-start: 8px; }

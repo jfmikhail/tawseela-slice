@@ -166,10 +166,8 @@
       var box = document.createElement('div');
       box.className = 'card';
       box.style.margin = '10px 14px';
-      box.innerHTML = '<h2 class="section-heading">عنوان جديد</h2>' +
-        '<div class="field-group"><label class="section-label">اسم المكان</label><div class="field-box"><input id="naLabel" class="pb-input" placeholder="المحل — المهندسين" /></div></div>' +
-        '<div class="field-group"><label class="section-label">العنوان</label><div class="field-box"><input id="naText" class="pb-input" placeholder="شارع، رقم العمارة، علامة مميزة" /></div></div>' +
-        '<button class="small-button small-primary" id="naAdd" style="margin-top:10px">أضف العنوان</button>';
+      box.innerHTML = '<h2 class="section-heading">إضافة عنوان</h2>' +
+        '<button class="small-button small-primary" data-goto="addAddress">افتح شاشة إضافة عنوان</button>';
       parent.appendChild(box);
     }
     var search = q(root, '.search-field');
@@ -189,6 +187,14 @@
   B['30'] = function (root) {
     var list = (S.data && S.data.customers) || [];
     set(root, '.customer-count', '<bdi><span dir="ltr">' + ar(list.length) + '</span></bdi> عميل');
+    var head = q(root, '.title-row');
+    if (head && !q(head, '.pb-add')) {
+      var addBtn = document.createElement('button');
+      addBtn.className = 'small-button small-primary pb-add';
+      addBtn.setAttribute('data-goto', 'addCustomer');
+      addBtn.textContent = 'إضافة عميل';
+      head.appendChild(addBtn);
+    }
     var first = q(root, '.customer-list .customer-card');
     var parent = first ? first.parentNode : null;
     var tpl = first ? first.cloneNode(true) : null;
@@ -202,6 +208,7 @@
         set(n, '.order-count', '<bdi><span dir="ltr">' + ar(c.orders_count || 0) + '</span></bdi> أوردر');
         set(n, '.last-order-date', c.last_order_at ? timeOf(c.last_order_at) : '—');
         set(n, '.customer-address span', c.address || c.address_text || '—');
+        n.setAttribute('data-open-customer', c.id);
         parent.appendChild(n);
       });
     }
@@ -260,6 +267,127 @@
           card.style.display = (!qv || (card.innerText || '').indexOf(qv) >= 0) ? '' : 'none';
         });
       });
+    }
+  };
+
+
+  /* ---------- 29: إضافة عنوان ---------- */
+  B['29'] = function (root) {
+    var chips = qa(root, '.type-row .type-chip');
+    var label = 'محل';
+    chips.forEach(function (c) {
+      c.addEventListener('click', function () {
+        chips.forEach(function (x) { x.classList.remove('selected'); });
+        c.classList.add('selected');
+        label = (c.textContent || '').trim();
+      });
+    });
+    var boxes = qa(root, '.field-box');
+    var phs = ['', 'ابحث عن العنوان', 'الصق رابط من خرائط جوجل', 'شارع، رقم العمارة، علامة مميزة', 'الدور / الشقة', 'علامة مميزة', 'أي تفاصيل تساعد المندوب'];
+    boxes.forEach(function (b, i) {
+      if (b.classList.contains('notes-box')) return;
+      var input = document.createElement('input');
+      input.className = 'pb-input';
+      input.placeholder = phs[i] !== undefined ? phs[i] : '';
+      if (i === 0) input.id = 'paLabel';
+      if (i === 3) input.id = 'paText';
+      b.innerHTML = '';
+      b.appendChild(input);
+    });
+    var nameInput = q(root, '#paLabel');
+    if (nameInput && !nameInput.value) nameInput.value = 'المحل الرئيسي';
+    var save = q(root, '.save-button, .primary-button, button.action');
+    if (save) { save.id = 'paSave'; save.setAttribute('data-addr-save', '1'); }
+  };
+
+  /* ---------- 32: إضافة عميل ---------- */
+  B['32'] = function (root) {
+    var controls = qa(root, '.input-control');
+    controls.forEach(function (c, i) {
+      if (c.querySelector('.phone-row')) {
+        var ph = c.querySelector('.phone-value');
+        var input = document.createElement('input');
+        input.className = 'pb-input';
+        input.id = 'pcPhone';
+        input.placeholder = '01xxxxxxxxx';
+        input.setAttribute('inputmode', 'numeric');
+        if (ph) ph.innerHTML = '';
+        if (ph) ph.appendChild(input);
+        return;
+      }
+      if (c.classList.contains('icon-field')) {
+        if (!q(root, '#pcAddr')) {
+          var span2 = c.querySelector('span');
+          var ph2 = span2 ? (span2.getAttribute('placeholder') || span2.textContent || '').trim() : '';
+          var addrIn = document.createElement('input');
+          addrIn.className = 'pb-input';
+          addrIn.id = 'pcAddr';
+          addrIn.placeholder = ph2 || 'العنوان';
+          c.innerHTML = '';
+          c.appendChild(addrIn);
+        }
+        return;
+      }
+      var span = c.querySelector('.input-value') || c.querySelector('.input-placeholder');
+      var placeholder = span ? (span.getAttribute('placeholder') || span.textContent || '').trim() : '';
+      var el = document.createElement('input');
+      el.className = 'pb-input';
+      el.placeholder = placeholder;
+      if (i === 0) { el.id = 'pcName'; el.placeholder = 'اسم العميل'; }
+      c.innerHTML = '';
+      c.appendChild(el);
+    });
+    var err = q(root, '.field-error');
+    if (err) err.style.display = 'none';
+    var save = q(root, '.save-button, .primary-button, button.action');
+    if (save) { save.id = 'pcSave'; save.setAttribute('data-cust-save', '1'); }
+  };
+
+  /* ---------- 33: كارت العميل ---------- */
+  B['33'] = function (root) {
+    var d = (S.merchant && S.merchant.customerData) || null;
+    if (!d || !d.customer) return;
+    var c = d.customer;
+    set(root, '.customer-avatar', initials(c.name));
+    set(root, '.customer-name', c.name || '—');
+    set(root, '.customer-phone', '<bdi><span dir="ltr">' + (c.phone || '') + '</span></bdi>');
+    set(root, '.order-count', '<bdi><span dir="ltr">' + ar((d.orders || []).length) + '</span></bdi> أوردر');
+    var last = (d.orders || [])[0];
+    set(root, '.last-order', 'آخر أوردر ' + (last ? new Date(last.created_at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' }) : '—'));
+    var segs = qa(root, '.segmented .segment');
+    if (segs[0]) segs[0].innerHTML = 'العناوين <bdi><span dir="ltr">' + ar((d.addresses || []).length) + '</span></bdi>';
+    var body = q(root, '.screen-body');
+    var first = body ? body.querySelector('.address-card') : null;
+    var tpl = first ? first.cloneNode(true) : null;
+    if (body && tpl) {
+      body.innerHTML = '';
+      (d.addresses || []).forEach(function (a) {
+        var n = tpl.cloneNode(true);
+        set(n, '.address-name', a.label || 'عنوان');
+        var badge = q(n, '.default-badge');
+        if (a.is_default) { if (badge) badge.textContent = 'الافتراضي (آخر استخدام)'; } else if (badge) badge.remove();
+        set(n, '.address-text', a.address_text || '');
+        var ed = q(n, '.edit-action'); if (ed) ed.remove();
+        body.appendChild(n);
+      });
+      if (segs[1]) {
+        segs[1].addEventListener('click', function () {
+          segs.forEach(function (x) { x.classList.remove('active'); });
+          segs[1].classList.add('active');
+          body.innerHTML = (d.orders || []).map(function (o) {
+            return '<div class="address-card"><div class="address-info">' +
+              '<div class="address-heading"><span class="address-name">#' + o.number + '</span>' +
+              '<span class="default-badge">' + statusLabel(o.status) + '</span></div>' +
+              '<div class="address-text">' + new Date(o.created_at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' }) + ' · ' + ar(o.agreed_price || o.suggested_price || 0) + ' جنيه</div>' +
+              '</div></div>';
+          }).join('') || '<div class="address-card"><div class="address-info"><div class="address-text">مفيش أوردرات</div></div></div>';
+        });
+        segs[0].addEventListener('click', function () {
+          segs.forEach(function (x) { x.classList.remove('active'); });
+          segs[0].classList.add('active');
+          if (S.merchant.view === 'customer') { var r = document.getElementById('merchantScreen'); r.innerHTML = protoScreen('33', 'account'); protoBind(r); bindMerchant(r); }
+        });
+      }
     }
   };
 

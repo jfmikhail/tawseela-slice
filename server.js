@@ -1603,6 +1603,49 @@ async function handleApi(req, res, url) {
     }
   }
 
+  if (url.pathname === '/api/customers') {
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'merchant') return sendJson(res, 401, { error: 'لازم تدخل كتاجر' });
+    const m = auth.merchantOf(me.id);
+    const mid = m ? m.id : 1;
+    if (req.method === 'POST') {
+      const b = await readBody(req);
+      const name = String(b.name || '').trim();
+      const phone = String(b.phone || '').replace(/\D/g, '');
+      const address = String(b.address_text || '').trim();
+      if (!name) return sendJson(res, 400, { error: 'اسم العميل مطلوب' });
+      if (!/^01\d{9}$/.test(phone)) return sendJson(res, 400, { error: 'رقم الموبايل لازم يبقى ١١ رقم ويبدأ بـ 01' });
+      if (!address) return sendJson(res, 400, { error: 'العنوان مطلوب' });
+      const dup = db.prepare(`SELECT id FROM customers WHERE merchant_id = ? AND phone = ?`).get(mid, phone);
+      if (dup) return sendJson(res, 409, { error: 'الرقم ده متسجل لعميل تاني' });
+      const row = db
+        .prepare(`INSERT INTO customers (merchant_id, name, phone, address_text, building, landmark, note, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(mid, name, phone, address, b.building || null, b.landmark || null, b.note || null, b.lat || null, b.lng || null);
+      return sendJson(res, 201, { ok: true, id: Number(row.lastInsertRowid) });
+    }
+  }
+
+  const custMatch = url.pathname.match(/^\/api\/customers\/(\d+)$/);
+  if (custMatch && req.method === 'GET') {
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'merchant') return sendJson(res, 401, { error: 'لازم تدخل كتاجر' });
+    const m = auth.merchantOf(me.id);
+    const mid = m ? m.id : 1;
+    const c = db.prepare(`SELECT * FROM customers WHERE id = ? AND merchant_id = ?`).get(Number(custMatch[1]), mid);
+    if (!c) return sendJson(res, 404, { error: 'العميل مش موجود' });
+    const orders = db
+      .prepare(`SELECT id FROM orders WHERE merchant_id = ? AND drop_phone = ? ORDER BY id DESC`)
+      .all(mid, c.phone)
+      .map((o) => getOrder(o.id));
+    const seen = [];
+    orders.forEach((o) => {
+      if (o.drop_address && seen.indexOf(o.drop_address) < 0) seen.push(o.drop_address);
+    });
+    if (!seen.length && c.address_text) seen.push(c.address_text);
+    const addresses = seen.map((a, i) => ({ id: i + 1, label: i === 0 ? 'آخر عنوان' : 'عنوان', address_text: a, is_default: i === 0 }));
+    return sendJson(res, 200, { customer: c, orders, addresses });
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/support/disputes') {
     const rows = db
       .prepare(`SELECT d.*, o.number FROM disputes d JOIN orders o ON o.id = d.order_id ORDER BY d.status = 'open' DESC, d.id DESC`)

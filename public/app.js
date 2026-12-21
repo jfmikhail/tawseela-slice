@@ -294,6 +294,20 @@ function startOfferTicker() {
   }, 30000);
 }
 
+async function loadCustomer() {
+  const id = S.merchant.customerId;
+  if (!id) return;
+  try {
+    S.merchant.customerData = await api('/api/customers/' + id);
+    if (S.merchant.view === 'customer') {
+      const root = el('merchantScreen');
+      root.innerHTML = protoScreen('33', 'account');
+      if (window.protoBind) protoBind(root);
+      bindMerchant(root);
+    }
+  } catch (e) { toast(e.message, true); }
+}
+
 function renderMerchant() {
   const root = el('merchantScreen');
   const v = S.merchant.view;
@@ -327,6 +341,9 @@ function renderMerchant() {
   else if (v === 'customers') html = protoScreen('30', 'account');
   else if (v === 'pick') html = protoScreen('31', 'create');
   else if (v === 'codes') html = protoScreen('27', 'list');
+  else if (v === 'addAddress') html = protoScreen('29', 'account');
+  else if (v === 'addCustomer') html = protoScreen('32', 'account');
+  else if (v === 'customer') html = protoScreen('33', 'account');
   else if (v === 'chat') html = chatScreen('merchant');
   else if (v === 'notifications') html = notificationsView('merchant');
   else if (v === 'faq') html = staticPage('merchant', 'faq');
@@ -334,6 +351,7 @@ function renderMerchant() {
   root.innerHTML = html;
   if (window.protoBind) protoBind(root);
   bindMerchant(root);
+  if (v === 'customer') loadCustomer();
   if (v === 'wallet') bindWallet(root);
   if (v === 'verify') bindVerify(root);
   if (v === 'addresses') bindAddressBook(root);
@@ -1858,6 +1876,7 @@ function renderCourier() {
   bindCourier(root);
   if (v === 'trip') startLocTimer();
   else stopLocTimer();
+  if (v === 'customer') loadCustomer();
   if (v === 'wallet') bindWallet(root);
   if (v === 'detail' && S.courier.orderId) watchDetail('courier', S.courier.orderId);
   else stopDetailPoll();
@@ -2937,6 +2956,38 @@ function bindShared(root, role) {
         toast(e.message, true);
       }
     });
+  root.querySelectorAll('[data-open-customer]').forEach((n) =>
+    n.addEventListener('click', () => { S.merchant.customerId = Number(n.dataset.openCustomer); S.merchant.customerData = null; S.merchant.view = 'customer'; renderMerchant(); })
+  );
+  root.querySelectorAll('[data-addr-save]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const label = ((document.getElementById('paLabel') || {}).value || '').trim();
+      const text = ((document.getElementById('paText') || {}).value || '').trim();
+      if (!label || !text) return toast('اسم المكان والعنوان مطلوبين', true);
+      try {
+        await api('/api/addresses', { label, address_text: text });
+        await refresh();
+        S.merchant.view = 'addresses';
+        renderMerchant();
+        toast('العنوان اتحفظ');
+      } catch (e) { toast(e.message, true); }
+    })
+  );
+  root.querySelectorAll('[data-cust-save]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const name = ((document.getElementById('pcName') || {}).value || '').trim();
+      const phone = ((document.getElementById('pcPhone') || {}).value || '').replace(/\D/g, '');
+      const address = ((document.getElementById('pcAddr') || {}).value || '').trim();
+      if (!name || !phone || !address) return toast('الاسم والموبايل والعنوان مطلوبين', true);
+      try {
+        await api('/api/customers', { name, phone, address_text: address });
+        await refresh();
+        S.merchant.view = 'customers';
+        renderMerchant();
+        toast('العميل اتضاف');
+      } catch (e) { toast(e.message, true); }
+    })
+  );
   root.querySelectorAll('[data-pick]').forEach((n) =>
     n.addEventListener('click', () => {
       const c = (S.data.customers || []).find((x) => x.id === Number(n.dataset.pick));
