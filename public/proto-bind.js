@@ -611,6 +611,89 @@
     if (rem) rem.innerHTML = 'فاضل <bdi><span dir="ltr">' + ar(pend.length) + '</span></bdi> من <bdi><span dir="ltr">' + ar(offers().length) + '</span></bdi> عروض';
   };
 
+
+  /* ---------- 34: الأوردرات المتاحة ---------- */
+  B['34'] = function (root) {
+    var list = (S.data && S.data.available) || [];
+    var first = q(root, '.screen-body .order-card');
+    var parent = first ? first.parentNode : null;
+    var tpl = first ? first.cloneNode(true) : null;
+    if (!parent || !tpl) return;
+    parent.innerHTML = '';
+    if (!list.length) {
+      var empty = document.createElement('div');
+      empty.className = 'card';
+      empty.style.margin = '12px 16px';
+      empty.textContent = 'مفيش أوردرات متاحة دلوقتي';
+      parent.appendChild(empty);
+      return;
+    }
+    list.forEach(function (o) {
+      var n = tpl.cloneNode(true);
+      set(n, '.merchant-name', o.pickup_name || 'التاجر');
+      set(n, '.merchant-rating bdi', '<bdi><span dir="ltr">' + (o.merchant_rating ? ar(o.merchant_rating) : '—') + '</span></bdi>');
+      set(n, '.shipment-type', o.shipment_type || '—');
+      set(n, '.shipment-status', statusLabel(o.status));
+      var parcel = qa(n, '.parcel-item');
+      if (parcel[0]) parcel[0].innerHTML = '<bdi><span dir="ltr">' + ar(o.weight_kg || 0) + '</span></bdi> كجم';
+      if (parcel[1]) parcel[1].innerHTML = '<bdi><span dir="ltr">' + (o.size || '—') + '</span></bdi>';
+      var places = qa(n, '.route-place');
+      if (places[0]) places[0].textContent = shortAddr(o.pickup_address);
+      if (places[1]) places[1].textContent = shortAddr(o.drop_address);
+      set(n, '.distance', '<bdi><span dir="ltr">' + ar(o.distance_km || 0) + '</span></bdi> كم');
+      set(n, '.duration', '<bdi><span dir="ltr">' + ar(o.duration_min || 0) + '</span></bdi> دقيقة');
+      var money = qa(n, '.money-value');
+      if (money[0]) money[0].innerHTML = '<bdi><span dir="ltr">' + ar(o.suggested_price || 0) + '</span></bdi> جنيه';
+      if (money[1]) money[1].innerHTML = '<bdi><span dir="ltr">' + ar(o.cod_amount || 0) + '</span></bdi> جنيه';
+      var oc = q(n, '.offer-count');
+      if (oc) oc.innerHTML = '<bdi><span dir="ltr">' + ar(o.offers_count || 0) + '</span></bdi> عروض';
+      var prim = q(n, '.action-primary');
+      if (prim) prim.setAttribute('data-open-c', o.id);
+      var sec = q(n, '.action-secondary');
+      if (sec) sec.setAttribute('data-open-c', o.id);
+      n.setAttribute('data-open-c', o.id);
+      parent.appendChild(n);
+    });
+  };
+
+  /* ---------- 36: تفاصيل الأوردر المتاح ---------- */
+  B['36'] = function (root) {
+    var o = ((S.data && S.data.available) || []).filter(function (x) { return x.id === S.courier.orderId; })[0] || (S.data && S.data.available || [])[0];
+    if (!o) return;
+    set(root, '.subtitle', (o.shipment_type || '—') + ' · ' + statusLabel(o.status));
+    set(root, '.merchant-name', o.pickup_name || 'التاجر');
+    set(root, '.merchant-rating bdi', '<bdi><span dir="ltr">' + (o.merchant_rating ? ar(o.merchant_rating) : '—') + '</span></bdi>');
+    qa(root, '.data-row').forEach(function (row) {
+      var label = ((q(row, '.data-label') || {}).textContent || '').trim();
+      var val = q(row, '.data-value');
+      if (!val) return;
+      if (label.indexOf('الحجم') >= 0) val.innerHTML = '<bdi><span dir="ltr">' + (o.size || '—') + '</span></bdi>';
+      else if (label.indexOf('الوزن') >= 0) val.innerHTML = '<bdi><span dir="ltr">' + ar(o.weight_kg || 0) + '</span></bdi> كجم';
+      else if (label.indexOf('القيمة') >= 0) val.innerHTML = '<bdi><span dir="ltr">' + ar(o.declared_value || 0) + '</span></bdi> جنيه';
+    });
+    var metrics = qa(root, '.metric-value');
+    if (metrics[0]) metrics[0].innerHTML = '<bdi><span dir="ltr">' + ar(o.distance_km || 0) + '</span></bdi> كم';
+    if (metrics[1]) metrics[1].innerHTML = '<bdi><span dir="ltr">' + ar(o.duration_min || 0) + '</span></bdi> دقيقة';
+    var places = qa(root, '.route-place');
+    if (places[0]) places[0].textContent = shortAddr(o.pickup_address);
+    if (places[1]) places[1].textContent = shortAddr(o.drop_address);
+    var money = qa(root, '.money-value');
+    if (money[0]) money[0].innerHTML = '<bdi><span dir="ltr">' + ar(o.suggested_price || 0) + '</span></bdi> جنيه';
+    if (money[1]) money[1].innerHTML = '<bdi><span dir="ltr">' + ar(o.cod_amount || 0) + '</span></bdi> جنيه';
+    var chat = q(root, '.chat-action');
+    if (chat) chat.setAttribute('data-open-chat', '1');
+    var prim = q(root, '.primary-button');
+    if (prim) {
+      prim.setAttribute('data-open-offer', o.id);
+    }
+    var box = document.createElement('div');
+    box.className = 'pb-offer-box';
+    box.innerHTML = '<input id="offerPrice" class="pb-input" inputmode="decimal" placeholder="سعرك بالجنيه" />' +
+      '<input id="offerEta" class="pb-input" inputmode="numeric" placeholder="وقت الوصول بالدقايق" />' +
+      '<button id="sendOffer" class="primary-button" type="button">ابعت العرض</button>';
+    root.appendChild(box);
+  };
+
   window.PB_BIND = B;
   window.protoBind = function (root) {
     var w = root.querySelector('[data-proto]'); if (!w) return;

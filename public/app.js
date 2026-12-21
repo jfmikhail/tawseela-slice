@@ -1876,8 +1876,8 @@ function renderCourier() {
   const root = el('courierScreen');
   const v = S.courier.view;
   let html = '';
-  if (v === 'available') html = courierAvailable();
-  else if (v === 'detail') html = courierDetail();
+  if (v === 'available') { S._sid = '34'; html = (window.PB_BODY && PB_BODY['34']) ? protoScreen('34', 'available') : courierAvailable(); }
+  else if (v === 'detail') { S._sid = '36'; html = (window.PB_BODY && PB_BODY['36']) ? protoScreen('36', 'available') : courierDetail(); }
   else if (v === 'trip') html = courierTrip();
   else if (v === 'deliver') html = courierDeliver();
   else if (v === 'deliverCode') html = courierDeliverCode();
@@ -1893,6 +1893,7 @@ function renderCourier() {
   else if (v === 'faq') html = staticPage('courier', 'faq');
   else if (v === 'terms') html = staticPage('courier', 'terms');
   root.innerHTML = html;
+  if (window.protoBind) protoBind(root);
   bindCourier(root);
   if (v === 'trip') startLocTimer();
   else stopLocTimer();

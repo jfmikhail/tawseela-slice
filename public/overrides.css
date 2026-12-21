@@ -50,3 +50,6 @@
 .tw-s11 .phone-field { display: flex; align-items: center; gap: 8px; }
 .tw-s11 .phone-field .phone-number { flex: 1; min-width: 0; }
 .tw-s11 .phone-field .prefix { flex: 0 0 auto; }
+.tw-s36 .pb-offer-box { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 18px; }
+.tw-s36 .pb-offer-box .pb-input { border: 1px solid #E6DCC8; border-radius: 14px; padding: 14px; background: #FFF9F1; font-family: inherit; font-size: 15px; color: #0B1B3A; text-align: right; outline: none; }
+.tw-s34 .screen-body { padding-bottom: 20px; }
