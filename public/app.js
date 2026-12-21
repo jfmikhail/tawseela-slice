@@ -323,6 +323,21 @@ async function loadCustomer() {
   } catch (e) { toast(e.message, true); }
 }
 
+async function loadCourierThread() {
+  const id = S.courier.orderId;
+  if (!id) return;
+  try {
+    const r = await api('/api/orders/' + id + '/messages');
+    S.chat = { items: r.messages || [], locked: r.locked };
+  } catch (e) { S.chat = { items: [], locked: false }; }
+  if (S.courier.view === 'negotiation') {
+    const root = el('courierScreen');
+    root.innerHTML = protoScreen('38', 'offers') || '';
+    if (window.protoBind) protoBind(root);
+    bindCourier(root);
+  }
+}
+
 function renderMerchant() {
   const root = el('merchantScreen');
   const v = S.merchant.view;
@@ -391,7 +406,7 @@ function shell(inner, activeTab, sid) {
       </header>
       ${inner}
     </div>
-    ${bottomNav(activeTab, 'merchant')}
+    ${bottomNav(activeTab, (typeof S !== 'undefined' && S.role === 'courier') ? 'courier' : 'merchant')}
   </div></div></div>`;
 }
 
@@ -1878,12 +1893,15 @@ function renderCourier() {
   let html = '';
   if (v === 'available') { S._sid = '34'; html = (window.PB_BODY && PB_BODY['34']) ? protoScreen('34', 'available') : courierAvailable(); }
   else if (v === 'detail') { S._sid = '36'; html = (window.PB_BODY && PB_BODY['36']) ? protoScreen('36', 'available') : courierDetail(); }
+  else if (v === 'offer') { S._sid = '37'; html = protoScreen('37', 'available') || courierDetail(); }
+  else if (v === 'negotiation') { S._sid = '38'; html = protoScreen('38', 'offers') || courierDetail(); }
+  else if (v === 'accepted') { S._sid = '39'; html = protoScreen('39', 'mine') || courierMine(); }
+  else if (v === 'mine') { S._sid = '40'; html = protoScreen('40', 'mine') || courierMine(); }
   else if (v === 'trip') html = courierTrip();
   else if (v === 'deliver') html = courierDeliver();
   else if (v === 'deliverCode') html = courierDeliverCode();
   else if (v === 'waiting') html = courierWaiting();
   else if (v === 'return') html = courierReturn();
-  else if (v === 'mine') html = courierMine();
   else if (v === 'offers') html = courierOffers();
   else if (v === 'chat') html = chatScreen('courier');
   else if (v === 'wallet' && !(S.data && S.data.flags && S.data.flags.wallet_enabled)) html = accountScreen('courier');
@@ -1898,7 +1916,7 @@ function renderCourier() {
   if (v === 'trip') startLocTimer();
   else stopLocTimer();
   if (v === 'customer') loadCustomer();
-  if (v === 'negotiation') loadNegotiation();
+  if (v === 'negotiation') loadCourierThread();
   if (v === 'wallet') bindWallet(root);
   if (v === 'detail' && S.courier.orderId) watchDetail('courier', S.courier.orderId);
   else stopDetailPoll();
@@ -4788,7 +4806,7 @@ document.addEventListener('click', async (ev) => {
         await loadOffers(S.merchant.orderId, 'merchant');
         renderMerchant();
       } else {
-        S.courier.view = 'trip';
+        S.courier.view = 'accepted';
         renderCourier();
       }
       toast('تم الاتفاق — الأوردر اتعيّن');

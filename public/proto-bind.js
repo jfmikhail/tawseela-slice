@@ -17,6 +17,35 @@
   }
   function statusLabel(s) { var m = (typeof STATUS !== 'undefined') ? STATUS : {}; return (m[s] || {}).label || s; }
   function shortAddr(a) { return (a || '').split('،')[0].trim(); }
+  function toNum(v) {
+    return Number(String(v == null ? '' : v).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[^0-9.]/g, '')) || 0;
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+  function hhmm(t) { try { return new Date(t).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } }
+  function cOrder() {
+    var id = S.courier && S.courier.orderId;
+    var all = [].concat((S.data && S.data.available) || [], (S.data && S.data.courierOrders) || []);
+    var hit = all.filter(function (x) { return x.id === id; })[0] || null;
+    if (hit) return hit;
+    var mine = (S.data && S.data.myOffers) || [];
+    var f = mine.filter(function (x) { return x.order_id === id; })[0];
+    if (!f) return null;
+    return { id: f.order_id, number: f.order_number, pickup_name: f.pickup_name, drop_address: f.drop_address, suggested_price: f.suggested_price, agreed_price: f.agreed_price, status: f.order_status };
+  }
+  function cOffers() { return (S.courier && S.courier.offers) || []; }
+  function mySideOffers() { return cOffers().filter(function (f) { return f.side === 'courier'; }); }
+  function theirPending() { return cOffers().filter(function (f) { return f.side === 'merchant' && f.status === 'pending'; })[0] || null; }
+  function myPending() { return cOffers().filter(function (f) { return f.side === 'courier' && f.status === 'pending'; })[0] || null; }
+  function leftText(iso) {
+    var ms = new Date(iso).getTime() - Date.now();
+    if (!(ms > 0)) return 'انتهى وقت الرد';
+    var m = Math.ceil(ms / 60000);
+    if (m >= 60) {
+      var h = Math.floor(m / 60), r = m % 60;
+      return 'فاضل <bdi><span dir="ltr">' + ar(h) + '</span></bdi> ساعة' + (r ? ' و<bdi><span dir="ltr">' + ar(r) + '</span></bdi> دقيقة' : '') + ' على انتهاء وقت الرد';
+    }
+    return 'فاضل <bdi><span dir="ltr">' + ar(m) + '</span></bdi> دقيقة على انتهاء وقت الرد';
+  }
   function cloneTpl(list, sel) { var t = list.querySelector(sel); return t ? t.cloneNode(true) : null; }
 
   /* ---------- 23: العروض ---------- */
@@ -684,14 +713,295 @@
     if (chat) chat.setAttribute('data-open-chat', '1');
     var prim = q(root, '.primary-button');
     if (prim) {
-      prim.setAttribute('data-open-offer', o.id);
+      var open = myPending();
+      if (open) {
+        prim.textContent = 'متابعة التفاوض';
+        prim.addEventListener('click', function () { S.courier.view = 'negotiation'; renderCourier(); });
+      } else {
+        prim.addEventListener('click', function () { S.courier.view = 'offer'; renderCourier(); });
+      }
     }
-    var box = document.createElement('div');
-    box.className = 'pb-offer-box';
-    box.innerHTML = '<input id="offerPrice" class="pb-input" inputmode="decimal" placeholder="سعرك بالجنيه" />' +
-      '<input id="offerEta" class="pb-input" inputmode="numeric" placeholder="وقت الوصول بالدقايق" />' +
-      '<button id="sendOffer" class="primary-button" type="button">ابعت العرض</button>';
-    root.appendChild(box);
+  };
+
+
+  /* ---------- 37: قدّم عرض ---------- */
+  B['37'] = function (root) {
+    var o = cOrder(); if (!o) return;
+    var inp = document.createElement('input');
+    inp.className = 'pb-input pb-price-input';
+    inp.id = 'offerPrice';
+    inp.setAttribute('inputmode', 'decimal');
+    inp.placeholder = 'سعرك';
+    if (o.suggested_price) inp.value = arNum(o.suggested_price);
+    var amount = q(root, '.price-amount');
+    if (amount) { amount.innerHTML = ''; amount.appendChild(inp); }
+    var ref = q(root, '.reference-price');
+    if (ref) ref.innerHTML = 'سعر التاجر <bdi><span dir="ltr">' + ar(o.suggested_price || 0) + '</span></bdi> جنيه';
+    var pills = qa(root, '.arrival-pill');
+    var base = Number(o.duration_min) || 30;
+    var values = [15, 30, 45];
+    var chosen = values.reduce(function (a, b) { return Math.abs(b - base) < Math.abs(a - base) ? b : a; }, 15);
+    function paint() {
+      pills.forEach(function (p, i) {
+        if (values[i] === chosen) p.classList.add('selected'); else p.classList.remove('selected');
+      });
+      var rows = qa(root, '.summary-row');
+      if (rows[0]) { var v1 = q(rows[0], '.summary-value'); if (v1) v1.innerHTML = '<bdi><span dir="ltr">' + ar(toNum(inp.value)) + '</span></bdi> جنيه'; }
+      if (rows[1]) { var v2 = q(rows[1], '.summary-value'); if (v2) v2.innerHTML = '<bdi><span dir="ltr">' + ar(chosen) + '</span></bdi> دقيقة'; }
+    }
+    pills.forEach(function (p, i) {
+      p.addEventListener('click', function () { chosen = values[i]; paint(); });
+    });
+    inp.addEventListener('input', paint);
+    var info = q(root, '.info-line span');
+    var used = mySideOffers().filter(function (f) { return f.status !== 'withdrawn'; }).length;
+    if (info) info.innerHTML = 'فاضل <bdi><span dir="ltr">' + ar(Math.max(0, 5 - used)) + '</span></bdi> من <bdi><span dir="ltr">' + ar(5) + '</span></bdi> عروض';
+    paint();
+    var send = q(root, '.primary-button');
+    if (send) {
+      send.addEventListener('click', async function () {
+        var price = toNum(inp.value);
+        if (!price) return toast('اكتب سعرك الأول', true);
+        send.disabled = true;
+        try {
+          await api('/api/orders/' + o.id + '/offers', { price: price, eta_min: chosen });
+          await loadOffers(o.id, 'courier');
+          await refresh();
+          S.courier.view = 'negotiation';
+          renderCourier();
+          toast('عرضك اتبعت للتاجر');
+        } catch (e) {
+          send.disabled = false;
+          toast(e.message, true);
+        }
+      });
+    }
+  };
+
+  /* ---------- 38: التفاوض مع التاجر ---------- */
+  B['38'] = function (root) {
+    var o = cOrder(); if (!o) return;
+    var mine = myPending(), theirs = theirPending();
+    var act = theirs || mine;
+    var title = q(root, '.state-title');
+    if (title) title.textContent = theirs ? 'دورك' : (mine ? 'مستني ردك' : 'العرض انتهى');
+    var timer = q(root, '.timer span');
+    if (timer) timer.innerHTML = act ? leftText(act.expires_at) : 'مفيش عرض مفتوح دلوقتي';
+    var rem = q(root, '.remaining span');
+    var used = mySideOffers().filter(function (f) { return f.status !== 'withdrawn'; }).length;
+    if (rem) rem.innerHTML = 'فاضل <bdi><span dir="ltr">' + ar(Math.max(0, 5 - used)) + '</span></bdi> من <bdi><span dir="ltr">' + ar(5) + '</span></bdi> عروض';
+
+    var thread = q(root, '.thread');
+    if (thread) {
+      var outTpl = q(thread, '.message.outgoing');
+      var inTpl = q(thread, '.message.incoming');
+      outTpl = outTpl ? outTpl.cloneNode(true) : null;
+      inTpl = inTpl ? inTpl.cloneNode(true) : null;
+      var sys = q(thread, '.system-message');
+      qa(thread, '.message').forEach(function (n) { n.remove(); });
+      var items = [];
+      cOffers().forEach(function (f) {
+        items.push({ t: new Date(f.created_at).getTime(), side: f.side, price: f.price, eta: f.eta_min });
+      });
+      ((S.chat && S.chat.items) || []).forEach(function (m) {
+        items.push({ t: new Date(m.at).getTime(), side: m.sender === 'courier' ? 'courier' : 'merchant', text: m.body, voice: m.kind === 'voice' });
+      });
+      items.sort(function (a, b) { return a.t - b.t; });
+      items.forEach(function (it) {
+        var tpl = it.side === 'courier' ? outTpl : inTpl;
+        if (!tpl) return;
+        var node = tpl.cloneNode(true);
+        if (it.text !== undefined) {
+          set(node, '.message-text', (it.side === 'merchant' ? 'التاجر: ' : '') + esc(it.text));
+        } else if (it.side === 'courier') {
+          set(node, '.message-text', 'عرضك: <bdi><span dir="ltr">' + ar(it.price) + '</span></bdi> جنيه' + (it.eta ? '<br>الوصول للاستلام: <bdi><span dir="ltr">' + ar(it.eta) + '</span></bdi> دقيقة' : ''));
+        } else {
+          set(node, '.message-text', 'التاجر: <bdi><span dir="ltr">' + ar(it.price) + '</span></bdi> جنيه؟');
+        }
+        var tm = q(node, '.message-time');
+        if (tm) tm.innerHTML = '<bdi><span dir="ltr">' + hhmm(it.t) + '</span></bdi>';
+        if (sys) thread.insertBefore(node, sys); else thread.appendChild(node);
+      });
+      if (sys) sys.textContent = theirs ? 'التاجر مستني ردك' : (mine ? 'مستني رد التاجر' : 'مفيش تفاوض مفتوح');
+    }
+
+    var actions = q(root, '.actions');
+    if (actions) {
+      if (!theirs) actions.style.display = 'none';
+      var accept = q(actions, '.action.accept');
+      if (accept && theirs) accept.addEventListener('click', async function () {
+        accept.disabled = true;
+        try {
+          await api('/api/offers/' + theirs.id + '/accept', {});
+          await refresh();
+          await loadOffers(o.id, 'courier');
+          S.courier.view = 'accepted';
+          renderCourier();
+          toast('تم الاتفاق — الأوردر اتعيّن');
+        } catch (e) { accept.disabled = false; toast(e.message, true); }
+      });
+      var negotiate = q(actions, '.action.negotiate');
+      if (negotiate && theirs) negotiate.addEventListener('click', function () {
+        var box = q(root, '.pb-counter');
+        if (!box) {
+          box = document.createElement('div');
+          box.className = 'pb-counter pb-offer-box';
+          box.innerHTML = '<input id="counterPrice" class="pb-input" inputmode="decimal" placeholder="سعرك المضاد بالجنيه" />' +
+            '<button class="primary-button" type="button" id="sendCounter">ابعت العرض المضاد</button>';
+          if (actions.parentNode) actions.parentNode.insertBefore(box, actions.nextSibling);
+          q(box, '#sendCounter').addEventListener('click', async function () {
+            var v = toNum((document.getElementById('counterPrice') || {}).value);
+            if (!v) return toast('اكتب السعر', true);
+            try {
+              await api('/api/offers/' + theirs.id + '/counter', { price: v });
+              await loadOffers(o.id, 'courier');
+              renderCourier();
+              toast('العرض المضاد اتبعت');
+            } catch (e) { toast(e.message, true); }
+          });
+        }
+        box.hidden = false;
+      });
+      var reject = q(actions, '.action.reject');
+      if (reject && theirs) reject.addEventListener('click', async function () {
+        reject.disabled = true;
+        try {
+          await api('/api/offers/' + theirs.id + '/reject', {});
+          await loadOffers(o.id, 'courier');
+          renderCourier();
+          toast('العرض اترفض');
+        } catch (e) { reject.disabled = false; toast(e.message, true); }
+      });
+    }
+
+    var composer = q(root, '.composer-field');
+    if (composer) {
+      var span = q(composer, '.placeholder');
+      var ci = document.createElement('input');
+      ci.className = 'pb-input pb-composer-input';
+      ci.id = 'negText';
+      ci.placeholder = 'اكتب رسالتك…';
+      if (span) span.replaceWith(ci); else composer.appendChild(ci);
+      var sendBtn = q(root, '.send-button');
+      if (sendBtn) sendBtn.addEventListener('click', async function () {
+        var txt = (document.getElementById('negText') || {}).value || '';
+        if (!txt.trim()) return;
+        try {
+          await api('/api/orders/' + o.id + '/messages', { body: txt.trim() });
+          await loadCourierThread();
+          toast('الرسالة اتبعتت');
+        } catch (e) { toast(e.message, true); }
+      });
+    }
+  };
+
+  /* ---------- 39: تم قبول العرض ---------- */
+  B['39'] = function (root) {
+    var o = cOrder(); if (!o) return;
+    var price = o.agreed_price || o.suggested_price || 0;
+    set(root, '.price', '<bdi><span dir="ltr">' + ar(price) + '</span></bdi> جنيه');
+    qa(root, '.detail-row').forEach(function (row) {
+      var label = ((q(row, '.detail-label') || {}).textContent || '').trim();
+      var val = q(row, '.detail-value');
+      if (!val) return;
+      if (label.indexOf('التاجر') >= 0) {
+        val.innerHTML = esc(o.pickup_name || 'التاجر') + (o.merchant_rating ? ' <span class="rating"><svg><use href="#star"></use></svg><bdi><span dir="ltr">' + ar(o.merchant_rating) + '</span></bdi></span>' : '');
+      } else if (label.indexOf('الاستلام') >= 0) {
+        val.innerHTML = '<bdi><span dir="ltr">' + ar(o.duration_min || 0) + '</span></bdi> دقيقة';
+      } else if (label.indexOf('رقم') >= 0) {
+        val.innerHTML = '<bdi><span dir="ltr">' + esc(o.number || '') + '</span></bdi>';
+      }
+    });
+    var places = qa(root, '.route-place');
+    if (places[0]) places[0].textContent = shortAddr(o.pickup_address);
+    if (places[1]) places[1].textContent = shortAddr(o.drop_address);
+    var mapBtn = q(root, '.map-button');
+    if (mapBtn && o.pickup_lat != null && o.pickup_lng != null) {
+      mapBtn.addEventListener('click', function () {
+        window.open('https://www.google.com/maps/search/?api=1&query=' + o.pickup_lat + ',' + o.pickup_lng, '_blank');
+      });
+    } else if (mapBtn) mapBtn.style.display = 'none';
+    var prim = q(root, '.primary-button');
+    if (prim) prim.addEventListener('click', function () { S.courier.view = 'trip'; renderCourier(); });
+    var sec = q(root, '.secondary-button');
+    if (sec) sec.addEventListener('click', function () { S.courier.view = 'detail'; renderCourier(); });
+  };
+
+  /* ---------- 40: أوردراتي (المندوب) ---------- */
+  B['40'] = function (root) {
+    var all = (S.data && S.data.courierOrders) || [];
+    var groups = {
+      active: ['assigned', 'on_way', 'pending_support', 'returning', 'disputed'],
+      done: ['completed'],
+      cancelled: ['cancelled'],
+      returned: ['returned'],
+    };
+    var keys = ['active', 'done', 'cancelled', 'returned'];
+    var tab = S.courier.mineTab || 'active';
+    var tabs = qa(root, '.tab');
+    tabs.forEach(function (t, i) {
+      var k = keys[i];
+      var n = all.filter(function (o) { return groups[k].indexOf(o.status) >= 0; }).length;
+      var c = q(t, '.tab-count');
+      if (c) c.innerHTML = '<bdi><span dir="ltr">' + ar(n) + '</span></bdi>';
+      if (k === tab) t.classList.add('active'); else t.classList.remove('active');
+      t.addEventListener('click', function () { S.courier.mineTab = k; renderCourier(); });
+    });
+
+    var searchBox = q(root, '.search');
+    var term = (S.courier.mineSearch || '').trim();
+    if (searchBox) {
+      var si = document.createElement('input');
+      si.className = 'pb-input pb-search-input';
+      si.id = 'mineSearch';
+      si.placeholder = 'ابحث برقم الأوردر أو المستلم';
+      si.value = term;
+      var sp = q(searchBox, 'span');
+      if (sp) sp.replaceWith(si); else searchBox.appendChild(si);
+      si.addEventListener('input', function () {
+        S.courier.mineSearch = si.value;
+        var q2 = si.value.trim().toLowerCase();
+        qa(root, '.order-card').forEach(function (card) {
+          var hay = (card.getAttribute('data-hay') || '').toLowerCase();
+          card.style.display = !q2 || hay.indexOf(q2) >= 0 ? '' : 'none';
+        });
+      });
+    }
+
+    var list = all.filter(function (o) { return groups[tab].indexOf(o.status) >= 0; });
+    var cards = qa(root, '.order-card');
+    var tpl = cards[0] ? cards[0].cloneNode(true) : null;
+    if (!tpl || !cards[0]) return;
+    var parent = cards[0].parentNode;
+    qa(root, '.order-card').forEach(function (n) { n.remove(); });
+    if (!list.length) {
+      var empty = document.createElement('div');
+      empty.className = 'card';
+      empty.style.margin = '12px 16px';
+      empty.style.textAlign = 'center';
+      empty.textContent = 'مفيش أوردرات في القسم ده';
+      parent.appendChild(empty);
+      return;
+    }
+    var pillCls = { assigned: 'status-pickup', on_way: 'status-travel', pending_support: 'status-travel', returning: 'status-travel', disputed: 'status-travel', completed: 'status-picked', cancelled: 'status-picked', returned: 'status-picked' };
+    list.forEach(function (o) {
+      var n = tpl.cloneNode(true);
+      set(n, '.order-number', '<bdi><span dir="ltr">' + esc(o.number || '') + '</span></bdi>');
+      var pill = q(n, '.status-pill');
+      if (pill) { pill.className = 'status-pill ' + (pillCls[o.status] || 'status-travel'); pill.textContent = statusLabel(o.status); }
+      var rt = qa(n, '.route-text');
+      if (rt[0]) rt[0].textContent = shortAddr(o.pickup_address);
+      if (rt[1]) rt[1].textContent = shortAddr(o.drop_address);
+      var dt = q(n, '.order-date');
+      if (dt) dt.innerHTML = arDate(o.created_at) + ' <bdi><span dir="ltr">' + hhmm(o.created_at) + '</span></bdi>';
+      var mv = qa(n, '.money-value');
+      if (mv[0]) mv[0].innerHTML = '<bdi><span dir="ltr">' + ar(o.agreed_price || o.suggested_price || 0) + '</span></bdi> جنيه';
+      if (mv[1]) mv[1].innerHTML = '<bdi><span dir="ltr">' + ar(o.cod_amount || 0) + '</span></bdi> جنيه';
+      n.setAttribute('data-open-c', o.id);
+      n.setAttribute('data-hay', (o.number || '') + ' ' + (o.drop_name || '') + ' ' + (o.drop_address || ''));
+      n.style.cursor = 'pointer';
+      parent.appendChild(n);
+    });
   };
 
   window.PB_BIND = B;

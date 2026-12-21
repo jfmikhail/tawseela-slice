@@ -53,3 +53,43 @@
 .tw-s36 .pb-offer-box { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 18px; }
 .tw-s36 .pb-offer-box .pb-input { border: 1px solid #E6DCC8; border-radius: 14px; padding: 14px; background: #FFF9F1; font-family: inherit; font-size: 15px; color: #0B1B3A; text-align: right; outline: none; }
 .tw-s34 .screen-body { padding-bottom: 20px; }
+
+/* 37 — قدّم عرض: حقل السعر جوه كارت السعر بنفس حجم رقم البروتوتايب */
+.tw-s37 .price-field { justify-content: center; }
+.tw-s37 .price-field .pb-price-input {
+  flex: 0 0 auto; width: 4.6ch; min-width: 0; border: 0; background: transparent; outline: none;
+  font-family: inherit; font-size: 30px; font-weight: 900; color: #0B1B3A; text-align: center; padding: 0;
+}
+.tw-s37 .price-field .pb-price-input::placeholder { font-size: 18px; font-weight: 700; color: #B9AE97; }
+.tw-s37 .arrival-pill { cursor: pointer; }
+/* 38 — التفاوض: حقل الرسالة وصندوق العرض المضاد */
+.tw-s38 .composer-field .pb-composer-input {
+  flex: 1; min-width: 0; border: 0; background: transparent; outline: none;
+  font-family: inherit; font-size: 14px; color: #0B1B3A; text-align: right;
+}
+.tw-s38 .pb-counter { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 12px; }
+.tw-s38 .pb-counter .pb-input {
+  border: 1px solid #E6DCC8; border-radius: 14px; padding: 13px; background: #FFF9F1;
+  font-family: inherit; font-size: 15px; color: #0B1B3A; text-align: right; outline: none;
+}
+/* 40 — أوردراتي: بحث حقيقي مكان النص الثابت */
+.tw-s40 .search .pb-search-input {
+  flex: 1; min-width: 0; border: 0; background: transparent; outline: none;
+  font-family: inherit; font-size: 13.5px; color: #0B1B3A; text-align: right;
+}
+.tw-s40 .tab { cursor: pointer; }
+
+/* 39/40 — هيدر الشل: السكوبات دي مابتعرّفش .app-header، فبنعيد تخطيطه هنا */
+.tw-s39 .app-header,
+.tw-s40 .app-header {
+  height: 47px; flex: 0 0 47px; display: flex; align-items: center; gap: 6px;
+  direction: rtl; margin-bottom: 8px;
+}
+.tw-s39 .app-header .brand,
+.tw-s40 .app-header .brand { order: 2; flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+.tw-s39 .app-header .language-switch,
+.tw-s40 .app-header .language-switch { order: 1; display: flex; align-items: center; gap: 4px; }
+.tw-s39 .app-header .bell-btn,
+.tw-s40 .app-header .bell-btn { order: 3; position: static; }
+.tw-s39 .app-header .header-back,
+.tw-s40 .app-header .header-back { display: none; }
