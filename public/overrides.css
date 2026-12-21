@@ -41,3 +41,12 @@
 }
 .tw-s05 .page-content, .tw-s06 .page-content { padding-top: 40px; }
 .tw-s05 .phone, .tw-s06 .phone { position: relative; }
+.tw-s11 .field .pb-input, .tw-s11 .phone-field .pb-input {
+  flex: 1; min-width: 0; border: 0; background: transparent; outline: none;
+  font-family: inherit; font-size: 15px; color: #0B1B3A; text-align: right; padding: 0;
+}
+.tw-s11 .pb-input[type=password] { margin-top: 10px; border: 1px solid #E6DCC8; border-radius: 14px; padding: 14px; background: #FFF9F1; }
+.tw-s11 .vehicle-option.selected { border-color: #CB8E02; }
+.tw-s11 .phone-field { display: flex; align-items: center; gap: 8px; }
+.tw-s11 .phone-field .phone-number { flex: 1; min-width: 0; }
+.tw-s11 .phone-field .prefix { flex: 0 0 auto; }

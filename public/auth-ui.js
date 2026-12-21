@@ -36,6 +36,9 @@ function authShell(inner) {
   </div>`;
 }
 
+function qa(root, sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }
+function q(root, sel) { return root.querySelector(sel); }
+
 function protoAuthShell(nn, body) {
   return `<div class="tw-s${nn}"><div class="phone"><div class="screen"><div class="page-content">${body}
     <button class="proto-auth-back" id="authBack" type="button">رجوع</button></div></div></div></div>`;
@@ -65,6 +68,87 @@ function bindProtoAuth(root) {
     if (pw) pw.classList.remove('is-disabled');
     var submit = root.querySelector('.primary-button, .submit-button, button.primary');
     if (submit) { submit.id = 'sSubmit'; submit.textContent = 'التالي: كود التأكيد'; }
+  }
+  if (AUTH.mode === 'signup' && AUTH.role === 'courier') {
+    var nameSpan = root.querySelector('.field-group .field .field-value');
+    if (nameSpan) {
+      var ni = document.createElement('input');
+      ni.className = 'pb-input'; ni.id = 'sName'; ni.placeholder = 'اكتب الاسم زي البطاقة';
+      if (AUTH.form.sName) ni.value = AUTH.form.sName;
+      nameSpan.replaceWith(ni);
+    }
+    var phoneSpan = root.querySelector('.phone-field .phone-number');
+    if (phoneSpan) {
+      var pi2 = document.createElement('input');
+      pi2.className = 'pb-input'; pi2.id = 'sPhone'; pi2.setAttribute('inputmode', 'tel'); pi2.setAttribute('dir', 'ltr'); pi2.placeholder = '01xxxxxxxxx';
+      if (AUTH.form.sPhone) pi2.value = AUTH.form.sPhone;
+      phoneSpan.innerHTML = '';
+      phoneSpan.appendChild(pi2);
+    }
+    var vals = qa(root, '.field-group .field .field-value');
+    var areaSpan = vals[vals.length - 1];
+    if (areaSpan && !q(root, '#sArea')) {
+      var ai = document.createElement('input');
+      ai.className = 'pb-input'; ai.id = 'sArea'; ai.placeholder = 'منطقة العمل';
+      if (AUTH.form.sArea) ai.value = AUTH.form.sArea;
+      areaSpan.replaceWith(ai);
+    }
+    var opts = qa(root, '.vehicle-option');
+    opts.forEach(function (o) {
+      var v = ((o.querySelector('.vehicle-name') || {}).textContent || '').trim();
+      o.addEventListener('click', function () {
+        opts.forEach(function (x) { x.classList.remove('selected'); var c = x.querySelector('.option-check'); if (c) c.classList.add('hidden'); });
+        o.classList.add('selected');
+        var chk = o.querySelector('.option-check'); if (chk) chk.classList.remove('hidden');
+        AUTH.form.sVehicle = v;
+      });
+      if ((AUTH.form.sVehicle || 'موتوسكيل') === v) o.classList.add('selected');
+    });
+    var pw = document.createElement('input');
+    pw.type = 'password'; pw.id = 'sPass'; pw.className = 'pb-input'; pw.placeholder = 'كلمة السر (٦ حروف على الأقل)';
+    var btn = root.querySelector('.primary-button');
+    if (btn && btn.parentNode) btn.parentNode.insertBefore(pw, btn);
+    if (btn) btn.id = 'sSubmit';
+  }
+  if (AUTH.mode === 'docs') {
+    var cards = qa(root, '.upload-list .upload-card');
+    var keys = ['id_front', 'id_back', 'selfie', 'license', 'vehicle_license'];
+    cards.forEach(function (c, i) {
+      var k = keys[i]; if (!k) return;
+      var file = document.createElement('input');
+      file.type = 'file'; file.accept = 'image/*'; file.id = 'doc_' + k; file.dataset.doc = k; file.style.display = 'none';
+      file.addEventListener('change', function () { if (window.__docPick) window.__docPick(file); });
+      c.appendChild(file);
+      c.style.cursor = 'pointer';
+      c.addEventListener('click', function (e) { if (e.target !== file) file.click(); });
+      var st = c.querySelector('.status-text');
+      var chg = c.querySelector('.status-change');
+      if (AUTH.docs[k]) { if (st) { st.textContent = 'اترفع'; st.classList.add('status-uploaded'); } }
+      else {
+        if (st) { st.textContent = 'مطلوب'; st.classList.remove('status-uploaded'); }
+        var chk = c.querySelector('.status-check');
+        if (chk) chk.style.display = 'none';
+        if (chg) chg.textContent = 'ارفع';
+      }
+    });
+    var ds = root.querySelector('.primary-button');
+    if (ds) ds.id = 'dSubmit';
+  }
+  if (AUTH.mode === 'pending') {
+    var pn = root.querySelector('.primary-button, button');
+    var refresh = root.querySelector('#aRefresh');
+    if (!refresh) {
+      var row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;justify-content:center;margin-top:14px';
+      row.innerHTML = '<button class="primary-button" id="aRefresh" type="button">تحديث الحالة</button><button class="primary-button" id="aLogout" type="button" style="background:#fff;color:#0B1B3A;border:1px solid #E6DCC8">تسجيل خروج</button>';
+      root.querySelector('.page-content').appendChild(row);
+    }
+  }
+  if (AUTH.mode === 'rejected') {
+    var rsn = root.querySelector('.reason-card .reason-text, .reason-card p');
+    if (rsn && AUTH.reason) rsn.textContent = AUTH.reason;
+    var retry = root.querySelector('.primary-button');
+    if (retry) retry.id = 'aRetry';
   }
   if (AUTH.mode === 'otp') {
     var boxes = Array.prototype.slice.call(root.querySelectorAll('.otp-box'));
@@ -147,6 +231,8 @@ function renderAuth() {
     `);
   } else if (AUTH.mode === 'signup' && AUTH.role === 'merchant' && window.PB_BODY && PB_BODY['05']) {
     html = protoAuthShell('05', PB_BODY['05']);
+  } else if (AUTH.mode === 'signup' && AUTH.role === 'courier' && window.PB_BODY && PB_BODY['11']) {
+    html = protoAuthShell('11', PB_BODY['11']);
   } else if (AUTH.mode === 'otp' && window.PB_BODY && PB_BODY['06']) {
     html = protoAuthShell('06', PB_BODY['06']);
   } else if (AUTH.mode === 'signup') {
@@ -188,6 +274,12 @@ function renderAuth() {
       <div class="field"><label>كلمة السر الجديدة</label><input id="rPass" type="password" /></div>
       <div class="auth-actions"><button class="btn" id="rSubmit">تعيين كلمة السر</button></div>
     `);
+  } else if (AUTH.mode === 'docs' && window.PB_BODY && PB_BODY['12']) {
+    html = protoAuthShell('12', PB_BODY['12']);
+  } else if (AUTH.mode === 'pending' && window.PB_BODY && PB_BODY['13']) {
+    html = protoAuthShell('13', PB_BODY['13']);
+  } else if (AUTH.mode === 'rejected' && window.PB_BODY && PB_BODY['14']) {
+    html = protoAuthShell('14', PB_BODY['14']);
   } else if (AUTH.mode === 'docs') {
     const need = [
       ['id_front', 'بطاقة الرقم القومي (وش)'],
