@@ -768,22 +768,64 @@ function merchantReview() {
 
 function merchantPublished() {
   const o = S.data.merchantOrders[0];
-  return shell(
-    `<div class="card" style="text-align:center;padding:24px 16px">
-       <div style="width:52px;height:52px;border-radius:50%;background:var(--green-tint);color:var(--green);display:flex;align-items:center;justify-content:center;margin:0 auto 10px">${ICON.check}</div>
-       <h2 class="page-title" style="margin-bottom:4px">تم نشر الأوردر</h2>
-       <p class="page-sub">الأوردر ظهر للمناديب في تاب «متاحة».</p>
-       <div class="code-box" style="margin-top:14px;justify-content:center">
-         <span style="font-weight:800;font-size:12px">رقم الأوردر</span>
-         <span class="digits" style="font-size:18px;letter-spacing:2px">${o.number}</span>
-       </div>
-     </div>
-     <button class="btn" data-open="${o.id}">عرض الطلب</button>
-     <button class="btn ghost" id="shareSummary" style="margin-top:6px">مشاركة ملخص الأوردر</button>
-     <button class="btn ghost" id="newOrder" style="margin-top:6px">إنشاء أوردر تاني</button>
-     <div style="height:6px"></div>`,
-    'list'
-  );
+  const route = `${(o.pickup_address || '').split('،').pop() || o.pickup_address || ''} ← ${(o.drop_address || '').split('،').pop() || o.drop_address || ''}`;
+  const payLabel = o.payment_status === 'paid' ? 'مدفوع بالكامل' : o.payment_status === 'deposit' ? 'عربون' : 'دفع عند الاستلام';
+  return `<div class="tw-s21"><div class="phone"><div class="screen">
+<div class="statusbar"><span class="time"><bdi><span dir="ltr">٩:٤١</span></bdi></span><span class="island"></span><div class="system-icons"><i class="signal"></i><i class="wifi"></i><i class="battery"></i></div></div>
+<div class="page-content">
+<header class="app-header">
+  <div class="header-back" data-nav-back="1"><span class="back-arrow"></span></div>
+  <div class="brand"><span class="logo-mark"><span class="logo-lines"></span></span><span class="brand-name">توصيلة</span></div>
+  <div class="language-switch"><span class="language-active">عربي</span><span class="language-inactive"><bdi><span dir="ltr">EN</span></bdi></span></div>
+  <button class="bell-btn" type="button" id="bell" aria-label="مركز الإشعارات"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>${S.notif && S.notif.bell ? `<span class="bell-count">${ar(S.notif.bell)}</span>` : ''}</button>
+</header>
+<div class="success-hero">
+  <span class="confetti c1"></span><span class="confetti c2"></span><span class="confetti c3"></span><span class="confetti c4"></span><span class="confetti c5"></span><span class="confetti c6"></span><span class="confetti c7"></span><span class="confetti c8"></span>
+  <div class="success-circle"><span class="success-check"></span></div>
+</div>
+<div class="intro">
+  <h1 class="page-title">تم نشر الأوردر</h1>
+  <p class="subtitle">أوردرك اتنشر واتفتح للعروض من المناديب</p>
+</div>
+<div class="content">
+  <section class="info-card">
+    <div class="info-cell"><div class="info-label"><span class="tag-icon"></span>رقم الأوردر</div><div class="info-value order-number"><bdi><span dir="ltr">#${o.number}</span></bdi></div></div>
+    <div class="info-cell"><div class="info-label"><span class="clock-small"></span>الحالة</div><span class="status-pill">منشور (مفتوح للعروض)</span></div>
+  </section>
+  <section>
+    <div class="section-heading"><span class="bolt-icon"></span><h2>إيه اللي بعده؟</h2></div>
+    <div class="next-rows">
+      <div class="next-row"><span class="round-icon check"></span><span class="next-text">المناديب بيشوفوا الأوردر ويبعتوا عروض</span></div>
+      <div class="next-row"><span class="round-icon clock"></span><span class="next-text">هيوصلك إشعار أول ما يجيلك عرض</span></div>
+      <div class="next-row"><span class="round-icon clock"></span><span class="next-text">تقدر تقارن العروض وتختار المندوب اللي تحبه</span></div>
+    </div>
+  </section>
+  <section>
+    <div class="share-heading"><span class="share-icon"><i class="share-node n1"></i><i class="share-node n2"></i><i class="share-node n3"></i></span><h2>شارك ملخص الأوردر</h2></div>
+    <p class="share-description">ابعت تفاصيل الأوردر لفريقك أو للعميل</p>
+    <div class="share-card">
+      <div class="parcel-box"><div class="parcel-shape"></div></div>
+      <div class="share-copy">
+        <div class="share-order-title">أوردر <bdi><span dir="ltr">${o.number}</span></bdi></div>
+        <div class="share-meta">${shipmentLabel(o)} · ${payLabel} · <bdi><span dir="ltr">${ar(o.cod_amount || 0)}</span></bdi> جنيه</div>
+        <div class="share-route">${route} · <bdi><span dir="ltr">${ar(o.distance_km)}</span></bdi> كم</div>
+      </div>
+      <button class="share-button" type="button" id="shareSummary"><span class="share-icon"><i class="share-node n1"></i><i class="share-node n2"></i><i class="share-node n3"></i></span>مشاركة</button>
+    </div>
+  </section>
+  <div class="actions">
+    <button class="action-button action-primary" type="button" id="newOrder"><span class="plus" dir="ltr">+</span> إنشاء أوردر تاني</button>
+    <button class="action-button action-secondary" type="button" data-open="${o.id}">تفاصيل الأوردر</button>
+  </div>
+</div>
+</div>
+<nav class="bottom-nav">
+  <div class="nav-item" data-nav="list"><span class="nav-icon icon-orders"></span><span>الطلبات</span></div>
+  <div class="nav-item" data-nav="create"><span class="nav-icon icon-home"></span><span>إنشاء</span></div>
+  <div class="nav-item active" data-nav="list"><span class="nav-icon icon-home"></span><span>الرئيسية</span></div>
+  <div class="nav-item" data-nav="account"><span class="nav-icon icon-account"></span><span>حسابي</span></div>
+</nav>
+</div></div></div>`;
 }
 
 const STEP_ORDER = ['published', 'assigned', 'on_way', 'completed'];
