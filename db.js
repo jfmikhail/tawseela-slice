@@ -306,6 +306,11 @@ CREATE TABLE IF NOT EXISTS tickets (
   if (!mcols.includes('payout_name')) db.exec('ALTER TABLE merchants ADD COLUMN payout_name TEXT');
   if (!cols.includes('pickup_photo')) db.exec('ALTER TABLE orders ADD COLUMN pickup_photo TEXT');
   if (!cols.includes('priority')) db.exec('ALTER TABLE orders ADD COLUMN priority INTEGER NOT NULL DEFAULT 0');
+  // البند ٢٢: مراجعة الأدمن للأوردرات اللي قيمتها المعلنة أكبر من ١٠٠٠ ج
+  if (!cols.includes('review_reason')) db.exec('ALTER TABLE orders ADD COLUMN review_reason TEXT');
+  if (!cols.includes('reviewed_by')) db.exec('ALTER TABLE orders ADD COLUMN reviewed_by INTEGER');
+  if (!cols.includes('reviewed_at')) db.exec('ALTER TABLE orders ADD COLUMN reviewed_at TEXT');
+  if (!cols.includes('review_count')) db.exec('ALTER TABLE orders ADD COLUMN review_count INTEGER NOT NULL DEFAULT 0');
 }
 for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
   const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);

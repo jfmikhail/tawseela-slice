@@ -621,6 +621,11 @@ function bootstrap(user) {
     .all(courierId)
     .map((o) => getOrder(o.id));
 
+  const reviewQueue = db
+    .prepare(`SELECT * FROM orders WHERE status = 'pending_review' ORDER BY created_at ASC`)
+    .all()
+    .map((o) => getOrder(o.id));
+
   const supportQueue = db
     .prepare(`SELECT * FROM orders WHERE status = 'pending_support' ORDER BY delivered_at ASC`)
     .all()
@@ -700,6 +705,7 @@ function bootstrap(user) {
     available,
     courierOrders: withRatings(courierOrders, 'courier'),
     supportQueue,
+    reviewQueue,
     pendingReturns,
     openDisputes,
     liveOrders,
@@ -754,6 +760,48 @@ async function handleApi(req, res, url) {
     db.prepare(`UPDATE orders SET guaranteed = 1, insurance_cost = ? WHERE id = ?`).run(parts.total, id);
     logEvent(id, 'guarantee', 'merchant', `التاجر فعّل الضمان بتكلفة ${parts.total} ج`);
     return sendJson(res, 200, { ok: true, guaranteed: true, cost: parts.total, parts });
+  }
+
+  // ---- البند ٢٢: مراجعة الأدمن للأوردرات اللي قيمتها المعلنة أكبر من ١٠٠٠ ج
+  if (req.method === 'GET' && url.pathname === '/api/support/review') {
+    const queue = db
+      .prepare(`SELECT * FROM orders WHERE status = 'pending_review' ORDER BY created_at ASC`)
+      .all()
+      .map((o) => getOrder(o.id));
+    return sendJson(res, 200, { queue });
+  }
+
+  if (req.method === 'POST' && /^\/api\/support\/review\/\d+$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    const id = Number(url.pathname.split('/')[4]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    if (order.status !== 'pending_review') return sendJson(res, 409, { error: 'الأوردر مش في قائمة المراجعة' });
+    const b = await readBody(req);
+    const decision = String(b.decision || '').trim();
+    const reason = String(b.reason || '').trim();
+    const merchantUser = db.prepare(`SELECT user_id FROM merchants WHERE id = ?`).get(order.merchant_id);
+    if (decision === 'approve') {
+      db.prepare(`UPDATE orders SET status = 'published', review_reason = NULL, reviewed_by = ?, reviewed_at = ?, review_count = review_count + 1 WHERE id = ?`)
+        .run(me.id, nowIso(), id);
+      logEvent(id, 'review_approved', me.role === 'manager' ? 'manager' : 'support', `الأوردر ${order.number} اتقبل بعد المراجعة واتنشر للمندوبين`);
+      audit(me.role === 'manager' ? 'manager' : 'support', 'review_approved', 'order', id, JSON.stringify({ status: 'pending_review' }), JSON.stringify({ status: 'published' }), reason);
+      if (merchantUser) notifications.notify(merchantUser.user_id, id, 'news', 'الأوردر اتقبل', `أوردر ${order.number} عدّى المراجعة واتنشر للمندوبين.`);
+      for (const cu of db.prepare(`SELECT id FROM users WHERE role = 'courier' AND status = 'active'`).all()) {
+        notifications.notify(cu.id, id, 'news', 'أوردر جديد متاح', `أوردر ${order.number} على المسار — افتح تاب «متاحة».`);
+      }
+      return sendJson(res, 200, { ok: true, order: getOrder(id) });
+    }
+    if (decision === 'reject') {
+      if (!reason) return sendJson(res, 400, { error: 'لازم سبب الرفض عشان يتبعت للتاجر' });
+      db.prepare(`UPDATE orders SET status = 'review_rejected', review_reason = ?, reviewed_by = ?, reviewed_at = ?, review_count = review_count + 1 WHERE id = ?`)
+        .run(reason, me.id, nowIso(), id);
+      logEvent(id, 'review_rejected', me.role === 'manager' ? 'manager' : 'support', `الأوردر ${order.number} اترفض في المراجعة — ${reason}`);
+      audit(me.role === 'manager' ? 'manager' : 'support', 'review_rejected', 'order', id, JSON.stringify({ status: 'pending_review' }), JSON.stringify({ status: 'review_rejected', reason }), reason);
+      if (merchantUser) notifications.notify(merchantUser.user_id, id, 'news', 'الأوردر محتاج تعديل', `أوردر ${order.number} اترفض في المراجعة: ${reason}. عدّله وابعته تاني.`);
+      return sendJson(res, 200, { ok: true, order: getOrder(id) });
+    }
+    return sendJson(res, 400, { error: 'القرار لازم يكون approve أو reject' });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/notifications') {
@@ -1923,16 +1971,19 @@ async function handleApi(req, res, url) {
 
     const meOrder = auth.currentUser(req);
     const myM = (meOrder && meOrder.role === 'merchant' && auth.merchantOf(meOrder.id)) || null;
+    // البند ٢٢: أي أوردر بقيمة معلنة أكبر من ١٠٠٠ ج بيستنى تأكيد الأدمن قبل ما المندوبين يشوفوه
+    const declaredValue = b.declared_value ? Number(b.declared_value) : null;
+    const needsReview = declaredValue !== null && declaredValue > 1000;
     const cols = {
       number,
       merchant_id: myM ? myM.id : 1,
-      status: 'published',
+      status: needsReview ? 'pending_review' : 'published',
       shipment_type: b.shipment_type,
       custom_type: b.custom_type || null,
       size: b.size || null,
       weight_kg: b.weight_kg ? Number(b.weight_kg) : null,
       photo_count: Array.isArray(b.photos) ? b.photos.length : 0,
-      declared_value: b.declared_value ? Number(b.declared_value) : null,
+      declared_value: declaredValue,
       payment_status: b.payment_status,
       cod_amount: b.cod_amount ? Number(b.cod_amount) : 0,
       handling_tags: Array.isArray(b.handling_tags) ? b.handling_tags.join(',') : '',
@@ -1977,9 +2028,17 @@ async function handleApi(req, res, url) {
       db.prepare(`UPDATE discount_codes SET used = used + 1, updated_at = ? WHERE code = ?`).run(nowIso(), discount.code);
       logEvent(id, 'discount', 'merchant', `كود خصم ${discount.code} — خصم ${discount.discount} ج (الأجرة ${finalPrice} ج بدل ${price} ج)`);
     }
-    logEvent(id, 'created', 'merchant', `التاجر نشر الأوردر ${number} بسعر مقترح ${finalPrice} ج`);
-    for (const cu of db.prepare(`SELECT id FROM users WHERE role = 'courier' AND status = 'active'`).all()) {
-      notifications.notify(cu.id, id, 'news', 'أوردر جديد متاح', `أوردر ${number} على المسار — افتح تاب «متاحة».`);
+    if (needsReview) {
+      logEvent(id, 'review_pending', 'merchant', `الأوردر ${number} مستني مراجعة الأدمن — القيمة المعلنة ${declaredValue} ج أكبر من ١٠٠٠ ج`);
+      audit('merchant', 'review_submitted', 'order', id, null, JSON.stringify({ declared_value: declaredValue }), `أوردر ${number} دخل قائمة المراجعة`);
+      for (const ad of db.prepare(`SELECT id FROM users WHERE role IN ('support','manager') AND status = 'active'`).all()) {
+        notifications.notify(ad.id, id, 'news', 'أوردر محتاج مراجعة', `أوردر ${number} بقيمة معلنة ${declaredValue} ج — راجعه من تاب «مراجعة الأوردرات».`);
+      }
+    } else {
+      logEvent(id, 'created', 'merchant', `التاجر نشر الأوردر ${number} بسعر مقترح ${finalPrice} ج`);
+      for (const cu of db.prepare(`SELECT id FROM users WHERE role = 'courier' AND status = 'active'`).all()) {
+        notifications.notify(cu.id, id, 'news', 'أوردر جديد متاح', `أوردر ${number} على المسار — افتح تاب «متاحة».`);
+      }
     }
     return sendJson(res, 201, { order: getOrder(id) });
   }
@@ -1990,6 +2049,24 @@ async function handleApi(req, res, url) {
     const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
     if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
     const b = await readBody(req);
+
+    // البند ٢٢: التاجر يعدّل أوردر اترفض و يبعته للمراجعة تاني (بيدخل المراجعة مرة تانية حتى لو نزّل القيمة)
+    if (action === 'resubmit') {
+      const meR = auth.currentUser(req);
+      const myMR = (meR && meR.role === 'merchant' && auth.merchantOf(meR.id)) || null;
+      if (!myMR || myMR.id !== order.merchant_id) return sendJson(res, 403, { error: 'الأوردر ده مش بتاعك' });
+      if (order.status !== 'review_rejected') return sendJson(res, 409, { error: 'الأوردر مش محتاج تعديل دلوقتي' });
+      const newDeclared = b.declared_value !== undefined && b.declared_value !== null && String(b.declared_value).trim() !== '' ? Number(b.declared_value) : order.declared_value;
+      if (!Number.isFinite(newDeclared) || newDeclared < 0) return sendJson(res, 400, { error: 'القيمة المعلنة غير صحيحة' });
+      db.prepare(`UPDATE orders SET status = 'pending_review', review_reason = NULL, declared_value = ?, notes = COALESCE(?, notes), handling_note = COALESCE(?, handling_note) WHERE id = ?`)
+        .run(newDeclared, b.notes !== undefined ? String(b.notes) : null, b.handling_note !== undefined ? String(b.handling_note) : null, id);
+      logEvent(id, 'review_resubmitted', 'merchant', `التاجر عدّل الأوردر ${order.number} و بعته للمراجعة تاني (القيمة المعلنة ${newDeclared} ج)`);
+      audit('merchant', 'review_resubmitted', 'order', id, JSON.stringify({ declared_value: order.declared_value, status: order.status }), JSON.stringify({ declared_value: newDeclared, status: 'pending_review' }), '');
+      for (const ad of db.prepare(`SELECT id FROM users WHERE role IN ('support','manager') AND status = 'active'`).all()) {
+        notifications.notify(ad.id, id, 'news', 'أوردر محتاج مراجعة', `أوردر ${order.number} اتعدّل و رجع للمراجعة — القيمة المعلنة ${newDeclared} ج.`);
+      }
+      return sendJson(res, 200, { order: getOrder(id) });
+    }
 
     if (action === 'accept') {
       // قرار ٦٧: أول قبول يثبت السعر ويقفل الطلب — القبول المباشر مسموح طول ما الأوردر مفتوح للعروض

@@ -43,6 +43,8 @@ const ICON = {
 };
 
 const STATUS = {
+  pending_review: { label: 'قيد مراجعة الأدمن', cls: 'blue' },
+  review_rejected: { label: 'محتاج تعديل', cls: 'red' },
   published: { label: 'منشور', cls: 'gray' },
   offers: { label: 'له عروض', cls: 'blue' },
   assigned: { label: 'معيّن', cls: '' },
@@ -564,7 +566,7 @@ function countBy(kind) {
 function merchantList() {
   const orders = S.data.merchantOrders || [];
   const tab = S.merchant.listTab || 'active';
-  const ACTIVE = ['published', 'offers', 'assigned', 'on_way'];
+  const ACTIVE = ['pending_review', 'review_rejected', 'published', 'offers', 'assigned', 'on_way'];
   const inTab = (o) =>
     tab === 'active' ? ACTIVE.includes(o.status)
       : tab === 'done' ? o.status === 'completed'
@@ -584,6 +586,8 @@ function merchantList() {
     if (o.status === 'cancelled') return '<span class="status cancelled">ملغية</span>';
     if (o.status === 'returned') return '<span class="status returned">مرتجع</span>';
     if (o.status === 'disputed') return '<span class="status dispute">قيد نزاع</span>';
+    if (o.status === 'pending_review') return '<span class="status transit">قيد مراجعة الأدمن</span>';
+    if (o.status === 'review_rejected') return '<span class="status dispute">محتاج تعديل</span>';
     if (o.status === 'published') return '<span class="status draft">منشور</span>';
     if (o.status === 'pending_support') return '<span class="status transit">بانتظار الدعم</span>';
     return `<span class="status">${(STATUS[o.status] || {}).label || o.status}</span>`;
@@ -1125,8 +1129,40 @@ function showPickupCode(o) {
   return `<div class="card"><div class="section-heading">كود الاستلام — إديه للمندوب</div><div style="font-size:22px;font-weight:900;letter-spacing:4px;color:#0B1B3A" dir="ltr">${o.pickup_code}</div><button class="outline-button" style="margin-top:10px" data-open-codes="1">شاشة الكود والـQR</button></div>`;
 }
 
+function merchantReviewScreen(o) {
+  const rejected = o.status === 'review_rejected';
+  return `
+    <div class="card">
+      <div class="card-head"><b style="font-size:13px"><bdi dir="ltr">#${o.number}</bdi></b>${statusChip(o.status)}</div>
+      <p class="page-sub">${
+        rejected
+          ? 'الأوردر رجع لك من المراجعة. عدّل اللي اتطلب و ابعته تاني — بيرجع لقائمة المراجعة حتى لو نزّلت القيمة.'
+          : 'الأوردر مستني تأكيد الأدمن قبل ما المندوبين يشوفوه. القيمة المعلنة أكبر من ١٠٠٠ ج.'
+      }</p>
+      ${rejected && o.review_reason ? `<div class="kv"><span>سبب الرفض</span><b style="max-width:190px;text-align:left">${o.review_reason}</b></div>` : ''}
+      <div class="kv"><span>القيمة المعلنة</span><b>${money(o.declared_value || 0)}</b></div>
+      <div class="kv"><span>السعر المقترح</span><b>${money(o.suggested_price || 0)}</b></div>
+      <div class="kv"><span>من</span><b>${shortAddr(o.pickup_address)}</b></div>
+      <div class="kv"><span>إلى</span><b>${shortAddr(o.drop_address)}</b></div>
+    </div>
+    ${
+      rejected
+        ? `<div class="card">
+      <div class="section-heading">تعديل و إعادة إرسال</div>
+      <input class="input-control" id="rv-declared" type="number" inputmode="numeric" placeholder="القيمة المعلنة (جنيه)" value="${o.declared_value || ''}" />
+      <input class="input-control" id="rv-note" placeholder="ملاحظة للمراجعة (اختياري)" style="margin-top:8px" />
+      <button class="btn dark" style="width:100%;margin-top:10px" data-resubmit="${o.id}">ابعت للمراجعة تاني</button>
+    </div>`
+        : ''
+    }`;
+}
+
 function merchantDetail() {
   const pre = (S.data.merchantOrders || []).find((x) => x.id === S.merchant.orderId);
+  if (pre && ['pending_review', 'review_rejected'].includes(pre.status)) {
+    S._sid = '25';
+    return shell(merchantReviewScreen(pre), 'list');
+  }
   if (pre && ['published', 'offers'].includes(pre.status)) {
     S._sid = '23';
     return protoScreen('23', 'list');
@@ -3127,6 +3163,21 @@ function bindShared(root, role) {
   root.querySelectorAll('[data-open-codes]').forEach((n) =>
     n.addEventListener('click', () => { S.merchant.view = 'codes'; renderMerchant(); })
   );
+  root.querySelectorAll('[data-resubmit]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const id = Number(n.dataset.resubmit);
+      const declared = root.querySelector('#rv-declared');
+      const note = root.querySelector('#rv-note');
+      const out = await api(`/api/orders/${id}/resubmit`, {
+        declared_value: declared ? declared.value : undefined,
+        notes: note && note.value ? note.value : undefined,
+      });
+      if (out && out.error) { alert(out.error); return; }
+      await refresh();
+      S.merchant.view = 'detail';
+      renderMerchant();
+    })
+  );
   root.querySelectorAll('[data-goto]').forEach((n) =>
     n.addEventListener('click', async () => {
       const v = n.dataset.goto;
@@ -4127,6 +4178,7 @@ function renderSupport() {
   const tabs = `<div class="chip-grid" style="margin-bottom:6px">
       <button class="chip-btn ${supportTab === 'overview' ? 'on' : ''}" data-stab="overview">نظرة عامة</button>
       <button class="chip-btn ${supportTab === 'live' ? 'on' : ''}" data-stab="live">الطلبات الحية</button>
+      <button class="chip-btn ${supportTab === 'review' ? 'on' : ''}" data-stab="review">مراجعة الأوردرات</button>
       <button class="chip-btn ${supportTab === 'confirm' ? 'on' : ''}" data-stab="confirm">تأكيد التسليم</button>
       <button class="chip-btn ${supportTab === 'tickets' ? 'on' : ''}" data-stab="tickets">التذاكر</button>
       <button class="chip-btn ${supportTab === 'withdrawals' ? 'on' : ''}" data-stab="withdrawals">طلبات السحب</button>
@@ -4144,6 +4196,7 @@ function renderSupport() {
   if (supportOrder) return renderSupportOrder(root, tabs);
   if (supportTab === 'overview') return renderSupportOverview(root, tabs);
   if (supportTab === 'live') return renderSupportLive(root, tabs);
+  if (supportTab === 'review') return renderSupportReview(root, tabs);
   if (supportTab === 'tickets') return renderSupportTickets(root, tabs);
   if (supportTab === 'withdrawals') return renderSupportWithdrawals(root, tabs);
   if (supportTab === 'docs' && docsOpen) return renderSupportDocDetail(root, tabs);
@@ -4622,6 +4675,73 @@ function renderSupportTickets(root, tabs) {
       }
     })
   );
+}
+
+// البند ٢٢: قائمة مراجعة الأوردرات اللي قيمتها المعلنة أكبر من ١٠٠٠ ج
+function renderSupportReview(root, tabs) {
+  const q = (S.data && S.data.reviewQueue) || [];
+  const rows = q.length
+    ? q
+        .map(
+          (o) => `<div class="card">
+        <div class="card-head"><b style="font-size:13px"><bdi dir="ltr">#${o.number}</bdi></b><span class="chip blue">مستني مراجعة</span></div>
+        <div class="kv"><span>القيمة المعلنة</span><b>${money(o.declared_value || 0)}</b></div>
+        <div class="kv"><span>السعر المقترح</span><b>${money(o.suggested_price || 0)}</b></div>
+        <div class="kv"><span>الدفع عند الاستلام</span><b>${money(o.cod_amount || 0)}</b></div>
+        <div class="kv"><span>من</span><b>${shortAddr(o.pickup_address)}</b></div>
+        <div class="kv"><span>إلى</span><b>${shortAddr(o.drop_address)}</b></div>
+        <div class="kv"><span>النوع</span><b>${shortType(o)}</b></div>
+        <input class="input-control" id="rr-${o.id}" placeholder="سبب الرفض (مطلوب عند الرفض)" style="margin-top:8px" />
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="btn dark small" style="flex:1" data-review-ok="${o.id}">قبول ونشر</button>
+          <button class="btn ghost small" style="flex:1" data-review-no="${o.id}">رفض وإرجاع للتاجر</button>
+        </div>
+      </div>`
+        )
+        .join('')
+    : `<div class="empty">${ICON.empty}<div>مفيش أوردرات مستنية مراجعة.</div></div>`;
+
+  root.innerHTML = adminShell(
+    `<h2 class="page-title">مراجعة الأوردرات</h2>
+     <p class="page-sub">${q.length ? `${ar(q.length)} أوردر بقيمة معلنة أكبر من ١٠٠٠ ج · الأقدم أولًا` : 'مفيش أوردرات مستنية مراجعة'}</p>
+     ${rows}`,
+    tabs
+  );
+
+  root.querySelectorAll('[data-stab]').forEach((n) =>
+    n.addEventListener('click', () => {
+      supportTab = n.dataset.stab;
+      docsOpen = null;
+      disputeOpen = null;
+      supportOrder = null;
+      courierFile = null;
+      if (supportTab === 'docs') loadDocs();
+      else if (supportTab === 'finance') loadFinance();
+      else if (supportTab === 'reports') loadReports();
+      else if (supportTab === 'settings') loadPlatformSettings();
+      else if (supportTab === 'users') loadAdminUsers();
+      else if (supportTab === 'audit') loadAudit();
+      else renderSupport();
+    })
+  );
+
+  const decide = async (id, decision) => {
+    const box = root.querySelector(`#rr-${id}`);
+    const reason = box ? box.value.trim() : '';
+    if (decision === 'reject' && !reason) {
+      alert('اكتب سبب الرفض الأول — بيروح للتاجر مع الأوردر.');
+      return;
+    }
+    const out = await api(`/api/support/review/${id}`, { decision, reason });
+    if (out && out.error) {
+      alert(out.error);
+      return;
+    }
+    await refresh();
+    renderSupport();
+  };
+  root.querySelectorAll('[data-review-ok]').forEach((n) => n.addEventListener('click', () => decide(n.dataset.reviewOk, 'approve')));
+  root.querySelectorAll('[data-review-no]').forEach((n) => n.addEventListener('click', () => decide(n.dataset.reviewNo, 'reject')));
 }
 
 function renderSupportLive(root, tabs) {
