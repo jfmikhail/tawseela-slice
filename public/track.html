@@ -5,40 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>تتبع الشحنة — توصيلة</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/proto.css" />
 <style>
   :root { --page:#fcf6ea; --card:#fff; --line:#eee6d9; --navy:#0b1b3a; --gold:#cb8e02; --muted:#778092; --green:#1f9d55; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--page); font-family:Cairo,"Segoe UI",Tahoma,sans-serif; color:var(--navy); padding:18px 14px 40px; }
-  .wrap { max-width:460px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
-  .brand { display:flex; align-items:center; gap:8px; font-weight:900; font-size:17px; }
+  body { margin:0; background:#eae5dc; font-family:Cairo,"Segoe UI",Tahoma,sans-serif; color:var(--navy); padding:16px 10px 32px; }
+  .wrap { max-width:420px; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
+  .brand { display:flex; align-items:center; gap:8px; font-weight:900; font-size:17px; padding:0 6px; }
   .brand svg { width:24px; height:24px; color:var(--gold); }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; box-shadow:0 3px 9px rgba(45,35,15,.06); }
-  h1 { font-size:18px; margin:0 0 4px; }
-  .sub { font-size:11.5px; color:var(--muted); margin:0; line-height:1.8; }
-  .kv { display:flex; justify-content:space-between; gap:10px; padding:6px 0; font-size:12.5px; }
-  .kv + .kv { border-top:1px dashed #f0e9dd; }
-  .kv span { color:var(--muted); font-weight:700; }
-  .kv b { font-weight:900; }
-  .chip { display:inline-flex; padding:3px 10px; border-radius:999px; background:#f3ebd5; color:#8a7434; font-size:10.5px; font-weight:800; }
-  .chip.green { background:#e8f6ec; color:var(--green); }
-  .code { font-size:24px; font-weight:900; letter-spacing:6px; direction:ltr; text-align:center; padding:10px; background:#f3ebd5; border-radius:12px; border:1px dashed #e3cf9f; }
-  .tl { display:flex; flex-direction:column; gap:9px; }
-  .tl .row { display:flex; gap:8px; font-size:11.5px; line-height:1.7; }
-  .dot { width:8px; height:8px; border-radius:50%; background:var(--gold); margin-top:6px; flex:none; }
-  .actions { display:flex; gap:8px; }
-  a.btn { flex:1; text-align:center; text-decoration:none; padding:10px; border-radius:12px; font-weight:900; font-size:12px; background:var(--gold); color:#fff; }
-  a.btn.ghost { background:#fffdf8; color:var(--navy); border:1px solid var(--line); }
-  .note { font-size:10.5px; color:#8a7434; background:#f3ebd5; border-radius:10px; padding:8px 10px; line-height:1.8; }
-  .stars { display:flex; gap:6px; direction:ltr; justify-content:flex-start; margin:6px 0; }
-  .star { background:none; border:0; font-size:26px; line-height:1; color:#e3d9c4; cursor:pointer; padding:0 2px; }
-  .star.on { color:var(--gold); }
-  .tags { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
-  .tag { background:#fffdf8; border:1px solid var(--line); color:var(--navy); font-size:10.5px; font-weight:800; padding:4px 10px; border-radius:999px; cursor:pointer; font-family:inherit; }
-  .tag.on { background:var(--gold); border-color:var(--gold); color:#fff; }
-  textarea { width:100%; font-family:inherit; font-size:12px; padding:8px; border:1px solid var(--line); border-radius:10px; resize:vertical; min-height:56px; }
-  .send { width:100%; margin-top:8px; padding:10px; border:0; border-radius:12px; background:var(--gold); color:#fff; font-weight:900; font-size:12px; font-family:inherit; cursor:pointer; }
-  .hint { font-size:10.5px; color:var(--muted); font-weight:700; line-height:1.7; display:block; margin-top:6px; }
-  .done { font-size:11.5px; color:var(--green); font-weight:800; }
+  .note { font-size:10.5px; color:#8a7434; background:#f3ebd5; border-radius:10px; padding:8px 10px; line-height:1.8; margin:0 6px; }
+  .msg { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; font-size:12px; }
+  .tw-frame { background:var(--page); border-radius:20px; overflow:hidden; box-shadow:0 6px 18px rgba(45,35,15,.10); }
+  .tw-frame .content { min-height:0; }
+  .tw-head { padding:14px 16px 4px; text-align:center; }
+  .tw-ref { font-size:11px; color:#8a7434; letter-spacing:.4px; }
+  .tw-title { font-size:17px; font-weight:900; color:var(--navy); margin-top:2px; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .tw-ok { width:12px; height:12px; border-radius:50%; background:#12a150; display:inline-block; }
+  .pb-rating-row .stars { cursor:pointer; }
+  .pb-tag { cursor:pointer; }
+  .pb-tag.on { background:#cb8e02; color:#fff; border-color:#cb8e02; }
+  .comment-field { width:100%; }
 </style>
 </head>
 <body>
@@ -47,138 +33,247 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="M3 7v10l9 5 9-5V7M12 12v10"/><path d="M9 5.5 18 10"/></svg>
     <span>توصيلة</span>
   </div>
-  <div id="app"><div class="card"><p class="sub">بنجهّز بيانات الشحنة…</p></div></div>
+  <div id="app"><div class="msg">بنجهّز بيانات الشحنة…</div></div>
   <div class="note">الصفحة دي بتتفتح من غير تحميل تطبيق. الموقع بيتشارك أثناء الرحلة بس.</div>
 </div>
 <script src="/vendor/qrcode.js"></script>
+<script src="/proto-screens.js"></script>
 <script>
 const token = location.pathname.split('/').pop();
-const STATUS = { published:'منشور', offers:'له عروض', assigned:'معيّن', on_way:'في الطريق', pending_support:'بانتظار تأكيد الدعم', completed:'مكتمل' };
+const STATUS = { published:'منشور', offers:'له عروض', assigned:'معيّن', on_way:'في الطريق', pending_support:'بانتظار تأكيد الدعم', completed:'مكتمل', returning:'إرجاع معلّق', returned:'مرتجع' };
+const SUPPORT_PHONE = '01000000001';
 const TAGS = {
   courier: ['في الميعاد','تعامل محترم','الطرد سليم','تواصل ممتاز'],
   merchant: ['تغليف كويس','وصف مطابق','تجهيز سريع','تعامل محترم'],
 };
-const ar = v => String(v).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
-const money = v => ar(Number(v).toLocaleString('en-US')) + ' ج';
+const ar = v => String(v == null ? '' : v).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
+const arNum = v => ar(String(v)).replace('.', '٫');
+const money = v => ar(Number(v || 0).toLocaleString('en-US')) + ' جنيه';
 const time = iso => new Date(iso).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});
 const draft = { courier: { stars: 0, tags: [] }, merchant: { stars: 0, tags: [] } };
 let DATA = null;
 
-function ratingBlock(to, label, existing) {
-  if (existing) {
-    return `<div class="card">
-      <div class="kv"><span>تقييمك لـ${label}</span><b dir="ltr">${existing.stars} ★</b></div>
-      <p class="sub">شكرًا — تقييمك اتسجل.</p>
-    </div>`;
-  }
-  return `<div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center">
-      <b style="font-size:13px">قيّم ${label}</b><span class="chip">نافذة ٣ أيام</span>
-    </div>
-    <div class="stars" id="stars-${to}">${[1,2,3,4,5].map(i => `<button class="star" data-to="${to}" data-star="${i}">★</button>`).join('')}</div>
-    <div class="tags" id="tags-${to}">${TAGS[to].map(t => `<button class="tag" data-to="${to}" data-tag="${t}">${t}</button>`).join('')}</div>
-    <textarea id="comment-${to}" placeholder="تعليق (اختياري)"></textarea>
-    <button class="send" data-send="${to}">ابعت التقييم</button>
-    <span class="hint">النجوم إلزامية — الوسوم والتعليق اختياريين.</span>
-  </div>`;
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;' }[c])); }
+function wa(phone) { return 'https://wa.me/' + String(phone || '').replace(/[^0-9]/g, '').replace(/^0/, '20'); }
+function frame(sid, body) {
+  return '<div class="tw-s' + sid + ' tw-frame">' + body + '</div>';
+}
+function q(root, sel) { return root.querySelector(sel); }
+function qa(root, sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }
+function set(root, sel, html) { const e = q(root, sel); if (e) e.innerHTML = html; return e; }
+
+function paintStars(row, n) {
+  qa(row, '.star').forEach((s, i) => { s.classList.toggle('filled', i < n); s.textContent = i < n ? '★' : '☆'; });
 }
 
 function render() {
-  const d = DATA, o = d.order, c = d.courier;
+  const d = DATA, o = d.order, c = d.courier, st = d.rating_state || {};
   const done = o.status === 'completed';
-  const st = d.rating_state || {};
-  const courierRating = d.rating && d.rating.count ? `<span dir="ltr">${d.rating.avg} ★</span> <span style="color:var(--muted);font-size:10.5px">(${ar(d.rating.count)} تقييم)</span>` : 'لسه مفيش تقييمات';
-  document.getElementById('app').innerHTML = `
-    <div class="card">
-      <h1>${o.number}</h1>
-      <p class="sub">${o.shipment_type} · ${o.drop_address}</p>
-      <div style="margin-top:8px"><span class="chip ${done ? 'green' : ''}">${STATUS[o.status] || o.status}</span></div>
-      <div class="kv" style="margin-top:8px"><span>الأجرة</span><b>${money(o.price)}</b></div>
-      <div class="kv"><span>المطلوب عند الاستلام</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
-    </div>
-    ${c ? `<div class="card">
-      <div class="kv"><span>المندوب</span><b>${c.name}</b></div>
-      ${done ? `<div class="kv"><span>تقييمه</span><b>${courierRating}</b></div>` : ''}
-      <div class="actions" style="margin-top:10px">
-        <a class="btn" href="tel:${c.phone}">اتصل بالمندوب</a>
-        <a class="btn ghost" href="https://wa.me/2${c.phone.replace(/^0/,'')}">واتساب</a>
-      </div>
-    </div>` : ''}
-    <div class="card">
-      <div class="kv"><span>كود التسليم</span><b style="letter-spacing:3px" dir="ltr">${o.delivery_code}</b></div>
-      <div class="qr-wrap" id="qrWrap"></div>
-      <p class="sub">${done ? 'التسليم تم — الكود بيفضل معروض على الصفحة (قرار ٨٣).' : 'ادّي الكود للمندوب وقت التسليم لو احتاجه، أو خليه يمسح الـQR.'}</p>
-    </div>
-    <div class="card">
-      <div class="tl">${d.events.map(e => `<div class="row"><span class="dot"></span><div><b>${e.text}</b><div class="sub">${time(e.at)}</div></div></div>`).join('')}</div>
-    </div>
-    ${done && st.window_open ? ratingBlock('courier', 'المندوب', st.mine) : ''}
-    ${done && st.window_open ? ratingBlock('merchant', 'التاجر', st.mine_merchant) : ''}
-    ${done && !st.window_open ? `<div class="card"><p class="sub">نافذة التقييم (٣ أيام من التسليم) قفلت.</p></div>` : ''}
-  `;
-  document.querySelectorAll('[data-star]').forEach(b => b.addEventListener('click', () => {
-    const to = b.dataset.to;
-    draft[to].stars = Number(b.dataset.star);
-    document.querySelectorAll(`#stars-${to} .star`).forEach(s => s.classList.toggle('on', Number(s.dataset.star) <= draft[to].stars));
-  }));
-  document.querySelectorAll('[data-tag]').forEach(b => b.addEventListener('click', () => {
-    const to = b.dataset.to, t = b.dataset.tag;
-    const i = draft[to].tags.indexOf(t);
-    if (i >= 0) draft[to].tags.splice(i, 1); else draft[to].tags.push(t);
-    b.classList.toggle('on');
-  }));
-  document.querySelectorAll('[data-send]').forEach(b => b.addEventListener('click', async () => {
-    const to = b.dataset.send;
-    if (!draft[to].stars) return alert('اختار عدد النجوم الأول');
-    b.disabled = true;
-    const comment = (document.getElementById('comment-' + to) || {}).value || '';
+  const app = document.getElementById('app');
+  let sid = '46';
+  if (o.status === 'pending_support') sid = '47';
+  else if (done) sid = '48';
+  const body = (window.PB_BODY && PB_BODY[sid]) ? PB_BODY[sid] : '';
+  if (!body) { app.innerHTML = '<div class="msg">مفيش بيانات للعرض.</div>'; return; }
+  const TITLES = { '46':'المندوب في الطريق', '47':'مشكلة في التسليم', '48':'تم التسليم' };
+  const head = '<div class="tw-head"><div class="tw-ref"><bdi dir="ltr">' + esc(o.number) + '</bdi></div>' +
+    '<div class="tw-title">' + TITLES[sid] + (sid === '48' ? '<span class="tw-ok"></span>' : '') + '</div></div>';
+  app.innerHTML = frame(sid, head + body);
+  const root = app.querySelector('.tw-s' + sid);
+  if (sid === '46') bind46(root, d);
+  else if (sid === '47') bind47(root, d);
+  else bind48(root, d);
+}
+
+function bind46(root, d) {
+  const o = d.order, c = d.courier;
+  const banner = q(root, '.banner-text');
+  if (banner) {
+    banner.textContent = o.status === 'on_way' ? 'المندوب قرب يوصل'
+      : o.status === 'assigned' ? 'المندوب استلم الأوردر وجاي'
+      : o.status === 'returning' ? 'الأوردر في طريق الرجوع للتاجر'
+      : 'الأوردر بيتجهّز';
+  }
+  set(root, '.courier-name', esc(c ? c.name : 'لسه ما اتعيّنش مندوب'));
+  const veh = q(root, '.vehicle-value');
+  if (veh) veh.textContent = c && c.vehicle ? c.vehicle : '—';
+  const links = qa(root, '.contact-button');
+  const phones = [c && c.phone, c && c.phone, o.merchant_phone, o.merchant_phone];
+  links.forEach((a, i) => {
+    const p = phones[i];
+    if (!p) { a.style.display = 'none'; return; }
+    a.href = (i % 2 === 0) ? wa(p) : 'tel:' + p;
+  });
+  const digitRow = q(root, '.delivery-digits');
+  if (digitRow) digitRow.style.direction = 'ltr';
+  const digits = qa(root, '.digit');
+  const code = String(o.delivery_code || '');
+  digits.forEach((s, i) => { s.textContent = code[i] ? ar(code[i]) : '—'; });
+  const qrTile = q(root, '.qr-tile');
+  if (qrTile && typeof qrcode === 'function' && code) {
     try {
-      const r = await fetch('/api/track/' + token + '/rating', {
+      const qr = qrcode(0, 'M');
+      qr.addData(code);
+      qr.make();
+      qrTile.innerHTML = qr.createSvgTag({ cellSize: 3, margin: 1, scalable: true });
+    } catch (e) {}
+  }
+  qa(root, '.info-row').forEach(row => {
+    const label = ((q(row, '.info-label') || {}).textContent || '').trim();
+    const val = q(row, '.info-value');
+    if (!val) return;
+    if (label.indexOf('الاستلام') >= 0 && label.indexOf('المبلغ') < 0) val.textContent = esc(o.pickup_address || '—');
+    else if (label.indexOf('التسليم') >= 0) val.textContent = esc(o.drop_address || '—');
+    else if (label.indexOf('المبلغ') >= 0) val.innerHTML = o.cod_amount ? money(o.cod_amount) : 'صفر';
+    else if (label.indexOf('أجرة') >= 0) val.innerHTML = money(o.price);
+    else if (label.indexOf('الحالة') >= 0) val.textContent = STATUS[o.status] || o.status;
+  });
+  paintSteps(root, d);
+}
+
+function paintSteps(root, d) {
+  const o = d.order;
+  const steps = qa(root, '.step');
+  if (!steps.length) return;
+  const failed = o.status === 'pending_support';
+  const idx = o.status === 'completed' ? 4 : (o.status === 'on_way' || failed) ? 2 : o.status === 'assigned' ? 1 : 0;
+  steps.forEach((s, i) => {
+    const m = q(s, '.marker');
+    s.classList.remove('current', 'done', 'current-red');
+    if (m) m.classList.remove('done', 'current', 'pending', 'current-red');
+    if (i < idx) { s.classList.add('done'); if (m) m.classList.add('done'); }
+    else if (i === idx) {
+      const cls = failed ? 'current-red' : 'current';
+      s.classList.add(cls);
+      if (m) m.classList.add(cls);
+    } else if (m) m.classList.add('pending');
+  });
+}
+
+function bind47(root, d) {
+  const o = d.order, c = d.courier;
+  qa(root, '.info-row').forEach(row => {
+    const label = ((q(row, '.info-label') || {}).textContent || '').trim();
+    const val = q(row, '.info-value');
+    if (!val) return;
+    if (label.indexOf('كود') >= 0) val.innerHTML = '<bdi dir="ltr">' + ar(o.delivery_code || '') + '</bdi> <span class="info-note">بيتستخدم لو التسليم تم</span>';
+    else if (label.indexOf('المندوب') >= 0) val.innerHTML = esc(c ? c.name : '—') + (c && c.vehicle ? ' <span class="info-note">' + esc(c.vehicle) + '</span>' : '');
+    else if (label.indexOf('الاستلام') >= 0) val.textContent = esc(o.pickup_address || '—');
+    else if (label.indexOf('التسليم') >= 0) val.textContent = esc(o.drop_address || '—');
+  });
+  const btn = q(root, '.primary-button');
+  if (btn) btn.addEventListener('click', () => { window.location.href = 'tel:' + SUPPORT_PHONE; });
+  paintSteps(root, d);
+}
+
+function bind48(root, d) {
+  const o = d.order, c = d.courier, st = d.rating_state || {};
+  qa(root, '.info-row').forEach(row => {
+    const label = ((q(row, '.info-label') || {}).textContent || '').trim();
+    const val = q(row, '.info-value');
+    if (!val) return;
+    if (label.indexOf('التاجر') >= 0) val.textContent = esc(o.merchant || '—');
+    else if (label.indexOf('وقت') >= 0) {
+      const del = (d.events || []).filter(e => /تسليم|delivered/.test(e.type || '') || /اتسلّم|تم التسليم/.test(e.text || '')).pop();
+      val.innerHTML = '<bdi dir="ltr">' + time(del ? del.at : new Date().toISOString()) + '</bdi>';
+    } else if (label.indexOf('الأصناف') >= 0) {
+      const lab = q(row, '.info-label');
+      if (lab) lab.textContent = 'نوع الشحنة';
+      val.textContent = esc(o.shipment_type || 'شحنة');
+    }
+  });
+  const amt = qa(root, '.amount-value');
+  const total = Number(o.price || 0) + Number(o.cod_amount || 0);
+  if (amt[0]) amt[0].innerHTML = money(o.price);
+  if (amt[1]) amt[1].innerHTML = o.cod_amount ? money(o.cod_amount) : 'صفر';
+  if (amt[2]) amt[2].innerHTML = money(total);
+  const paid = q(root, '.paid-strip');
+  if (paid && !Number(o.cod_amount)) paid.style.display = 'none';
+  const ratingCard = q(root, '.rating-card');
+  if (!ratingCard) return;
+  if (!st.window_open) {
+    ratingCard.innerHTML = '<div class="rating-title">قيّم تجربتك</div><div class="rating-note">نافذة التقييم (٣ أيام من التسليم) قفلت.</div>';
+    return;
+  }
+  const already = { courier: st.mine || null, merchant: st.mine_merchant || null };
+  if (st.mine && st.mine_merchant) {
+    ratingCard.innerHTML = '<div class="rating-title">قيّم تجربتك</div>' +
+      '<div class="rating-note">شكرًا — تقييمك اتسجل. المندوب ' + ar(st.mine.stars) + ' ★ والتاجر ' + ar(st.mine_merchant.stars) + ' ★</div>';
+    return;
+  }
+  const rows = qa(ratingCard, '.rating-row');
+  const map = ['courier', 'merchant'];
+  rows.forEach((row, i) => {
+    const to = map[i];
+    const person = q(row, '.rating-person');
+    if (person) person.textContent = to === 'courier' ? (c ? c.name : 'المندوب') : (o.merchant || 'التاجر');
+    if (already[to]) {
+      draft[to].stars = already[to].stars;
+      paintStars(row, already[to].stars);
+      row.classList.add('pb-done');
+      return;
+    }
+    paintStars(row, 0);
+    qa(row, '.star').forEach((s, si) => s.addEventListener('click', () => {
+      draft[to].stars = si + 1;
+      paintStars(row, si + 1);
+    }));
+  });
+  const groups = qa(ratingCard, '.tag-group');
+  groups.forEach((g, i) => {
+    const to = map[i];
+    if (already[to]) {
+      qa(g, '.tag').forEach(t => {
+        const label = (t.textContent || '').trim();
+        if ((already[to].tags || []).indexOf(label) >= 0) { draft[to].tags.push(label); t.classList.add('pb-tag', 'on'); }
+      });
+      return;
+    }
+    qa(g, '.tag').forEach(t => {
+      t.classList.add('pb-tag');
+      t.classList.add('pb-tag');
+      t.addEventListener('click', () => {
+        const label = (t.textContent || '').trim();
+        const idx = draft[to].tags.indexOf(label);
+        if (idx >= 0) draft[to].tags.splice(idx, 1); else draft[to].tags.push(label);
+        t.classList.toggle('on');
+      });
+    });
+  });
+  const comment = q(ratingCard, '.comment-field');
+  if (comment) comment.removeAttribute('readonly');
+  const send = q(ratingCard, '.submit-rating');
+  if (send) send.addEventListener('click', async () => {
+    const jobs = [];
+    if (!draft.courier.stars && !draft.merchant.stars) return alert('اختار عدد النجوم الأول');
+    send.disabled = true;
+    for (const to of map) {
+      if (!draft[to].stars) continue;
+      jobs.push(fetch('/api/track/' + token + '/rating', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to, stars: draft[to].stars, tags: draft[to].tags, comment }),
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || 'حصل خطأ');
+        body: JSON.stringify({ to, stars: draft[to].stars, tags: draft[to].tags, comment: (comment && comment.value) || '' }),
+      }).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'حصل خطأ'); }));
+    }
+    try {
+      await Promise.all(jobs);
       await load();
     } catch (e) {
-      b.disabled = false;
+      send.disabled = false;
       alert(e.message);
     }
-  }));
-  (function fillQr() {
-    var wrap = document.getElementById('qrWrap');
-    if (!wrap || typeof qrcode !== 'function' || !o.delivery_code) return;
-    try {
-      var qr = qrcode(0, 'M');
-      qr.addData(String(o.delivery_code));
-      qr.make();
-      wrap.innerHTML = '<div class="qr-svg">' + qr.createSvgTag({ cellSize: 3, margin: 1, scalable: true }) + '</div>';
-    } catch (e) {}
-  })();
+  });
 }
 
 async function load() {
   const r = await fetch('/api/track/' + token);
   const d = await r.json();
-  if (d.error) { document.getElementById('app').innerHTML = '<div class="card"><p class="sub">' + d.error + '</p></div>'; return; }
+  if (d.error) { document.getElementById('app').innerHTML = '<div class="msg">' + esc(d.error) + '</div>'; return; }
   DATA = d;
   render();
 }
 
-load().catch(() => { document.getElementById('app').innerHTML = '<div class="card"><p class="sub">حصل خطأ في تحميل البيانات.</p></div>'; });
-</script>
-<script>
-  (function () {
-    var wrap = document.getElementById('qrWrap');
-    if (!wrap || typeof qrcode !== 'function' || !window.__deliveryCode) return;
-    try {
-      var qr = qrcode(0, 'M');
-      qr.addData(String(window.__deliveryCode));
-      qr.make();
-      wrap.innerHTML = '<div class="qr-svg">' + qr.createSvgTag({ cellSize: 3, margin: 1, scalable: true }) + '</div>';
-    } catch (e) {}
-  })();
+load().catch(() => { document.getElementById('app').innerHTML = '<div class="msg">حصل خطأ في تحميل البيانات.</div>'; });
 </script>
 </body>
 </html>

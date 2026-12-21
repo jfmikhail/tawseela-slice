@@ -1908,7 +1908,7 @@ function renderCourier() {
   else if (v === 'offers') html = courierOffers();
   else if (v === 'chat') html = chatScreen('courier');
   else if (v === 'wallet' && !(S.data && S.data.flags && S.data.flags.wallet_enabled)) html = accountScreen('courier');
-  else if (v === 'wallet') html = courierWallet();
+  else if (v === 'wallet') { S._sid = '15'; html = courierWallet(); }
   else if (v === 'account') { S._sid = '15'; html = protoScreen('15', 'account') || accountScreen('courier'); }
   else if (v === 'notifications') html = notificationsView('courier');
   else if (v === 'faq') html = staticPage('courier', 'faq');
@@ -3130,13 +3130,60 @@ function merchantWallet() {
   );
 }
 
+function wMoney(v) { return ar(Number(v || 0).toLocaleString('en-US')) + ' جنيه'; }
+
+function wTime(t) {
+  try { return new Date(t).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; }
+}
+
+function wRow(icon, title, detail, value, tone) {
+  return `<div class="data-row">
+      <span class="row-icon"><svg viewBox="0 0 24 24"><use href="#${icon}"></use></svg></span>
+      <div class="row-main"><div class="row-title">${title}</div>${detail ? `<div class="row-detail">${detail}</div>` : ''}</div>
+      <span class="wallet-value ${tone || ''}">${value}</span>
+    </div>`;
+}
+
 function courierWallet() {
   const w = S.data.wallet ? S.data.wallet.courier : null;
-  return courierShell(
-    `<h2 class="page-title">محفظتي</h2>
-     <p class="page-sub">الرصيد المحجوز بيرجعلك بعد تأكيد التسليم.</p>
-     ${walletBody(w)}`,
-    'account'
+  if (!w) return shell(`<h1 class="page-title">محفظتي</h1><div class="card rows-card"><div class="data-row"><div class="row-main"><div class="row-title">مفيش محفظة لسه</div></div></div></div>`, 'account', '15');
+  const cash = w.cash_collected;
+  const txs = (w.txs || []).slice(0, 8).map((t) =>
+    wRow(t.direction === 'in' ? 'check' : 'clock', t.note || (t.type === 'topup' ? 'شحن رصيد' : t.type === 'withdraw' ? 'طلب سحب' : t.type), wTime(t.created_at || t.at), `${t.direction === 'in' ? '+' : '−'}${wMoney(t.amount)}`, t.direction === 'in' ? 'in' : 'out')
+  ).join('');
+  const wds = (S.data.myWithdrawals || []).map((x) =>
+    wRow(x.status === 'approved' ? 'check' : x.status === 'rejected' ? 'info' : 'clock', wMoney(x.amount), x.status === 'approved' ? 'اتوافق' : x.status === 'rejected' ? 'اترفض' : 'بانتظار الدعم', x.status === 'approved' ? 'تم' : '—', x.status === 'approved' ? 'in' : '')
+  ).join('');
+  return shell(
+    `<h1 class="page-title">محفظتي</h1>
+     <div class="card wallet-hero">
+       <div class="wallet-label">الرصيد المتاح</div>
+       <div class="wallet-amount">${wMoney(w.balance)}</div>
+       <div class="wallet-note">الرصيد المحجوز بيرجعلك بعد تأكيد التسليم.</div>
+     </div>
+     <section class="section">
+       <h2 class="section-heading">الأرباح والتحصيل</h2>
+       <div class="card rows-card">
+         ${wRow('check', 'محجوز لضمانات شغّالة', 'بيرجع بعد التسليم', wMoney(w.locked))}
+         ${cash === undefined ? '' : wRow('store', 'كاش معاك من المستلم', 'كاش بره المحفظة، مش محسوب في الرصيد', wMoney(cash), 'cash')}
+       </div>
+     </section>
+     <section class="section">
+       <h2 class="section-heading">شحن وسحب</h2>
+       <div class="card rows-card wallet-actions">
+         <div class="wallet-field"><label>شحن (ج)</label><input id="topupAmt" class="pb-input" type="text" inputmode="decimal" placeholder="١٠٠" /></div>
+         <button class="btn small" id="topupGo">شحن الرصيد</button>
+         <div class="wallet-field"><label>سحب (ج)</label><input id="wdAmt" class="pb-input" type="text" inputmode="decimal" placeholder="٥٠" /></div>
+         <button class="btn ghost small" id="wdGo">طلب سحب</button>
+       </div>
+     </section>
+     ${wds ? `<section class="section"><h2 class="section-heading">طلبات السحب</h2><div class="card rows-card">${wds}</div></section>` : ''}
+     <section class="section">
+       <h2 class="section-heading">آخر الحركات</h2>
+       <div class="card rows-card">${txs || `<div class="data-row"><div class="row-main"><div class="row-title">مفيش حركات لسه</div></div></div>`}</div>
+     </section>`,
+    'account',
+    '15'
   );
 }
 

@@ -1032,15 +1032,16 @@ async function handleApi(req, res, url) {
     }
     // قرار ٨٣: كل دخول على صفحة التتبع بيتسجل في سجل تدقيق
     logEvent(order.id, 'track_view', 'recipient', 'فتح صفحة التتبع من رابط المستلم');
-    const courierRow = order.courier_id ? db.prepare(`SELECT id, name, phone FROM couriers WHERE id = ?`).get(order.courier_id) : null;
+    const courierRow = order.courier_id ? db.prepare(`SELECT id, name, phone, vehicle FROM couriers WHERE id = ?`).get(order.courier_id) : null;
     const courierRating = courierRow ? ratings.ratingFor('courier', courierRow.id) : { avg: null, count: 0 };
-    const courier = courierRow ? { name: courierRow.name, phone: courierRow.phone, rating: courierRating.avg, rating_count: courierRating.count } : null;
+    const courier = courierRow ? { name: courierRow.name, phone: courierRow.phone, vehicle: courierRow.vehicle, rating: courierRating.avg, rating_count: courierRating.count } : null;
     const events = db.prepare(`SELECT at, type, text FROM order_events WHERE order_id = ? ORDER BY id`).all(order.id);
     const lastLoc = db.prepare(`SELECT at, lat, lng FROM order_locations WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(order.id) || null;
     return sendJson(res, 200, {
       order: {
         number: order.number, status: order.status, shipment_type: order.shipment_type,
         drop_name: order.drop_name, drop_address: order.drop_address,
+        pickup_address: order.pickup_address, pickup_name: order.pickup_name,
         distance_km: order.distance_km, price: order.agreed_price || order.suggested_price,
         cod_amount: order.cod_amount, delivery_code: order.delivery_code,
         merchant: order.pickup_name, merchant_phone: order.pickup_phone,
