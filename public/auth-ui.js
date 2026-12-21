@@ -140,7 +140,8 @@ function bindProtoAuth(root) {
     if (!refresh) {
       var row = document.createElement('div');
       row.style.cssText = 'display:flex;gap:8px;justify-content:center;margin-top:14px';
-      row.innerHTML = '<button class="primary-button" id="aRefresh" type="button">تحديث الحالة</button><button class="primary-button" id="aLogout" type="button" style="background:#fff;color:#0B1B3A;border:1px solid #E6DCC8">تسجيل خروج</button>';
+      row.innerHTML = '<button id="aRefresh" type="button" style="flex:1;border:0;border-radius:14px;background:#CB8E02;color:#FFF9F1;font-family:inherit;font-weight:800;font-size:14px;padding:14px 10px">تحديث الحالة</button>' +
+        '<button id="aLogout" type="button" style="flex:1;border:1px solid #E6DCC8;border-radius:14px;background:#FFF9F1;color:#0B1B3A;font-family:inherit;font-weight:800;font-size:14px;padding:14px 10px">تسجيل خروج</button>';
       root.querySelector('.page-content').appendChild(row);
     }
   }
