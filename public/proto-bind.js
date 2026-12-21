@@ -783,10 +783,21 @@
       var chip = q(c, '.handling-chip');
       if (chip) {
         var tag = String(o.handling_tags || '').split(',')[0];
-        if (tag) chip.textContent = tag; else chip.style.display = 'none';
+        if (tag) {
+          chip.textContent = tag;
+          chip.style.setProperty('font-size', '8.4px', 'important');
+          chip.style.setProperty('font-weight', '400', 'important');
+        } else chip.style.display = 'none';
       }
       var note = q(c, '.parcel-note');
-      if (note) note.textContent = 'قابل للتفاوض';
+      if (note) {
+        note.textContent = 'قابل للتفاوض';
+        // نفس معاملة باقي ليبلات الكارت: صغير ووزن عادي
+        note.style.setProperty('font-size', '9px', 'important');
+        note.style.setProperty('font-weight', '400', 'important');
+        note.style.setProperty('line-height', '1.5', 'important');
+        note.style.setProperty('color', '#778092', 'important');
+      }
       var offerBtn = q(c, '.offer-button');
       if (offerBtn) offerBtn.setAttribute('data-open-c', o.id);
       var myBtn = q(c, '.my-offers-button');
@@ -795,18 +806,8 @@
         myBtn.innerHTML = 'عروضي (<span class="num" dir="ltr">' + ar(mine) + '</span>)';
         myBtn.setAttribute('data-open-c', o.id);
       }
-      var line = q(c, '.offers-line');
-      if (line) {
-        var days = 7;
-        if (o.created_at) {
-          var left = 7 - Math.floor((Date.now() - new Date(o.created_at).getTime()) / 86400000);
-          days = Math.max(0, left);
-        }
-        line.textContent = ar(o.offers_count || 0) + ' عروض · نافذة العروض: باقي ' + ar(days) + ' أيام';
-        line.style.setProperty('font-size', '11px', 'important');
-        line.style.setProperty('font-weight', '400', 'important');
-        line.style.setProperty('color', '#778092', 'important');
-      }
+      // سطر العروض اللي تحت الأزرار اتشال بالكامل — مش مجرد تصغير
+      qa(c, '.offers-line').forEach(function (el) { el.remove(); });
       c.setAttribute('data-open-c', o.id);
       wrap.appendChild(c);
     });
