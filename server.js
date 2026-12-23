@@ -595,6 +595,65 @@ function noCodeWatch() {
   return out;
 }
 
+// البند ٨٤: تسوية الضمان — بتفك الحجز وترجّع الباقي + ١٫٥٪ للمندوب، والـCOD للتاجر.
+// كانت مكتوبة جوه مسار «تأكيد الدعم» بس، فالأوردر المضمون اللي بيتقفل بكود التسليم كان بيسيب الحجز معلّق.
+// البنود ١١٨/١١٩/٢٣٧/٢٥٠: لما التسليم يفشل لسبب مش من المندوب، نص الأجرة بيبقى مستحق ليه على التاجر.
+// بنسجّله في محفظة المندوب كسطر مستحق (من غير ما نغيّر الرصيد — التحصيل بره التطبيق).
+function halfFareDue(order, why) {
+  if (!order || !order.courier_id) return null;
+  const fare = Number(order.agreed_price || order.suggested_price || 0);
+  if (!(fare > 0)) return null;
+  const amount = Math.round((fare / 2) * 100) / 100;
+  const cw = db.prepare(`SELECT * FROM wallets WHERE user_id = (SELECT user_id FROM couriers WHERE id = ?)`).get(order.courier_id);
+  if (!cw) return null;
+  const already = db
+    .prepare(`SELECT id FROM wallet_tx WHERE wallet_id = ? AND order_id = ? AND type = 'half_fare'`)
+    .get(cw.id, order.id);
+  if (already) return null;
+  db.prepare(`INSERT INTO wallet_tx (wallet_id, order_id, type, amount, direction, note, at) VALUES (?, ?, 'half_fare', ?, 'in', ?, ?)`)
+    .run(cw.id, order.id, amount, `نص الأجرة مستحق على التاجر — ${why}`, new Date().toISOString());
+  logEvent(order.id, 'half_fare_due', 'system', `نص الأجرة (${amount} ج) اتسجل مستحق للمندوب على التاجر — ${why}`);
+  notifications.notify(
+    notifications.courierUserId(order),
+    order.id,
+    'settlement',
+    'نص الأجرة مستحق لك',
+    `الأوردر ${order.number}: ${why} — نص الأجرة ${amount} ج مستحق على التاجر وبيتحصل بره التطبيق.`
+  );
+  notifications.notify(
+    notifications.merchantUserId(order),
+    order.id,
+    'settlement',
+    'نص أجرة مستحق للمندوب',
+    `الأوردر ${order.number}: ${why} — نص الأجرة ${amount} ج مستحق للمندوب عليك.`
+  );
+  return amount;
+}
+
+function settleGuarantee(order) {
+  if (!order || !order.guaranteed) return null;
+  const declared = Number(order.locked_amount || 0);
+  if (!(declared > 0)) return null;
+  const cod = Number(order.cod_amount || 0);
+  const cw = db.prepare(`SELECT * FROM wallets WHERE user_id = (SELECT user_id FROM couriers WHERE id = ?)`).get(order.courier_id);
+  const ownerM = db.prepare(`SELECT user_id FROM merchants WHERE id = ?`).get(order.merchant_id);
+  const mw = walletOf(ownerM ? ownerM.user_id : 1);
+  if (cw) {
+    db.prepare(`UPDATE wallets SET locked = locked - ? WHERE id = ?`).run(declared, cw.id);
+    const back = Math.round(((declared - cod) + declared * 0.015) * 100) / 100;
+    db.prepare(`UPDATE wallets SET balance = balance + ? WHERE id = ?`).run(back, cw.id);
+    tx(cw.id, order.id, 'release', Math.round((declared - cod) * 100) / 100, 'in', 'فرق الطرد بعد خصم COD');
+    tx(cw.id, order.id, 'insurance_share', Math.round(declared * 0.015 * 100) / 100, 'in', 'نسبة ١.٥٪ من الضمان');
+  }
+  if (mw) {
+    db.prepare(`UPDATE wallets SET balance = balance + ? WHERE id = ?`).run(cod, mw.id);
+    tx(mw.id, order.id, 'cod', cod, 'in', 'الباقي من COD من المبلغ المحجوز');
+  }
+  db.prepare(`UPDATE orders SET locked_amount = 0 WHERE id = ?`).run(order.id);
+  logEvent(order.id, 'guarantee_settled', 'system', 'تسوية الضمان: الحجز اتفك والباقي والنسبة اتحولوا للمندوب والـCOD للتاجر');
+  return true;
+}
+
 function bootstrap(user, courierPos) {
   // كل واحد بيشوف بياناته هو — مكنش كده، وكان التاني بيشوف أوردرات الأول
   const myMerchant = (user && user.role === 'merchant' && auth.merchantOf(user.id)) || db.prepare(`SELECT * FROM merchants WHERE id = 1`).get();
@@ -1171,6 +1230,10 @@ async function handleApi(req, res, url) {
     if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
     const nextStatus = decision === 'retry' ? 'on_way' : decision === 'return' ? 'returning' : 'cancelled';
     db.prepare(`UPDATE orders SET status = ? WHERE id = ?`).run(nextStatus, order.id);
+    // البنود ١١٨/١١٩/٢٣٧/٢٥٠: فشل التسليم مش من المندوب → نص الأجرة مستحق ليه على التاجر
+    if (decision === 'return' || decision === 'cancel') {
+      halfFareDue(order, 'التسليم فشل لسبب مش من المندوب');
+    }
     db.prepare(`UPDATE tickets SET status = 'resolved', decision = ?, note = ?, decided_by = ?, decided_at = ? WHERE id = ?`).run(
       decision,
       note,
@@ -1757,6 +1820,9 @@ async function handleApi(req, res, url) {
       }
       const label = { return: 'الطرد يرجع للتاجر', retry: 'محاولة توصيل تانية', complete: 'إغلاق كمكتمل', cancel: 'إلغاء الأوردر' }[next];
       logEvent(d.order_id, 'dispute_next', 'support', `قرار النزاع: ${label}`);
+      if ((next === 'return' || next === 'cancel') && loser !== 'courier') {
+        halfFareDue(order, 'قرار النزاع: ' + decision);
+      }
     }
     db.prepare(`UPDATE disputes SET status = 'resolved', decision = ?, loser = ?, resolved_at = ? WHERE id = ?`).run(
       decision,
@@ -2124,6 +2190,17 @@ async function handleApi(req, res, url) {
       if (order.status !== 'assigned') {
         return sendJson(res, 409, { error: 'الأوردر مش في مرحلة الاستلام' });
       }
+      // البند ٣٤٦: المضمون مايتستلمش غير لما رصيد المندوب يشيل القيمة
+      if (order.guaranteed) {
+        const need = Number(order.locked_amount || order.declared_value || 0);
+        const cw = db
+          .prepare(`SELECT balance, locked FROM wallets WHERE user_id = (SELECT user_id FROM couriers WHERE id = ?)`)
+          .get(order.courier_id);
+        const covered = Number(order.locked_amount || 0) > 0 || (cw && Number(cw.balance) >= need);
+        if (!covered) {
+          return sendJson(res, 402, { error: 'رصيدك مايشيلش قيمة الطرد المضمون — اشحن المحفظة قبل الاستلام' });
+        }
+      }
       if (String(b.code || '').trim() !== order.pickup_code) {
         return sendJson(res, 400, { error: 'كود الاستلام غلط' });
       }
@@ -2163,6 +2240,7 @@ async function handleApi(req, res, url) {
         `UPDATE orders SET status = 'completed', closed_at = ?, delivered_at = ?, signature = COALESCE(?, signature), photo_path = COALESCE(?, photo_path) WHERE id = ?`
       ).run(nowIso(), nowIso(), sig, photoPath, id);
       logEvent(id, 'completed', 'courier', 'التسليم اتأكد بكود التسليم — الأوردر اتقفل');
+      settleGuarantee(order);
       notifications.notify(
         notifications.merchantUserId(order), id, 'delivery', 'الأوردر اتسلم',
         `الأوردر ${order.number} اتسلم للعميل واتقفل بكود التسليم.`
@@ -2396,24 +2474,7 @@ async function handleApi(req, res, url) {
           'تأكيد تسليم بمكالمة للعميل — بدون كود'
         );
       }
-      if (order.guaranteed && Number(order.locked_amount || 0) > 0) {
-        const declared = Number(order.locked_amount || 0);
-        const cod = Number(order.cod_amount || 0);
-        const cw = db.prepare(`SELECT * FROM wallets WHERE user_id = (SELECT user_id FROM couriers WHERE id = ?)`).get(order.courier_id);
-        const ownerM = db.prepare(`SELECT user_id FROM merchants WHERE id = ?`).get(order.merchant_id);
-        const mw = walletOf(ownerM ? ownerM.user_id : 1);
-        if (cw) {
-          db.prepare(`UPDATE wallets SET locked = locked - ? WHERE id = ?`).run(declared, cw.id);
-          const back = Math.round(((declared - cod) + declared * 0.015) * 100) / 100;
-          db.prepare(`UPDATE wallets SET balance = balance + ? WHERE id = ?`).run(back, cw.id);
-          tx(cw.id, id, 'release', Math.round((declared - cod) * 100) / 100, 'in', 'فرق الطرد بعد خصم COD');
-          tx(cw.id, id, 'insurance_share', Math.round(declared * 0.015 * 100) / 100, 'in', 'نسبة ١.٥٪ من الضمان');
-        }
-        if (mw) {
-          db.prepare(`UPDATE wallets SET balance = balance + ? WHERE id = ?`).run(cod, mw.id);
-          tx(mw.id, id, 'cod', cod, 'in', 'الباقي من COD من المبلغ المحجوز');
-        }
-      }
+      settleGuarantee(order);
       logEvent(id, 'completed', 'support', 'الدعم أكد التسليم بمكالمة للعميل — الأوردر اتقفل');
       notifications.notify(
         notifications.merchantUserId(order),

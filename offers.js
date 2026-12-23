@@ -140,7 +140,18 @@ function lockGuarantee(order) {
   if (!cw) return;
   const amount = Number(order.declared_value || 0);
   if (cw.balance < amount) {
-    db.prepare(`UPDATE orders SET guaranteed = 0, insurance_cost = 0 WHERE id = ?`).run(order.id);
+    // بند ٣٤٦: مش بنلغي ضمان التاجر لما رصيد المندوب مايشيلش القيمة.
+    // بنسيب الحجز فاضي، والاستلام نفسه هو اللي بيتقفل لحد ما الرصيد يشيل القيمة.
+    db.prepare(`UPDATE orders SET locked_amount = 0 WHERE id = ?`).run(order.id);
+    if (notifications && order.courier_id) {
+      notifications.notify(
+        notifications.courierUserId(order),
+        order.id,
+        'trip',
+        'رصيدك مايشيلش قيمة الطرد المضمون',
+        `الأوردر ${order.number} مضمون بقيمة ${amount} ج — اشحن محفظتك قبل الاستلام.`
+      );
+    }
     return;
   }
   db.prepare(`UPDATE orders SET locked_amount = ? WHERE id = ?`).run(amount, order.id);
