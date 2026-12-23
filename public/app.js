@@ -126,6 +126,48 @@ function toast(msg, isErr) {
 }
 
 // بند ٢٥١/٢٥٣/٦٦: موقع المندوب بيتبعت مع كل تحديث عشان مسافة «منك للاستلام» والترتيب يبقوا حقيقيين
+// بند ٢٥٣/٣٠١: تثبيت القيم على كروت المندوب بعد أي رندر — مسافة «منك للاستلام» وسطر «اتلغى بواسطة»
+function fixCourierCards() {
+  try {
+    var all = [].concat((S.data && S.data.available) || [], (S.data && S.data.courierOrders) || []);
+    var byId = {};
+    all.forEach(function (o) { byId[String(o.id)] = o; });
+    // بنلاقي بانة المندوب «الطلبات المتاحة» ونظبط كروتها بالترتيب اللي اترسمت بيه
+    var panes = document.querySelectorAll('#stage .pane');
+    var pane = null;
+    for (var i = 0; i < panes.length; i++) {
+      if (/الطلبات المتاحة|الأوردرات المتاحة/.test(panes[i].textContent || '')) pane = panes[i];
+    }
+    if (!pane) return;
+    var avail = (S.data && S.data.available) || [];
+    var cards = [];
+    pane.querySelectorAll('.order-card').forEach(function (c, idx) {
+      var btn = c.querySelector('[data-open-c]');
+      var id = c.getAttribute('data-open-c') || (btn && btn.getAttribute('data-open-c'));
+      // مطابقة بالوصف اللي على الكارت (نفس اللي B['02'] بيرسمه) — الترتيب على الشاشة مش نفس ترتيب الـAPI
+      var desc = (c.querySelector('.order-number') ? c.querySelector('.order-number').textContent : '').trim();
+      var o = id ? byId[String(id)] : avail.filter(function (x) {
+        var d = String(x.notes || '').trim() || (String(x.shipment_type || 'شحنة') + ' · ' + String(x.size || 'وسط'));
+        return d === desc;
+      })[0] || avail[idx];
+      if (o) cards.push([o, c]);
+    });
+    cards.forEach(function (pair) {
+      var card = pair[1];
+      var o = pair[0];
+      var fromYou = o.courier_distance_km != null ? o.courier_distance_km : o.distance_from_you_km;
+      if (fromYou == null) return;
+      var meta = card.querySelectorAll('.meta-item .num');
+      if (meta[0]) {
+        meta[0].innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi>';
+        meta[0].setAttribute('title', 'المسافة منك لنقطة الاستلام');
+      }
+    });
+  } catch (e) {
+    /* التثبيت مش لازم يوقف الرندر */
+  }
+}
+
 function trackCourierPos() {
   if (S.courier && S.courier.posAsked) return;
   if (typeof navigator === 'undefined' || !navigator.geolocation) return;
@@ -151,6 +193,7 @@ async function refresh() {
   await loadSettings();
   await loadWallet();
   renderAll();
+  fixCourierCards();
   if (S.role === 'courier' || (S.data && S.data.courier && S.data.courier.id)) trackCourierPos();
 }
 
@@ -2265,6 +2308,12 @@ function tickCountdowns() {
   });
 }
 setInterval(tickCountdowns, 1000);
+// القيم بتتظبط بعد كل رندر وبعد أي تحديث موقع — المؤقت بيمسك أي رندر متأخر
+setInterval(function () {
+  try {
+    fixCourierCards();
+  } catch (e) {}
+}, 800);
 
 function courierOffers() {
   const list = (S.data && S.data.myOffers) || [];
@@ -4094,7 +4143,12 @@ function bindCourier(root) {
   root.querySelectorAll('[data-accept]').forEach((n) =>
     n.addEventListener('click', async () => {
       try {
-        await api(`/api/orders/${n.dataset.accept}/accept`, {});
+        // بند ٢٥١: موقع المندوب وقت القبول عشان ضلع المندوب←التاجر يتحسب صح
+        const pos = (S.courier && S.courier.pos) || {};
+        await api(`/api/orders/${n.dataset.accept}/accept`, {
+          lat: pos.lat != null ? pos.lat : null,
+          lng: pos.lng != null ? pos.lng : null,
+        });
         await refresh();
         S.courier.view = 'trip';
         renderCourier();
@@ -5570,6 +5624,20 @@ function renderSupportOrder(root, tabs) {
         <div class="card-head"><span class="card-title">الإجراء</span></div>
         ${o.status === 'pending_support' ? `<button class="btn dark small" data-confirm="${o.id}">اتأكد التسليم بمكالمة</button>` : '<span class="hint">التأكيد اليدوي بيظهر لما الأوردر يبقى «بانتظار الدعم».</span>'}
         <button class="btn ghost small" style="margin-top:6px" data-new-dispute="${o.id}">افتح نزاع على الأوردر</button>
+        ${
+          o.status === 'assigned'
+            ? `<div style="border-top:1px dashed #f0e9dd;margin-top:10px;padding-top:10px">
+                 <div class="card-label" style="margin-bottom:5px">إلغاء من الدعم (بند ١٩٧)</div>
+                 <div class="field"><input id="scReason" placeholder="سبب الإلغاء" /></div>
+                 <div class="field" style="margin-top:6px">
+                   <label>الطرف الغلطان (عليه رسوم ١٠ ج)</label>
+                   <select id="scFault"><option value="merchant">التاجر</option><option value="courier">المندوب</option></select>
+                 </div>
+                 <button class="btn small" style="margin-top:8px" id="supportCancel">إلغاء الأوردر — بدون تعويض للمندوب</button>
+                 <span class="hint">الإلغاء من الدعم متاح بعد قبول المندوب وقبل الاستلام بس.</span>
+               </div>`
+            : ''
+        }
       </div>
 
       <div class="card">
@@ -5612,6 +5680,23 @@ function renderSupportOrder(root, tabs) {
       }
     })
   );
+  const scBtn = root.querySelector('#supportCancel');
+  if (scBtn)
+    scBtn.addEventListener('click', async () => {
+      const reason = (root.querySelector('#scReason') || {}).value || '';
+      if (!reason.trim()) return toast('سبب الإلغاء إجباري', true);
+      const atFault = (root.querySelector('#scFault') || {}).value || 'merchant';
+      if (!confirm('إلغاء الأوردر من الدعم؟ الرسوم ١٠ ج هتتخصم من الطرف الغلطان.')) return;
+      try {
+        const r = await api(`/api/support/orders/${o.id}/cancel`, { reason, at_fault: atFault });
+        await refresh();
+        supportOrder = null;
+        renderSupport();
+        toast(r && r.fee && r.fee.charged ? 'اتلغى — واتخصم ١٠ ج من الطرف الغلطان' : 'اتلغى');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
   const up = root.querySelector('#uploadEvidence');
   if (up)
     up.addEventListener('click', async () => {
@@ -5818,6 +5903,7 @@ function renderCourierFile(root, tabs) {
       ${inner}
       <div class="chip-grid" style="margin:10px 0">
         <a class="chip-btn" href="/api/support/couriers/${f.courier.id}/finance.csv" download>تصدير ملف المندوب</a>
+        <button class="chip-btn" id="resetDevice">فكّ ربط الجهاز (بند ١٦٦)</button>
       </div>
       <div class="card">
         <div class="card-head"><span class="card-title">أوردراته</span><span class="chip">${ar(f.orders.length)}</span></div>
@@ -5842,6 +5928,17 @@ function renderCourierFile(root, tabs) {
     back.addEventListener('click', () => {
       courierFile = null;
       renderSupport();
+    });
+  const rd = root.querySelector('#resetDevice');
+  if (rd)
+    rd.addEventListener('click', async () => {
+      if (!confirm('فكّ ربط جهاز المندوب؟ هيقدر يدخل من جهاز جديد بعدها.')) return;
+      try {
+        await api(`/api/support/couriers/${f.courier.id}/reset-device`, {});
+        toast('اتفكّ ربط الجهاز — المندوب يقدر يدخل من جهاز جديد');
+      } catch (e) {
+        toast(e.message, true);
+      }
     });
 }
 

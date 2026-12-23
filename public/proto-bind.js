@@ -704,12 +704,21 @@
       var dr = q(c, '.address.dropoff');
       if (dr) dr.textContent = shortAddr(o.drop_address);
       var fromYou = o.courier_distance_km != null ? o.courier_distance_km : o.distance_from_you_km;
-      var meta = qa(c, '.trip-meta .meta-item');
+      var distBox = q(c, '.distance');
+      if (distBox && fromYou != null) {
+        distBox.innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi> كم';
+        distBox.setAttribute('title', 'المسافة منك لنقطة الاستلام');
+      }
+      var meta = qa(c, '.meta-item');
       if (meta[0] && fromYou != null) {
         var numEl = q(meta[0], '.num');
-        if (numEl) numEl.innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi> كم';
+        if (numEl) numEl.innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi>';
         meta[0].setAttribute('title', 'المسافة منك لنقطة الاستلام');
       }
+      // الترتيب بيتطبق على قائمة الأوردرات نفسها كمان (بند ٦٦)
+      var rt0 = qa(c, '.route-place');
+      if (rt0[0]) rt0[0].textContent = shortAddr(o.pickup_address);
+      if (rt0[1]) rt0[1].textContent = shortAddr(o.drop_address);
       // بند ٣٠١: مين اللي ألغى
       if (o.status === 'cancelled' && o.cancelled_by) {
         var cancelLine = document.createElement('div');
@@ -939,7 +948,15 @@
   };
 
   B['34'] = function (root) {
-    var list = (S.data && S.data.available) || [];
+    // بند ٦٦: ترتيب أولوية الظهور
+    var list = ((S.data && S.data.available) || []).slice().sort(function (a, b) {
+      var sa = Number(a.visibility_score);
+      var sb = Number(b.visibility_score);
+      if (isFinite(sa) && isFinite(sb) && sa !== sb) return sb - sa;
+      var da = a.courier_distance_km == null ? 1e9 : Number(a.courier_distance_km);
+      var db = b.courier_distance_km == null ? 1e9 : Number(b.courier_distance_km);
+      return da - db;
+    });
     var first = q(root, '.screen-body .order-card');
     var parent = first ? first.parentNode : null;
     var tpl = first ? first.cloneNode(true) : null;
@@ -956,7 +973,23 @@
     list.forEach(function (o) {
       var n = tpl.cloneNode(true);
       set(n, '.merchant-name', o.pickup_name || 'التاجر');
-      set(n, '.merchant-rating bdi', '<bdi><span dir="ltr">' + (o.merchant_rating ? ar(o.merchant_rating) : '—') + '</span></bdi>');
+      // بند ١٤٩: متوسط التقييم بنجمة واحدة ومن غير عدد التقييمات
+      var mAvg = o.merchant_rating && o.merchant_rating.avg ? Math.round(Number(o.merchant_rating.avg) * 10) / 10 : null;
+      var mRate = q(n, '.merchant-rating');
+      if (mRate) {
+        if (mAvg == null) {
+          mRate.style.setProperty('display', 'none', 'important');
+        } else {
+          mRate.style.removeProperty('display');
+          set(mRate, 'bdi', '<bdi><span dir="ltr">' + String(mAvg).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }) + ' ★</span></bdi>');
+        }
+      }
+      // بند ١٤: بادج «موثّق» حسب توثيق التاجر الحقيقي
+      var ver = q(n, '.verified-badge') || q(n, '.merchant-verified');
+      if (ver) {
+        if (o.merchant_verified === false) ver.style.setProperty('display', 'none', 'important');
+        else ver.style.removeProperty('display');
+      }
       set(n, '.shipment-type', o.shipment_type || '—');
       set(n, '.shipment-status', statusLabel(o.status));
       var parcel = qa(n, '.parcel-item');
@@ -965,7 +998,11 @@
       var places = qa(n, '.route-place');
       if (places[0]) places[0].textContent = shortAddr(o.pickup_address);
       if (places[1]) places[1].textContent = shortAddr(o.drop_address);
-      set(n, '.distance', '<bdi><span dir="ltr">' + ar(o.distance_km || 0) + '</span></bdi> كم');
+      // بند ٢٥٣: مسافة المندوب ← التاجر لما الموقع معروف
+      var fromYou34 = o.courier_distance_km != null ? o.courier_distance_km : o.distance_from_you_km;
+      var distEl = q(n, '.distance');
+      set(n, '.distance', '<bdi><span dir="ltr">' + ar(fromYou34 != null ? fromYou34 : o.distance_km || 0) + '</span></bdi> كم');
+      if (distEl && fromYou34 != null) distEl.setAttribute('title', 'المسافة منك لنقطة الاستلام');
       set(n, '.duration', '<bdi><span dir="ltr">' + ar(o.duration_min || 0) + '</span></bdi> دقيقة');
       var money = qa(n, '.money-value');
       if (money[0]) money[0].innerHTML = '<bdi><span dir="ltr">' + ar(o.suggested_price || 0) + '</span></bdi> جنيه';
@@ -1128,7 +1165,8 @@
       if (accept && theirs) accept.addEventListener('click', async function () {
         accept.disabled = true;
         try {
-          await api('/api/offers/' + theirs.id + '/accept', {});
+          var cpos = (S.courier && S.courier.pos) || {};
+          await api('/api/offers/' + theirs.id + '/accept', { lat: cpos.lat != null ? cpos.lat : null, lng: cpos.lng != null ? cpos.lng : null });
           await refresh();
           await loadOffers(o.id, 'courier');
           S.courier.view = 'accepted';
@@ -1284,7 +1322,20 @@
       var n = tpl.cloneNode(true);
       set(n, '.order-number', '<bdi><span dir="ltr">' + esc(o.number || '') + '</span></bdi>');
       var pill = q(n, '.status-pill');
-      if (pill) { pill.className = 'status-pill ' + (pillCls[o.status] || 'status-travel'); pill.textContent = statusLabel(o.status); }
+      if (pill) {
+        pill.className = 'status-pill ' + (pillCls[o.status] || 'status-travel');
+        var arLabels = { cancelled: 'ملغية', expired: 'منتهي', assigned: 'معيّن', on_way: 'في الطريق', completed: 'مكتمل', returned: 'مرتجع', returning: 'إرجاع معلّق', pending_support: 'بانتظار الدعم', disputed: 'قيد نزاع', published: 'منشور', offers: 'له عروض' };
+        var lbl = statusLabel(o.status);
+        pill.textContent = (!lbl || /^[a-z_]+$/.test(lbl)) ? (arLabels[o.status] || lbl || '—') : lbl;
+      }
+      // بند ٣٠١: «اتلغى بواسطة» على كارت الأوردر الملغي
+      if (o.status === 'cancelled') {
+        var whoLine = document.createElement('div');
+        whoLine.className = 'offers-line';
+        whoLine.style.setProperty('font-size', '11px', 'important');
+        whoLine.textContent = 'اتلغى بواسطة ' + ({ merchant: 'التاجر', courier: 'المندوب', support: 'الدعم', merchant_absent: 'المندوب (التاجر كان غايب)' }[o.cancelled_by] || '—');
+        n.appendChild(whoLine);
+      }
       var rt = qa(n, '.route-text');
       if (rt[0]) rt[0].textContent = shortAddr(o.pickup_address);
       if (rt[1]) rt[1].textContent = shortAddr(o.drop_address);

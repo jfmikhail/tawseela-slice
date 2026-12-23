@@ -341,6 +341,17 @@ async function handle(req, res, url, readBody, sendJson) {
     if (fresh.status !== 'pending') return sendJson(res, 409, { error: 'العرض مش مفتوح (اتقبل أو انتهت صلاحيته)' });
     const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(offer.order_id);
     if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    // بند ٢٥١: موقع المندوب وقت القبول لو اتبعت — بيستخدم في ضلع المندوب←التاجر
+    let accBody = {};
+    try {
+      accBody = (await readBody(req)) || {};
+    } catch (e) {
+      accBody = {};
+    }
+    const courierPos =
+      Number.isFinite(Number(accBody.lat)) && Number.isFinite(Number(accBody.lng)) && accBody.lat !== null && accBody.lng !== null
+        ? { lat: Number(accBody.lat), lng: Number(accBody.lng) }
+        : null;
 
     if (me.role === 'merchant' && offer.side === 'courier') {
       assignOrder(order, offer, offer.price);
@@ -359,7 +370,7 @@ async function handle(req, res, url, readBody, sendJson) {
       const c = auth.courierOf(me.id);
       if (!c || c.id !== offer.courier_id) return sendJson(res, 403, { error: 'العرض ده مش ليك' });
       assignOrder(order, offer, offer.price);
-      recordLeg1(order.id, null);
+      recordLeg1(order.id, courierPos);
       logEvent(order.id, 'assigned', 'courier', `المندوب قبل عرض التاجر ${offer.price} ج — الأوردر اتعيّن`);
       notifications.notify(
         notifications.merchantUserId(order),
