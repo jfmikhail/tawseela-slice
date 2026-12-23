@@ -26,6 +26,19 @@ const numOf = (sel, root) => {
   return Number(toLatin(el ? el.value : '0')) || 0;
 };
 const money = (v) => ar(Number(v).toLocaleString('en-US')) + ' ج';
+// بند ١٦٦: معرّف الجهاز الثابت — الحساب المندوب بيتربط بأول جهاز يدخل منه
+function twDeviceId() {
+  try {
+    let v = localStorage.getItem('tw_device_id');
+    if (!v) {
+      v = 'dev-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      localStorage.setItem('tw_device_id', v);
+    }
+    return v;
+  } catch (e) {
+    return 'dev-nostore';
+  }
+}
 const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '');
 
 const ICON = {
@@ -1234,6 +1247,7 @@ function merchantDetail() {
        </div>
        ${qrBox('امسح الـQR بدل ما تكتب الكود', o.return_code)}
        <span class="hint">ادّي الكود للمندوب لما يرجّع الطرد — الأوردر بيتقفل «مرتجع» بعد إدخال الكود (قرار ٤٨/١١٠).</span>
+       ${o.return_approved_at ? `<div class="chip green" style="margin-top:6px">وافقت على استلام المرتجع · ${timeOf(o.return_approved_at)}</div>` : `<button class="btn small" style="margin-top:8px" id="approveReturn">استلام المرتجع</button>`}
      </div>`
          : ''
      }
@@ -2118,6 +2132,25 @@ function shortType(o) {
   return t.length > 18 ? t.slice(0, 18) + '…' : t;
 }
 
+// بند ١٠٠/٢٠٣: بلوك غياب التاجر — عدّاد ١٠ دقايق، وبعدها إلغاء من غير تعويض
+function absentLeftSeconds(o) {
+  if (!o || !o.absent_at) return null;
+  const left = 10 * 60 - Math.floor((Date.now() - new Date(o.absent_at).getTime()) / 1000);
+  return Math.max(0, left);
+}
+function absentBlock(o) {
+  const left = absentLeftSeconds(o);
+  if (left === null) {
+    return `<button class="btn ghost small" style="width:100%" id="maStart">سجّل إن التاجر غايب — ابدأ عدّاد ١٠ دقايق</button>
+      <div class="notice" style="margin-top:6px">العدّاد بيبدأ من وصولك لنقطة الاستلام، وبنفسجل موقعك وقتها. بعد الـ١٠ دقايق تقدر تلغي من غير تعويض.</div>`;
+  }
+  const mm = String(Math.floor(left / 60)).padStart(2, '0');
+  const ss = String(left % 60).padStart(2, '0');
+  return `<div class="notice" id="maCount">التاجر غايب — فاضل <bdi><span dir="ltr" id="maClock">${mm}:${ss}</span></bdi> وبعدها تقدر تلغي من غير تعويض.</div>
+    <button class="btn small" style="width:100%;margin-top:6px" id="maCancel" ${left > 0 ? 'disabled' : ''}>إلغاء الأوردر — التاجر غايب</button>
+    <div class="hint" style="margin-top:5px">مسجل عندنا إنك وصلت ${timeOf(o.absent_at)}.</div>`;
+}
+
 function courierCard(o, withButton) {
   return `<div class="card tight">
     <div class="card-head">
@@ -2148,6 +2181,7 @@ function courierCard(o, withButton) {
     }
     ${(o.handling_tags || '').trim() ? `<div class="chips-inline">${String(o.handling_tags).split(',').filter(Boolean).map((t) => `<span class="chip warn">${t.trim()}</span>`).join('')}</div>` : ''}
     ${o.distance_from_you_km != null ? `<div class="kv"><span>منك</span><b>${ar(o.distance_from_you_km)} كم للاستلام</b></div>` : ''}
+    ${o.return_approved_at ? `<div class="kv"><span>التاجر وافق على استلام المرتجع</span><b>${timeOf(o.return_approved_at)}</b></div>` : ''}
     ${myOffersOn(o.id) ? `<button class="btn ghost small" style="margin-top:7px" data-myoffers="${o.id}">عروضي (${ar(myOffersOn(o.id))})</button>` : ''}
     ${withButton ? `<button class="btn" style="margin-top:9px" data-accept="${o.id}">قبول الأوردر بالسعر المقترح</button>` : ''}
   </div>`;
@@ -3545,6 +3579,10 @@ function courierTrip() {
        </div>
        <button class="btn" style="margin-top:10px" id="confirmPickup">تأكيد الاستلام</button>
        <div style="border-top:1px dashed #f0e9dd;margin-top:10px;padding-top:10px">
+         <div class="card-label" style="margin-bottom:5px">التاجر غايب؟ (بند ١٠٠/٢٠٣)</div>
+         ${absentBlock(o)}
+       </div>
+       <div style="border-top:1px dashed #f0e9dd;margin-top:10px;padding-top:10px">
          <div class="card-label" style="margin-bottom:5px">إلغاء بعد القبول (قرار ٩٩)</div>
          <button class="btn ghost small" style="width:100%" id="cCancelOpen">إلغاء الأوردر</button>
          <div id="cCancelBox" hidden style="margin-top:8px">
@@ -3689,6 +3727,7 @@ function courierReturn() {
   return courierShell(
     `<h2 class="page-title">إرجاع الطرد للتاجر</h2>
      <p class="page-sub">${o.number}</p>
+     ${o.return_approved_at ? `<div class="kv"><span>التاجر وافق على استلام المرتجع</span><b>${timeOf(o.return_approved_at)}</b></div>` : `<div class="notice">التاجر لسه ماوافقش على استلام المرتجع — كود الإرجاع بيوصلك بعد موافقته.</div>`}
      <div class="notice">الإرجاع بيقفل الأوردر «مرتجع» بعد ما التاجر يديك كود الإرجاع (قرار ٤٨/١١٠).</div>
      <div class="card">
        <div class="field">
@@ -4031,6 +4070,72 @@ function bindCourier(root) {
         toast(e.message, true);
       }
     });
+  const maStart = root.querySelector('#maStart');
+  if (maStart)
+    maStart.addEventListener('click', async () => {
+      const o = currentTrip();
+      const send = async (lat, lng) => {
+        try {
+          await api(`/api/orders/${o.id}/merchant-absent`, { lat, lng });
+          await refresh();
+          renderCourier();
+          toast('اتسجل — عدّاد ١٠ دقايق بدأ');
+        } catch (e) {
+          toast(e.message, true);
+        }
+      };
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => send(pos.coords.latitude, pos.coords.longitude),
+          () => send(o.pickup_lat, o.pickup_lng),
+          { timeout: 6000 }
+        );
+      } else {
+        send(o.pickup_lat, o.pickup_lng);
+      }
+    });
+  const maCancel = root.querySelector('#maCancel');
+  if (maCancel)
+    maCancel.addEventListener('click', async () => {
+      const o = currentTrip();
+      try {
+        await api(`/api/orders/${o.id}/merchant-absent/cancel`, {});
+        await refresh();
+        S.courier.view = 'available';
+        renderCourier();
+        toast('الأوردر اتلغى — التاجر كان غايب، بدون تعويض');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  if (root.querySelector('#maClock')) {
+    clearInterval(S.courier.absentTimer);
+    S.courier.absentTimer = setInterval(() => {
+      const o = currentTrip();
+      const clock = document.querySelector('#maClock');
+      const btn = document.querySelector('#maCancel');
+      if (!o || !clock) {
+        clearInterval(S.courier.absentTimer);
+        return;
+      }
+      const left = absentLeftSeconds(o);
+      clock.textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+      if (left <= 0 && btn && btn.disabled) btn.disabled = false;
+    }, 1000);
+  }
+  const arBtn = root.querySelector('#approveReturn');
+  if (arBtn)
+    arBtn.addEventListener('click', async () => {
+      const o = currentTrip() || (S.data.courierOrders || []).find((x) => x.status === 'returning') || S.merchantOrder;
+      try {
+        await api(`/api/orders/${o.id}/return/approve`, {});
+        await refresh();
+        render();
+        toast('وافقت على استلام المرتجع — المندوب هيدخل كود الإرجاع');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
   const cp = root.querySelector('#confirmPickup');
   if (cp)
     cp.addEventListener('click', async () => {
@@ -4337,7 +4442,7 @@ function renderSupportGate() {
     const err = root.querySelector('#sgErr');
     if (!phone || !pass) { err.innerHTML = '<div class="notice red">اكتب الموبايل وكلمة السر</div>'; return; }
     try {
-      const r = await api('/api/auth/login', { phone, password: pass });
+      const r = await api('/api/auth/login', { phone, password: pass, device_id: twDeviceId() });
       const u = r.user || {};
       if (!(u.role === 'support' || u.role === 'manager' || u.admin_role === 'support' || u.admin_role === 'manager')) {
         await api('/api/auth/logout', {}).catch(() => {});

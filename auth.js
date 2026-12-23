@@ -175,6 +175,17 @@ async function handle(req, res, url, readBody, sendJson) {
     if (!user || user.password_hash !== hash(String(b.password || ''))) {
       return sendJson(res, 401, { error: 'الرقم أو كلمة السر غلط' });
     }
+    // بند ١٦٦ (§٩): جهاز واحد لكل حساب مندوب — أول جهاز بيثبت الحساب عليه، وأي جهاز تاني بيترفض لحد ما الدعم يفكّ الربط
+    if (user.role === 'courier') {
+      const dev = String(b.device_id || '').trim();
+      if (!dev) return sendJson(res, 400, { error: 'لازم تدخل من تطبيق المندوب على جهازك' });
+      if (user.device_id && user.device_id !== dev) {
+        return sendJson(res, 403, { error: 'الحساب ده مربوط بجهاز تاني — كلّم الدعم يفكّ الربط قبل ما تدخل من جهاز جديد' });
+      }
+      if (!user.device_id) {
+        db.prepare(`UPDATE users SET device_id = ?, device_bound_at = ? WHERE id = ?`).run(dev, new Date().toISOString(), user.id);
+      }
+    }
     const token = createSession(user.id);
     res.setHeader('Set-Cookie', sessionCookie(token));
     return sendJson(res, 200, { ok: true, user: publicUser(user) });

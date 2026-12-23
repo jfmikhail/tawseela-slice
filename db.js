@@ -311,6 +311,13 @@ CREATE TABLE IF NOT EXISTS tickets (
   if (!cols.includes('reviewed_by')) db.exec('ALTER TABLE orders ADD COLUMN reviewed_by INTEGER');
   if (!cols.includes('reviewed_at')) db.exec('ALTER TABLE orders ADD COLUMN reviewed_at TEXT');
   if (!cols.includes('review_count')) db.exec('ALTER TABLE orders ADD COLUMN review_count INTEGER NOT NULL DEFAULT 0');
+  // بند ١٠٠/٢٠٣: غياب التاجر عند الاستلام — وقت تسجيل الغياب وموقع المندوب ساعتها
+  if (!cols.includes('absent_at')) db.exec('ALTER TABLE orders ADD COLUMN absent_at TEXT');
+  if (!cols.includes('absent_lat')) db.exec('ALTER TABLE orders ADD COLUMN absent_lat REAL');
+  if (!cols.includes('absent_lng')) db.exec('ALTER TABLE orders ADD COLUMN absent_lng REAL');
+  // بند ١١٦: موافقة التاجر على استلام المرتجع
+  if (!cols.includes('return_approved_at')) db.exec('ALTER TABLE orders ADD COLUMN return_approved_at TEXT');
+  if (!cols.includes('return_approved_by')) db.exec('ALTER TABLE orders ADD COLUMN return_approved_by INTEGER');
 }
 for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
   const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
@@ -325,6 +332,9 @@ for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
     ['penalty_type', 'TEXT'],
     ['penalty_reason', 'TEXT'],
     ['penalty_until', 'TEXT'],
+    // بند ١٦٦: جهاز واحد لكل حساب مندوب
+    ['device_id', 'TEXT'],
+    ['device_bound_at', 'TEXT'],
   ]) {
     if (!ucols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
   }

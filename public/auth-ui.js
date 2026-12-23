@@ -1,4 +1,17 @@
 'use strict';
+// بند ١٦٦: معرّف الجهاز الثابت (نفس المعرّف اللي app.js بيبعته)
+function twDeviceId() {
+  try {
+    let v = localStorage.getItem('tw_device_id');
+    if (!v) {
+      v = 'dev-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      localStorage.setItem('tw_device_id', v);
+    }
+    return v;
+  } catch (e) {
+    return 'dev-nostore';
+  }
+}
 /* توصيلة — واجهة الدخول والتسجيل والتوثيق (الشريحة ٢) */
 
 const AUTH = {
@@ -528,7 +541,7 @@ function bindAuth() {
     try {
       const phone = ((root.querySelector('#aPhone') || {}).value || AUTH.form.aPhone || '').trim();
       const password = (root.querySelector('#aPass') || {}).value || AUTH.form.aPass || '';
-      await api('/api/auth/login', { phone, password });
+      await api('/api/auth/login', { phone, password, device_id: twDeviceId() });
       await afterLogin();
     } catch (e) {
       toast(e.message, true);

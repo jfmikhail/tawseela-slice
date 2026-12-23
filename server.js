@@ -42,6 +42,8 @@ const MIME = {
 // أدوات
 // ---------------------------------------------------------------------------
 const nowIso = () => new Date().toISOString();
+// بند ١٠٠/٢٠٣: مدة انتظار المندوب عند التاجر الغايب
+const WAIT_MERCHANT_MS = 10 * 60 * 1000;
 
 function haversineKm(a, b) {
   const R = 6371;
@@ -1196,6 +1198,120 @@ async function handleApi(req, res, url) {
     if (String(b.code || '').trim() !== String(order.return_code)) return sendJson(res, 400, { error: 'كود الإرجاع غلط' });
     db.prepare(`UPDATE orders SET status = 'returned', closed_at = ? WHERE id = ?`).run(nowIso(), id);
     logEvent(id, 'returned', 'courier', 'الطرد رجع للتاجر بكود الإرجاع — الأوردر اتقفل «مرتجع»');
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // بند ١٠٠/٢٠٣: التاجر غايب عند الاستلام — المندوب يسجل وصوله، يستنى ١٠ دقايق، وبعدها يلغي من غير تعويض
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/merchant-absent$/.test(url.pathname)) {
+    const id = Number(url.pathname.split('/')[3]);
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'courier') return sendJson(res, 401, { error: 'لازم تدخل كمندوب' });
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const c = auth.courierOf(me.id);
+    if (!c || c.id !== order.courier_id) return sendJson(res, 403, { error: 'الأوردر ده مش ليك' });
+    if (order.status !== 'assigned') return sendJson(res, 409, { error: 'تسجيل غياب التاجر في مرحلة الاستلام بس' });
+    const b = await readBody(req);
+    const lat = Number(b.lat);
+    const lng = Number(b.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return sendJson(res, 400, { error: 'لازم موقعك الحالي عشان نسجل إنك كنت عند التاجر' });
+    }
+    db.prepare(`INSERT INTO order_locations (order_id, at, lat, lng) VALUES (?, ?, ?, ?)`).run(id, nowIso(), lat, lng);
+    if (!order.absent_at) {
+      db.prepare(`UPDATE orders SET absent_at = ?, absent_lat = ?, absent_lng = ? WHERE id = ?`).run(nowIso(), lat, lng, id);
+      logEvent(id, 'merchant_absent', 'courier', 'المندوب وصل نقطة الاستلام والتاجر غايب — بدأ عدّاد ١٠ دقايق');
+      notifications.notify(
+        notifications.merchantUserId(order),
+        id,
+        'trip',
+        'المندوب مستنيك عند الاستلام',
+        `الأوردر ${order.number}: المندوب واقف عندك. بعد ١٠ دقايق انتظار يقدر يلغي الأوردر من غير تعويض (بند ١٠٠/٢٠٣).`
+      );
+    }
+    const started = order.absent_at || db.prepare(`SELECT absent_at FROM orders WHERE id = ?`).get(id).absent_at;
+    const left = WAIT_MERCHANT_MS - (Date.now() - new Date(started).getTime());
+    return sendJson(res, 200, {
+      ok: true,
+      absent_at: started,
+      wait_minutes: 10,
+      remaining_seconds: Math.max(0, Math.ceil(left / 1000)),
+      can_cancel: left <= 0,
+    });
+  }
+
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/merchant-absent\/cancel$/.test(url.pathname)) {
+    const id = Number(url.pathname.split('/')[3]);
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'courier') return sendJson(res, 401, { error: 'لازم تدخل كمندوب' });
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const c = auth.courierOf(me.id);
+    if (!c || c.id !== order.courier_id) return sendJson(res, 403, { error: 'الأوردر ده مش ليك' });
+    if (order.status !== 'assigned') return sendJson(res, 409, { error: 'الأوردر مش في مرحلة الاستلام' });
+    if (!order.absent_at) return sendJson(res, 409, { error: 'سجّل غياب التاجر الأول (زر «التاجر غايب») وبعدها استنى ١٠ دقايق' });
+    const waited = Date.now() - new Date(order.absent_at).getTime();
+    if (waited < WAIT_MERCHANT_MS) {
+      return sendJson(res, 409, {
+        error: `لسه فاضل ${Math.ceil((WAIT_MERCHANT_MS - waited) / 60000)} دقيقة من الـ١٠ — الإلغاء من غير تعويض بعد الانتظار بس`,
+        remaining_seconds: Math.ceil((WAIT_MERCHANT_MS - waited) / 1000),
+      });
+    }
+    const b = await readBody(req);
+    const reason = String(b.reason || '').trim() || 'التاجر غايب عند الاستلام بعد ١٠ دقايق انتظار';
+    db.prepare(`UPDATE orders SET status = 'cancelled', closed_at = ? WHERE id = ?`).run(nowIso(), id);
+    db.prepare(`UPDATE offers SET status = 'withdrawn', decided_at = ? WHERE order_id = ? AND status = 'pending'`).run(nowIso(), id);
+    db.prepare(`INSERT INTO cancels (order_id, user_id, role, note, at) VALUES (?, ?, 'merchant_absent', ?, ?)`).run(id, me.id, reason, nowIso());
+    logEvent(
+      id,
+      'cancelled_merchant_absent',
+      'courier',
+      `المندوب ألغى بعد ${Math.round(waited / 60000)} دقيقة انتظار — التاجر غايب (موقع المندوب ${order.absent_lat}, ${order.absent_lng}) — بدون تعويض`
+    );
+    notifications.notify(
+      notifications.merchantUserId(order),
+      id,
+      'trip',
+      'الأوردر اتلغى — التاجر كان غايب',
+      `الأوردر ${order.number} اتلغى بعد ١٠ دقايق انتظار من المندوب عند نقطة الاستلام. مفيش تعويض على أي طرف.`
+    );
+    notifyAdmins(id, 'trip', 'إلغاء بسبب غياب التاجر', `الأوردر ${order.number}: المندوب استنى ١٠ دقايق وألغى — التاجر كان غايب.`);
+    return sendJson(res, 200, { ok: true, waited_minutes: Math.round(waited / 60000), order: getOrder(id) });
+  }
+
+  // بند ١١٦: موافقة التاجر على استلام المرتجع — بتظهر للمندوب كسطر على الكارت وشاشة الإرجاع
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/return\/approve$/.test(url.pathname)) {
+    const id = Number(url.pathname.split('/')[3]);
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'merchant') return sendJson(res, 401, { error: 'لازم تدخل كتاجر' });
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const m = db.prepare(`SELECT id FROM merchants WHERE user_id = ?`).get(me.id);
+    if (!m || m.id !== order.merchant_id) return sendJson(res, 403, { error: 'الأوردر ده مش بتاعك' });
+    if (order.status !== 'returning') return sendJson(res, 409, { error: 'الموافقة على استلام المرتجع في مرحلة الإرجاع بس' });
+    if (order.return_approved_at) return sendJson(res, 200, { ok: true, already: true, order: getOrder(id) });
+    db.prepare(`UPDATE orders SET return_approved_at = ?, return_approved_by = ? WHERE id = ?`).run(nowIso(), me.id, id);
+    logEvent(id, 'return_approved', 'merchant', 'التاجر وافق على استلام المرتجع — كود الإرجاع متاح للمندوب');
+    notifications.notify(
+      notifications.courierUserId(order),
+      id,
+      'trip',
+      'التاجر وافق على استلام المرتجع',
+      `الأوردر ${order.number}: التاجر مستعد يستلم المرتجع — خد كود الإرجاع وأكّد التسليم.`
+    );
+    return sendJson(res, 200, { ok: true, order: getOrder(id) });
+  }
+
+  // بند ١٦٦: الدعم بيفكّ ربط الجهاز
+  if (req.method === 'POST' && /^\/api\/support\/couriers\/\d+\/reset-device$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me || (me.role !== 'support' && me.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+    const cid = Number(url.pathname.split('/')[4]);
+    const c = db.prepare(`SELECT * FROM couriers WHERE id = ?`).get(cid);
+    if (!c || !c.user_id) return sendJson(res, 404, { error: 'المندوب مش موجود' });
+    const before = db.prepare(`SELECT device_id FROM users WHERE id = ?`).get(c.user_id).device_id;
+    db.prepare(`UPDATE users SET device_id = NULL, device_bound_at = NULL WHERE id = ?`).run(c.user_id);
+    audit(me.name || me.role, 'reset_courier_device', 'courier', cid, before || '—', '—', 'فكّ ربط جهاز المندوب (بند ١٦٦)');
     return sendJson(res, 200, { ok: true });
   }
 
