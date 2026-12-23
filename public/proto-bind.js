@@ -188,16 +188,11 @@
         var use = q(c, '.small-primary');
         if (use) {
           if (a.is_default) { use.remove(); }
-          else { use.textContent = 'خليه افتراضي'; use.setAttribute('data-addr-default', a.id); }
+          else { use.textContent = 'استخدم للاستلام'; use.setAttribute('data-addr-default', a.id); }
         }
         parent.appendChild(c);
       });
-      var box = document.createElement('div');
-      box.className = 'card';
-      box.style.margin = '10px 14px';
-      box.innerHTML = '<h2 class="section-heading">إضافة عنوان</h2>' +
-        '<button class="small-button small-primary" data-goto="addAddress">افتح شاشة إضافة عنوان</button>';
-      parent.appendChild(box);
+      // البروتوتايب فيه زرار «إضافة عنوان استلام» واحد بس — شيلنا الكارت الزيادة
     }
     var search = q(root, '.search-field');
     if (search) {
