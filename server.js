@@ -139,12 +139,13 @@ function getOrder(id) {
     order.cancelled_by = cn ? cn.role : null;
   }
   if (order.courier_id) {
-    const c = db.prepare(`SELECT name, phone, vehicle, plate FROM couriers WHERE id = ?`).get(order.courier_id);
+    const c = db.prepare(`SELECT name, phone, vehicle, plate, verified FROM couriers WHERE id = ?`).get(order.courier_id);
     if (c) {
       order.courier_name = c.name;
       order.courier_phone = c.phone;
       order.courier_vehicle = c.vehicle;
       order.courier_plate = c.plate;
+      order.courier_verified = c.verified === undefined ? null : !!c.verified;
     }
     // تقييم المندوب وعدد رحلاته وحالة توثيقه — من البيانات نفسها، مش أرقام ثابتة
     const rAgg = db

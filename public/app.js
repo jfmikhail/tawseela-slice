@@ -71,6 +71,8 @@ const STATUS = {
   returned: { label: 'مرتجع', cls: 'gray' },
   disputed: { label: 'قيد نزاع', cls: 'red' },
   completed: { label: 'مكتمل', cls: 'green' },
+  cancelled: { label: 'ملغية', cls: 'red' },
+  expired: { label: 'اتقفل — أسبوع من غير قبول', cls: 'gray' },
 };
 
 const S = {

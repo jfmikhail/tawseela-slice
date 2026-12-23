@@ -1340,7 +1340,12 @@
       if (rt[0]) rt[0].textContent = shortAddr(o.pickup_address);
       if (rt[1]) rt[1].textContent = shortAddr(o.drop_address);
       var dt = q(n, '.order-date');
-      if (dt) dt.innerHTML = arDate(o.created_at) + ' <bdi><span dir="ltr">' + hhmm(o.created_at) + '</span></bdi>';
+      if (dt) {
+        // التاريخ في سطر واحد — كان «٢٣» و«ديسمبر» بيتقروا على سطرين
+        dt.style.setProperty('white-space', 'nowrap', 'important');
+        dt.style.setProperty('display', 'inline-block', 'important');
+        dt.innerHTML = '<bdi><span dir="ltr">' + arDate(o.created_at) + '</span></bdi> <bdi><span dir="ltr">' + hhmm(o.created_at) + '</span></bdi>';
+      }
       var mv = qa(n, '.money-value');
       if (mv[0]) mv[0].innerHTML = '<bdi><span dir="ltr">' + ar(o.agreed_price || o.suggested_price || 0) + '</span></bdi> جنيه';
       if (mv[1]) mv[1].innerHTML = '<bdi><span dir="ltr">' + ar(o.cod_amount || 0) + '</span></bdi> جنيه';
