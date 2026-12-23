@@ -644,7 +644,15 @@
   /* ---------- 34: الأوردرات المتاحة ---------- */
   /* ---------- 02: الطلبات المتاحة (المندوب) ---------- */
   B['02'] = function (root) {
-    var list = (S.data && S.data.available) || [];
+    // بند ٦٦: ترتيب أولوية الظهور (أقرب مسافة + تقييم التاجر + أولوية الأوردر + دفعة المندوب الجديد)
+    var list = ((S.data && S.data.available) || []).slice().sort(function (a, b) {
+      var sa = Number(a.visibility_score);
+      var sb = Number(b.visibility_score);
+      if (isFinite(sa) && isFinite(sb) && sa !== sb) return sb - sa;
+      var da = a.courier_distance_km == null ? 1e9 : Number(a.courier_distance_km);
+      var db = b.courier_distance_km == null ? 1e9 : Number(b.courier_distance_km);
+      return da - db;
+    });
     var sortNote = q(root, '.sort-note');
     if (sortNote) sortNote.textContent = 'مرتب حسب الأقرب';
     var wrap = q(root, '.order-list');
@@ -673,6 +681,42 @@
       }
       var badge = q(c, '.open-badge');
       if (badge) badge.textContent = statusLabel(o.status);
+      // بند ١٤/١٤٩: اسم التاجر + متوسط تقييمه بنجمة (من غير عدد) + بادج «موثّق» في هيد الكارت
+      var ident0 = q(c, '.order-identity');
+      if (ident0 && ident0.parentNode) {
+        var who = document.createElement('div');
+        who.className = 'order-merchant';
+        who.style.setProperty('display', 'flex', 'important');
+        who.style.setProperty('align-items', 'center', 'important');
+        who.style.setProperty('gap', '6px', 'important');
+        who.style.setProperty('font-size', '12px', 'important');
+        who.style.setProperty('margin-bottom', '2px', 'important');
+        who.style.setProperty('white-space', 'nowrap', 'important');
+        var rate = o.merchant_rating && o.merchant_rating.avg ? Math.round(Number(o.merchant_rating.avg) * 10) / 10 : null;
+        var rateTxt = rate == null ? '' : '<span class="star-inline" dir="ltr">' + String(rate).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }) + ' ★</span>';
+        who.innerHTML = '<b>' + esc(o.pickup_name || 'التاجر') + '</b>' + rateTxt +
+          (o.merchant_verified === false ? '' : '<span class="chip green">موثّق</span>');
+        ident0.parentNode.insertBefore(who, ident0);
+      }
+      // بند ٢٥٣: مسافة المندوب ← التاجر على الكارت، والعناوين الحقيقية بدل النص الثابت
+      var pk = q(c, '.address.pickup');
+      if (pk) pk.textContent = shortAddr(o.pickup_address);
+      var dr = q(c, '.address.dropoff');
+      if (dr) dr.textContent = shortAddr(o.drop_address);
+      var fromYou = o.courier_distance_km != null ? o.courier_distance_km : o.distance_from_you_km;
+      var meta = qa(c, '.trip-meta .meta-item');
+      if (meta[0] && fromYou != null) {
+        var numEl = q(meta[0], '.num');
+        if (numEl) numEl.innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi> كم';
+        meta[0].setAttribute('title', 'المسافة منك لنقطة الاستلام');
+      }
+      // بند ٣٠١: مين اللي ألغى
+      if (o.status === 'cancelled' && o.cancelled_by) {
+        var cancelLine = document.createElement('div');
+        cancelLine.className = 'offers-line';
+        cancelLine.textContent = 'اتلغى بواسطة ' + ({ merchant: 'التاجر', courier: 'المندوب', support: 'الدعم', merchant_absent: 'المندوب (التاجر كان غايب)' }[o.cancelled_by] || '—');
+        c.appendChild(cancelLine);
+      }
       // الصف العلوي: الوصف يبدأ من أول الكارت مع البادينج، مفيش سطر فاضي فوقه
       var headRow = q(c, '.card-head');
       if (headRow) {

@@ -125,6 +125,21 @@ function toast(msg, isErr) {
   toastTimer = setTimeout(() => (t.className = 'toast' + (floating ? ' floating' : '')), 2600);
 }
 
+// بند ٢٥١/٢٥٣/٦٦: موقع المندوب بيتبعت مع كل تحديث عشان مسافة «منك للاستلام» والترتيب يبقوا حقيقيين
+function trackCourierPos() {
+  if (S.courier && S.courier.posAsked) return;
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+  if (S.courier) S.courier.posAsked = true;
+  navigator.geolocation.getCurrentPosition(
+    (p) => {
+      S.courier.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+      refresh();
+    },
+    () => {},
+    { timeout: 8000, maximumAge: 60000 }
+  );
+}
+
 async function refresh() {
   // بنبعت موقع المندوب لو معروف عشان تاب «متاحة» يترتب بالأقرب
   const pos = S.courier && S.courier.pos;
@@ -136,6 +151,7 @@ async function refresh() {
   await loadSettings();
   await loadWallet();
   renderAll();
+  if (S.role === 'courier' || (S.data && S.data.courier && S.data.courier.id)) trackCourierPos();
 }
 
 // إشعارات المتصفح (قرار ١١٣/١٥١): بتظهر والتطبيق مفتوح — push والتطبيق مقفول محتاج VAPID + APK
