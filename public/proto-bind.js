@@ -513,13 +513,40 @@
         holder.appendChild(n);
       });
     }
-    var info = q(root, '.info-view');
-    if (info) {
-      var rows = qa(info, '.info-row .info-v');
-      if (rows[0]) rows[0].textContent = (d.drop && d.drop.name) || (d.customer && d.customer.name) || '—';
-      if (rows[1]) rows[1].innerHTML = '<bdi><span dir="ltr">' + ((d.drop && d.drop.phone) || (d.customer && d.customer.phone) || '—') + '</span></bdi>';
-      if (rows[2]) rows[2].textContent = (d.drop && d.drop.address) || '—';
+    // بلوكين بيانات: جهة الاستلام (التاجر + العنوان المختار) والمستلم — كان الأول فاضل «—»
+    var infos = qa(root, '.info-view');
+    var fillInfo = function (el, name, phone, addr) {
+      var rows = qa(el, '.info-row .info-v');
+      if (rows[0]) rows[0].textContent = name || '—';
+      if (rows[1]) rows[1].innerHTML = '<bdi><span dir="ltr">' + (phone || '—') + '</span></bdi>';
+      if (rows[2]) rows[2].textContent = addr || '—';
+    };
+    var addrs = (S.data && S.data.addresses) || [];
+    var chosen = null;
+    if (d.pickup && d.pickup.id) chosen = addrs.filter(function (a) { return a.id === d.pickup.id; })[0] || null;
+    if (!chosen) chosen = addrs.filter(function (a) { return a.is_default; })[0] || addrs[0] || null;
+    var me = S.me || {};
+    var merchantName = me.name || (S.data && S.data.merchant && S.data.merchant.name) || 'التاجر';
+    var merchantPhone = me.phone || (S.data && S.data.merchant && S.data.merchant.phone) || '';
+    if (infos[0]) fillInfo(infos[0], merchantName, merchantPhone, chosen ? chosen.address_text : '');
+    var cust0 = d.customer || ((S.data && S.data.customers) || [])[0] || null;
+    // اقتراحات المستلم في خطوة العناوين كانت أسماء البروتوتايب الثابتة (نورا/محمود/هدى) — بقت من سجل العملاء الحقيقي
+    var panels = qa(root, '.route-panel');
+    var dropPanel = panels.length > 1 ? panels[panels.length - 1] : null;
+    if (dropPanel) {
+      var custs = (S.data && S.data.customers) || [];
+      qa(dropPanel, '.route-suggestion').forEach(function (el, i) {
+        var c = custs[i];
+        if (!c) { el.style.setProperty('display', 'none', 'important'); return; }
+        el.style.removeProperty('display');
+        set(el, '.rs-name', c.name || '—');
+        set(el, '.rs-detail', '<bdi><span dir="ltr">' + (c.phone || '') + '</span></bdi> · ' + (c.address_text || c.address || ''));
+        el.setAttribute('data-customer', c.id);
+        if (cust0 && String(cust0.id) === String(c.id)) el.classList.add('selected'); else el.classList.remove('selected');
+      });
     }
+    if (infos[1]) fillInfo(infos[1], (d.drop && d.drop.name) || (cust0 && cust0.name), (d.drop && d.drop.phone) || (cust0 && cust0.phone), (d.drop && d.drop.address) || (cust0 && cust0.address_text));
+    else if (infos[0]) fillInfo(infos[0], (d.drop && d.drop.name) || (d.customer && d.customer.name), (d.drop && d.drop.phone) || (d.customer && d.customer.phone), (d.drop && d.drop.address));
     var editInputs = qa(root, '.edit-form .field-input, .edit-form input');
     var mapIds = ['newName', 'newPhone', 'newAddr', 'newFloor', 'newLandmark', 'newNote'];
     editInputs.forEach(function (inp, i) { if (mapIds[i]) inp.id = mapIds[i]; });
