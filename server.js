@@ -125,17 +125,26 @@ function getOrder(id) {
   const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
   if (!order) return null;
   // بند ٢٦٠: رقم التاجر واسمه مع الأوردر — الرسالة للمستلم فيها رقم المندوب ورقم التاجر
-  const mRow = db.prepare(`SELECT name, phone FROM merchants WHERE id = ?`).get(order.merchant_id);
+  const mRow = db.prepare(`SELECT name, phone, verified FROM merchants WHERE id = ?`).get(order.merchant_id);
   if (mRow) {
     order.merchant_name = mRow.name;
     order.merchant_phone = mRow.phone;
+    order.merchant_verified = !!mRow.verified;
+  }
+  // بند ١٤٩: متوسط تقييم التاجر مع كل أوردر — عشان الكارت يعرضه من غير طلب زيادة
+  order.merchant_rating = order.merchant_id ? ratings.ratingFor('merchant', order.merchant_id) : { avg: null, count: 0 };
+  // بند ٣٠١: مين اللي ألغى (تاجر/مندوب/دعم) — من سجل الإلغاءات نفسه
+  if (order.status === 'cancelled' || order.status === 'expired') {
+    const cn = db.prepare(`SELECT role FROM cancels WHERE order_id = ? ORDER BY id DESC LIMIT 1`).get(order.id);
+    order.cancelled_by = cn ? cn.role : null;
   }
   if (order.courier_id) {
-    const c = db.prepare(`SELECT name, phone, vehicle FROM couriers WHERE id = ?`).get(order.courier_id);
+    const c = db.prepare(`SELECT name, phone, vehicle, plate FROM couriers WHERE id = ?`).get(order.courier_id);
     if (c) {
       order.courier_name = c.name;
       order.courier_phone = c.phone;
       order.courier_vehicle = c.vehicle;
+      order.courier_plate = c.plate;
     }
     // تقييم المندوب وعدد رحلاته وحالة توثيقه — من البيانات نفسها، مش أرقام ثابتة
     const rAgg = db
@@ -714,11 +723,24 @@ function bootstrap(user, courierPos) {
           ? Math.round(haversineKm(courierPos, { lat: o.pickup_lat, lng: o.pickup_lng }) * 10) / 10
           : null;
     });
+    // بند ٦٦: أولوية الظهور = أقرب مسافة + تقييم التاجر أعلى + أولوية الأوردر (الإلغاءات) + دفعة للمندوب الجديد
+    const courierTrips = Number((myCourier && myCourier.trips) || 0);
+    const newBoost = courierTrips < 10 ? 6 : 0;
+    const visScore = (o) => {
+      const dist = o.courier_distance_km == null ? 15 : Math.max(0, 30 - o.courier_distance_km * 3);
+      const mRate = Number(o.merchant_rating && o.merchant_rating.avg) || 0;
+      const pr = Number(o.priority || 0) * 4;
+      return dist + mRate * 4 + pr + newBoost;
+    };
+    available.forEach((o) => {
+      o.visibility_score = Math.round(visScore(o) * 10) / 10;
+    });
     available.sort((a, b) => {
+      if (b.visibility_score !== a.visibility_score) return b.visibility_score - a.visibility_score;
       const da = a.courier_distance_km == null ? Number.POSITIVE_INFINITY : a.courier_distance_km;
       const dbv = b.courier_distance_km == null ? Number.POSITIVE_INFINITY : b.courier_distance_km;
       if (da !== dbv) return da - dbv;
-      return (b.priority || 0) - (a.priority || 0) || b.id - a.id;
+      return b.id - a.id;
     });
   }
 

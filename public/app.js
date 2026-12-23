@@ -1119,7 +1119,7 @@ function merchantAssigned25(o) {
         </div>
       </div>
       <div class="info-row"><span class="info-label">عدد الرحلات</span><span class="info-value"><bdi><span dir="ltr">${trips}</span></bdi> رحلة</span></div>
-      <div class="info-row"><span class="info-label">المركبة</span><span class="info-value">${o.courier_vehicle || 'موتوسيكل'}</span></div>
+      <div class="info-row"><span class="info-label">المركبة</span><span class="info-value">${o.courier_vehicle || 'موتوسيكل'}${o.courier_plate ? ' · لوحة <bdi><span dir="ltr">' + o.courier_plate + '</span></bdi>' : ''}</span></div>
       <div class="info-row"><span class="info-label">وقت قبول الأوردر</span><span class="info-value"><bdi><span dir="ltr">${eta}</span></bdi></span></div>
       <div class="button-pair">
         <button class="outline-button" id="openChatM">شات</button>
@@ -2058,6 +2058,13 @@ async function scanQR(onText) {
   }
 }
 
+// بند ١٤٩: متوسط تقييم التاجر بنجمة ومن غير عدد التقييمات — من بيانات الأوردر نفسه
+function merchantStarFor(o) {
+  const avg = o && o.merchant_rating ? o.merchant_rating.avg : null;
+  if (!avg) return merchantStars();
+  return `<span class="star-inline" dir="ltr">${starNum(avg)} ★</span>`;
+}
+
 function merchantStars() {
   const p = S.data.profiles && S.data.profiles.merchant;
   const avg = p && p.combined ? p.combined.avg : null;
@@ -2133,6 +2140,11 @@ function shortType(o) {
 }
 
 // بند ١٠٠/٢٠٣: بلوك غياب التاجر — عدّاد ١٠ دقايق، وبعدها إلغاء من غير تعويض
+// بند ٣٠١: مين اللي ألغى الأوردر
+function cancelByLabel(role) {
+  return { merchant: 'التاجر', courier: 'المندوب', support: 'الدعم', merchant_absent: 'المندوب (التاجر كان غايب)' }[role] || '—';
+}
+
 function absentLeftSeconds(o) {
   if (!o || !o.absent_at) return null;
   const left = 10 * 60 - Math.floor((Date.now() - new Date(o.absent_at).getTime()) / 1000);
@@ -2156,8 +2168,8 @@ function courierCard(o, withButton) {
     <div class="card-head">
       <div style="display:flex;align-items:center;gap:6px">
         <b style="font-size:12px">${o.pickup_name}</b>
-        ${merchantStars()}
-        <span class="chip green">موثّق</span>
+        ${merchantStarFor(o)}
+        ${o.merchant_verified === false ? '' : '<span class="chip green">موثّق</span>'}
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);font-weight:700;margin-bottom:6px">
@@ -2165,7 +2177,11 @@ function courierCard(o, withButton) {
     </div>
     <div class="kv"><span>من</span><b>${o.pickup_address}</b></div>
     <div class="kv"><span>إلى</span><b>${o.drop_name} — ${o.drop_address}</b></div>
-    <div class="kv"><span>المسافة</span><b>${ar(o.distance_km)} كم · ${ar(o.duration_min)} دقيقة</b></div>
+    <div class="kv"><span>${o.courier_distance_km != null || o.distance_from_you_km != null ? 'المسافة منك للاستلام' : 'المسافة'}</span><b>${(() => {
+      const fromYou = o.courier_distance_km != null ? o.courier_distance_km : o.distance_from_you_km;
+      return fromYou != null ? `${ar(fromYou)} كم` : `${ar(o.distance_km)} كم · ${ar(o.duration_min)} دقيقة`;
+    })()}</b></div>
+    <div class="kv"><span>مسار التسليم</span><b>${ar(o.distance_km)} كم · ${ar(o.duration_min)} دقيقة</b></div>
     <div class="kv"><span>السعر</span><b>${money(o.suggested_price)}</b></div>
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
     ${o.guaranteed ? `<div class="kv"><span>مطلوب حجزه من محفظتك</span><b>${money(o.declared_value)}</b></div>` : ''}
@@ -2182,6 +2198,8 @@ function courierCard(o, withButton) {
     ${(o.handling_tags || '').trim() ? `<div class="chips-inline">${String(o.handling_tags).split(',').filter(Boolean).map((t) => `<span class="chip warn">${t.trim()}</span>`).join('')}</div>` : ''}
     ${o.distance_from_you_km != null ? `<div class="kv"><span>منك</span><b>${ar(o.distance_from_you_km)} كم للاستلام</b></div>` : ''}
     ${o.return_approved_at ? `<div class="kv"><span>التاجر وافق على استلام المرتجع</span><b>${timeOf(o.return_approved_at)}</b></div>` : ''}
+    ${o.status === 'cancelled' ? `<div class="kv"><span>اتلغى بواسطة</span><b>${cancelByLabel(o.cancelled_by)}</b></div>` : ''}
+    ${o.status === 'expired' ? `<div class="kv"><span>اتقفل</span><b>أسبوع من غير قبول عرض</b></div>` : ''}
     ${(() => {
       const mine = ((S.data && S.data.myOffers) || []).find((f) => f.order_id === o.id && f.status === 'pending');
       const cd = mine ? offerCountdown(mine.expires_at) : null;
@@ -5775,7 +5793,7 @@ function renderCourierFile(root, tabs) {
     <div class="body">
       ${tabs}
       <h2 class="page-title">${f.courier.name}</h2>
-      <p class="page-sub">${f.courier.vehicle} · <span dir="ltr">${f.courier.phone}</span></p>
+      <p class="page-sub">${f.courier.vehicle}${f.courier.plate ? ' · لوحة <bdi><span dir="ltr">' + f.courier.plate + '</span></bdi>' : ''} · <span dir="ltr">${f.courier.phone}</span></p>
       <div class="chip-grid" style="margin-bottom:10px">
         <button class="chip-btn ${courierFileTab === 'money' ? 'on' : ''}" data-cftab="money">مالية</button>
         <button class="chip-btn ${courierFileTab === 'perf' ? 'on' : ''}" data-cftab="perf">أداء</button>

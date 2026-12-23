@@ -330,6 +330,11 @@ CREATE TABLE IF NOT EXISTS tickets (
   const ocols = db.prepare('PRAGMA table_info(offers)').all().map((c) => c.name);
   if (!ocols.includes('notified_10')) db.exec('ALTER TABLE offers ADD COLUMN notified_10 INTEGER NOT NULL DEFAULT 0');
 }
+// بند ١٧/٢٧٨: رقم لوحة المركبة — بيانات المندوب، بتظهر للتاجر في تفاصيل الأوردر
+{
+  const ccols = db.prepare('PRAGMA table_info(couriers)').all().map((c) => c.name);
+  if (!ccols.includes('plate')) db.exec('ALTER TABLE couriers ADD COLUMN plate TEXT');
+}
 for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
   const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
   if (!cols.includes(col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} INTEGER`);
@@ -358,8 +363,10 @@ if (!seeded) {
     .run('إلكترونيات القاهرة', '01001234567', 4.6);
   db.prepare(`INSERT INTO couriers (id, name, phone, rating, trips, vehicle, verified) VALUES (1, ?, ?, ?, ?, ?, 1)`)
     .run('محمد سيد', '01009876543', 4.8, 132, 'موتوسيكل');
+  db.prepare(`UPDATE couriers SET plate = ? WHERE id = 1`).run('س ط ع ٤٨٢١');
   db.prepare(`INSERT INTO couriers (id, name, phone, rating, trips, vehicle, verified) VALUES (2, ?, ?, ?, ?, ?, 1)`)
     .run('أحمد فؤاد', '01007776666', 4.5, 61, 'عربية');
+  db.prepare(`UPDATE couriers SET plate = ? WHERE id = 2`).run('ر ن ب ٧٧٣٤');
 
   const addAddr = db.prepare(`INSERT INTO pickup_addresses (merchant_id, label, address_text, is_default, lat, lng) VALUES (1, ?, ?, ?, ?, ?)`);
   addAddr.run('المحل — مدينة نصر', 'مدينة نصر، شارع عباس العقاد، برج ١٢', 1, 30.0626, 31.3310);
