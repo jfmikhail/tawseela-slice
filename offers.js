@@ -7,13 +7,64 @@ const auth = require('./auth');
 const { arabize } = require('./text');
 const notifications = require('./notify');
 const ratings = require('./ratings');
+const geo = require('./geo');
 
 const nowIso = () => new Date().toISOString();
 const OFFER_TTL_MIN = 120;
 const MAX_PER_SIDE = 5;
+// بند ٢٤٧: الطلب بيفضل مفتوح للعروض أسبوع كامل ما لم يتقبل عرض
+const ORDER_WINDOW_DAYS = 7;
+// بند ٢٦٤: عدّاد العرض بيظهر في آخر ١٠ دقايق بس، مع إشعار في نفس اللحظة
+const OFFER_COUNTDOWN_MIN = 10;
 
 function expireStale() {
   const now = nowIso();
+  // بند ٢٦٤: إشعار «فاضل ١٠ دقايق» مرة واحدة لكل عرض لسه معلّق
+  const soon = db
+    .prepare(
+      `SELECT * FROM offers WHERE status = 'pending' AND notified_10 = 0 AND expires_at > ?
+         AND expires_at <= ?`
+    )
+    .all(now, new Date(Date.now() + OFFER_COUNTDOWN_MIN * 60 * 1000).toISOString());
+  for (const f of soon) {
+    const marked = db.prepare(`UPDATE offers SET notified_10 = 1 WHERE id = ? AND notified_10 = 0`).run(f.id);
+    if (!marked.changes) continue;
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(f.order_id);
+    if (!order) continue;
+    if (f.side === 'courier') {
+      const c = db.prepare(`SELECT name FROM couriers WHERE id = ?`).get(f.courier_id);
+      const who = c && c.name ? c.name : 'المندوب';
+      notifications.notify(
+        notifications.courierUserId({ courier_id: f.courier_id }),
+        order.id,
+        'offer',
+        'فاضل ١٠ دقايق على عرضك',
+        `عرضك بسعر ${f.price} ج على الأوردر ${order.number} هينسحب بعد ١٠ دقايق لو التاجر مردّش (بند ٢٦٤).`
+      );
+      notifications.notify(
+        notifications.merchantUserId(order),
+        order.id,
+        'offer',
+        'عرض هينسحب بعد ١٠ دقايق',
+        `عرض ${who} بسعر ${f.price} ج على الأوردر ${order.number} فاضل عليه ١٠ دقايق.`
+      );
+    } else {
+      notifications.notify(
+        notifications.merchantUserId(order),
+        order.id,
+        'offer',
+        'فاضل ١٠ دقايق على عرضك',
+        `عرضك المضاد بسعر ${f.price} ج على الأوردر ${order.number} هينسحب بعد ١٠ دقايق (بند ٢٦٤).`
+      );
+      notifications.notify(
+        notifications.courierUserId({ courier_id: f.courier_id }),
+        order.id,
+        'offer',
+        'عرض التاجر هينسحب بعد ١٠ دقايق',
+        `عرض التاجر بسعر ${f.price} ج على الأوردر ${order.number} فاضل عليه ١٠ دقايق — رد قبل ما ينسحب.`
+      );
+    }
+  }
   const dead = db.prepare(`SELECT * FROM offers WHERE status = 'pending' AND expires_at < ?`).all(now);
   for (const f of dead) {
     // قرار ٦٧ — السحب بيتسجل مرة واحدة لكل عرض: الانتقال مشروط بالحالة، والإشعار مشروط بالانتقال.
@@ -52,6 +103,35 @@ function expireStale() {
       `عرضك بسعر ${f.price} ج على الأوردر ${order.number} انسحب تلقائيًا بعد ساعتين (قرار ٦٧).`
     );
   }
+  expireStaleOrders();
+}
+
+// بند ٢٤٧: الطلب بيفضل مفتوح للعروض أسبوع كامل ما لم يتقبل عرض — بعد الأسبوع بيتقفل تلقائيًا
+function expireStaleOrders() {
+  const cutoff = new Date(Date.now() - ORDER_WINDOW_DAYS * 24 * 3600 * 1000).toISOString();
+  const dead = db
+    .prepare(`SELECT * FROM orders WHERE status IN ('published','offers') AND created_at < ?`)
+    .all(cutoff);
+  for (const o of dead) {
+    const moved = db
+      .prepare(`UPDATE orders SET status = 'expired', closed_at = ? WHERE id = ? AND status IN ('published','offers')`)
+      .run(nowIso(), o.id);
+    if (!moved.changes) continue;
+    db.prepare(`UPDATE offers SET status = 'expired', decided_at = ? WHERE order_id = ? AND status = 'pending'`).run(nowIso(), o.id);
+    db.prepare(`INSERT INTO order_events (order_id, at, type, actor, text) VALUES (?, ?, 'expired', 'system', ?)`).run(
+      o.id,
+      nowIso(),
+      'الأوردر اتقفل تلقائيًا — أسبوع كامل من غير قبول أي عرض (بند ٢٤٧)'
+    );
+    notifications.notify(
+      notifications.merchantUserId(o),
+      o.id,
+      'news',
+      'الأوردر اتقفل — أسبوع من غير قبول',
+      `الأوردر ${o.number} فضل مفتوح للعروض أسبوع كامل من غير ما حد يقبل عرض، فاتقفل تلقائيًا (بند ٢٤٧).`
+    );
+  }
+  return dead.length;
 }
 
 // قرار ٦١: تذكير كل ١٥ دقيقة للطرف اللي مستني رد
@@ -162,6 +242,22 @@ function lockGuarantee(order) {
     .run(cw.id, order.id, amount, 'حجز قيمة الطرد للأوردر المضمون', new Date().toISOString());
 }
 
+// بند ٢٥١: ضلع المندوب←التاجر بيتحسب مرة واحدة وقت التعيين (Mapbox) — بموقع المندوب لو معروف
+function recordLeg1(orderId, courierPos) {
+  const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(orderId);
+  if (!order || order.geo_leg1_km != null) return;
+  const from = courierPos && courierPos.lat != null ? courierPos : { lat: order.pickup_lat, lng: order.pickup_lng };
+  geo.courierToMerchant(from, { lat: order.pickup_lat, lng: order.pickup_lng }).then((leg) => {
+    if (!leg) return;
+    db.prepare(`UPDATE orders SET geo_leg1_km = ?, geo_leg1_min = ?, geo_engine = COALESCE(geo_engine, ?) WHERE id = ?`).run(
+      leg.km,
+      leg.min,
+      leg.engine,
+      orderId
+    );
+  });
+}
+
 function assignOrder(order, offer, agreedPrice) {
   db.prepare(`UPDATE orders SET status = 'assigned', courier_id = ?, agreed_price = ?, accepted_at = ? WHERE id = ?`)
     .run(offer.courier_id, agreedPrice, nowIso(), order.id);
@@ -248,6 +344,7 @@ async function handle(req, res, url, readBody, sendJson) {
 
     if (me.role === 'merchant' && offer.side === 'courier') {
       assignOrder(order, offer, offer.price);
+      recordLeg1(order.id, null);
       logEvent(order.id, 'assigned', 'merchant', `التاجر قبل عرض ${offer.price} ج — الأوردر اتعيّن للمندوب`);
       notifications.notify(
         notifications.courierUserId({ courier_id: offer.courier_id }),
@@ -262,6 +359,7 @@ async function handle(req, res, url, readBody, sendJson) {
       const c = auth.courierOf(me.id);
       if (!c || c.id !== offer.courier_id) return sendJson(res, 403, { error: 'العرض ده مش ليك' });
       assignOrder(order, offer, offer.price);
+      recordLeg1(order.id, null);
       logEvent(order.id, 'assigned', 'courier', `المندوب قبل عرض التاجر ${offer.price} ج — الأوردر اتعيّن`);
       notifications.notify(
         notifications.merchantUserId(order),
@@ -333,4 +431,5 @@ async function handle(req, res, url, readBody, sendJson) {
   return null;
 }
 
-module.exports = { handle, offersForOrder, openOfferFor, lockGuarantee };
+module.exports = {
+  expireStaleOrders, handle, offersForOrder, openOfferFor, lockGuarantee, recordLeg1 };

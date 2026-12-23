@@ -2182,9 +2182,22 @@ function courierCard(o, withButton) {
     ${(o.handling_tags || '').trim() ? `<div class="chips-inline">${String(o.handling_tags).split(',').filter(Boolean).map((t) => `<span class="chip warn">${t.trim()}</span>`).join('')}</div>` : ''}
     ${o.distance_from_you_km != null ? `<div class="kv"><span>منك</span><b>${ar(o.distance_from_you_km)} كم للاستلام</b></div>` : ''}
     ${o.return_approved_at ? `<div class="kv"><span>التاجر وافق على استلام المرتجع</span><b>${timeOf(o.return_approved_at)}</b></div>` : ''}
+    ${(() => {
+      const mine = ((S.data && S.data.myOffers) || []).find((f) => f.order_id === o.id && f.status === 'pending');
+      const cd = mine ? offerCountdown(mine.expires_at) : null;
+      return cd ? `<div class="kv"><span>عرضك فاضل عليه</span><b><bdi><span dir="ltr">${cd}</span></bdi> وبعدها ينسحب</b></div>` : '';
+    })()}
     ${myOffersOn(o.id) ? `<button class="btn ghost small" style="margin-top:7px" data-myoffers="${o.id}">عروضي (${ar(myOffersOn(o.id))})</button>` : ''}
     ${withButton ? `<button class="btn" style="margin-top:9px" data-accept="${o.id}">قبول الأوردر بالسعر المقترح</button>` : ''}
   </div>`;
+}
+
+// بند ٢٦٤: عدّاد العرض بيظهر في آخر ١٠ دقايق بس
+function offerCountdown(expiresAt) {
+  if (!expiresAt) return null;
+  const left = Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000);
+  if (left <= 0 || left > 10 * 60) return null;
+  return String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
 }
 
 function myOffersOn(orderId) {
@@ -2211,6 +2224,14 @@ const OFFER_STATUS = {
   rejected: { label: 'مرفوض', cls: 'red' },
 };
 
+function tickCountdowns() {
+  document.querySelectorAll('[data-cd]').forEach((el) => {
+    const left = offerCountdown(el.getAttribute('data-cd'));
+    el.textContent = left ? 'فاضل ' + left : 'بينسحب';
+  });
+}
+setInterval(tickCountdowns, 1000);
+
 function courierOffers() {
   const list = (S.data && S.data.myOffers) || [];
   const rows = list.length
@@ -2226,6 +2247,7 @@ function courierOffers() {
             </div>
             <div class="order-side">
               <span class="chip ${st.cls}">${st.label}</span>
+              ${f.status === 'pending' && offerCountdown(f.expires_at) ? `<span class="chip warn" data-cd="${f.expires_at}">فاضل ${offerCountdown(f.expires_at)}</span>` : ''}
               <span class="order-price">${money(f.price)}</span>
             </div>
           </div>`;

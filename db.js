@@ -318,6 +318,17 @@ CREATE TABLE IF NOT EXISTS tickets (
   // بند ١١٦: موافقة التاجر على استلام المرتجع
   if (!cols.includes('return_approved_at')) db.exec('ALTER TABLE orders ADD COLUMN return_approved_at TEXT');
   if (!cols.includes('return_approved_by')) db.exec('ALTER TABLE orders ADD COLUMN return_approved_by INTEGER');
+  // بند ٢٥١: مسافة كل ضلع بمحركها — المندوب←التاجر (Mapbox) والتاجر←العميل (Google Routes)
+  if (!cols.includes('geo_leg1_km')) db.exec('ALTER TABLE orders ADD COLUMN geo_leg1_km REAL');
+  if (!cols.includes('geo_leg1_min')) db.exec('ALTER TABLE orders ADD COLUMN geo_leg1_min INTEGER');
+  if (!cols.includes('geo_leg2_km')) db.exec('ALTER TABLE orders ADD COLUMN geo_leg2_km REAL');
+  if (!cols.includes('geo_leg2_min')) db.exec('ALTER TABLE orders ADD COLUMN geo_leg2_min INTEGER');
+  if (!cols.includes('geo_engine')) db.exec('ALTER TABLE orders ADD COLUMN geo_engine TEXT');
+}
+// بند ٢٦٤: إشعار «فاضل ١٠ دقايق» على العرض — مرة واحدة لكل عرض
+{
+  const ocols = db.prepare('PRAGMA table_info(offers)').all().map((c) => c.name);
+  if (!ocols.includes('notified_10')) db.exec('ALTER TABLE offers ADD COLUMN notified_10 INTEGER NOT NULL DEFAULT 0');
 }
 for (const [t, col] of [['merchants', 'user_id'], ['couriers', 'user_id']]) {
   const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
@@ -464,6 +475,19 @@ CREATE TABLE IF NOT EXISTS audit_log (
   before_value TEXT,
   after_value TEXT,
   note TEXT
+);
+
+-- بند ٢٦٠: رسايل المستلم على واتساب (لينك التتبع + أرقام المندوب والتاجر) — سجل كل رسالة وحالتها
+CREATE TABLE IF NOT EXISTS outbound_messages (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER,
+  channel TEXT NOT NULL,
+  to_phone TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL,
+  provider_id TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS order_messages (

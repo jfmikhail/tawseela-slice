@@ -7,6 +7,8 @@ const { db, DB_PATH, seedDemo } = require('./db');
 const auth = require('./auth');
 const { arabize } = require('./text');
 const offers = require('./offers');
+const geo = require('./geo');
+const whatsapp = require('./whatsapp');
 const push = require('./push');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -44,6 +46,9 @@ const MIME = {
 const nowIso = () => new Date().toISOString();
 // بند ١٠٠/٢٠٣: مدة انتظار المندوب عند التاجر الغايب
 const WAIT_MERCHANT_MS = 10 * 60 * 1000;
+// بند ١٩٧: رسوم ١٠ ج على كل إلغاء من الأدمن/الدعم — بتتخصم من الطرف الغلطان.
+// البند الأصلي في الوثيقة مقطوع بعد «(قاعدة» — الرقم في ثابت واحد عشان يتغيّر من سطر واحد لو اتأكد غير كده.
+const SUPPORT_CANCEL_FEE = 10;
 
 function haversineKm(a, b) {
   const R = 6371;
@@ -119,6 +124,12 @@ function logEvent(orderId, type, actor, text) {
 function getOrder(id) {
   const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(id);
   if (!order) return null;
+  // بند ٢٦٠: رقم التاجر واسمه مع الأوردر — الرسالة للمستلم فيها رقم المندوب ورقم التاجر
+  const mRow = db.prepare(`SELECT name, phone FROM merchants WHERE id = ?`).get(order.merchant_id);
+  if (mRow) {
+    order.merchant_name = mRow.name;
+    order.merchant_phone = mRow.phone;
+  }
   if (order.courier_id) {
     const c = db.prepare(`SELECT name, phone, vehicle FROM couriers WHERE id = ?`).get(order.courier_id);
     if (c) {
@@ -601,6 +612,25 @@ function noCodeWatch() {
 // كانت مكتوبة جوه مسار «تأكيد الدعم» بس، فالأوردر المضمون اللي بيتقفل بكود التسليم كان بيسيب الحجز معلّق.
 // البنود ١١٨/١١٩/٢٣٧/٢٥٠: لما التسليم يفشل لسبب مش من المندوب، نص الأجرة بيبقى مستحق ليه على التاجر.
 // بنسجّله في محفظة المندوب كسطر مستحق (من غير ما نغيّر الرصيد — التحصيل بره التطبيق).
+// بند ١٩٧: رسوم إلغاء الأدمن/الدعم — بتتخصم من الطرف الغلطان مرة واحدة لكل إلغاء
+function chargeSupportCancelFee(order, atFault, note) {
+  if (!atFault) return { charged: false, amount: SUPPORT_CANCEL_FEE, reason: 'مفيش طرف غلطان محدد' };
+  const uid = atFault === 'courier' ? notifications.courierUserId(order) : notifications.merchantUserId(order);
+  if (!uid) return { charged: false, amount: SUPPORT_CANCEL_FEE, reason: 'مفيش محفظة للطرف' };
+  const w = db.prepare(`SELECT * FROM wallets WHERE user_id = ?`).get(uid);
+  if (!w) return { charged: false, amount: SUPPORT_CANCEL_FEE, reason: 'مفيش محفظة للطرف' };
+  db.prepare(`UPDATE wallets SET balance = balance - ? WHERE id = ?`).run(SUPPORT_CANCEL_FEE, w.id);
+  db.prepare(`INSERT INTO wallet_tx (wallet_id, order_id, type, amount, direction, note, at) VALUES (?, ?, 'support_cancel_fee', ?, 'out', ?, ?)`).run(
+    w.id,
+    order.id,
+    SUPPORT_CANCEL_FEE,
+    note,
+    nowIso()
+  );
+  notifications.notify(uid, order.id, 'money', 'رسوم إلغاء من الدعم', `اتخصم ${SUPPORT_CANCEL_FEE} ج من محفظتك — ${note} (بند ١٩٧).`);
+  return { charged: true, amount: SUPPORT_CANCEL_FEE, party: atFault };
+}
+
 function halfFareDue(order, why) {
   if (!order || !order.courier_id) return null;
   const fare = Number(order.agreed_price || order.suggested_price || 0);
@@ -1315,6 +1345,49 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // بند ١٩٧: إلغاء الأدمن/الدعم بعد قبول المندوب وقبل الاستلام — بدون تعويض أو رسوم،
+  // ورسوم ١٠ ج على الطرف الغلطان على كل إلغاء من الأدمن/الدعم (SUPPORT_CANCEL_FEE)
+  if (req.method === 'POST' && /^\/api\/support\/orders\/\d+\/cancel$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me || (me.role !== 'support' && me.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+    const oid = Number(url.pathname.split('/')[4]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(oid);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const b = await readBody(req);
+    const reason = String(b.reason || '').trim();
+    if (!reason) return sendJson(res, 400, { error: 'سبب الإلغاء إجباري' });
+    if (order.status !== 'assigned') {
+      return sendJson(res, 409, { error: 'إلغاء الدعم في المرحلة دي متاح بعد قبول المندوب وقبل الاستلام بس' });
+    }
+    const atFault = ['merchant', 'courier'].includes(String(b.at_fault)) ? String(b.at_fault) : null;
+    db.prepare(`UPDATE orders SET status = 'cancelled', closed_at = ? WHERE id = ?`).run(nowIso(), oid);
+    db.prepare(`UPDATE offers SET status = 'withdrawn', decided_at = ? WHERE order_id = ? AND status = 'pending'`).run(nowIso(), oid);
+    db.prepare(`INSERT INTO cancels (order_id, user_id, role, note, at) VALUES (?, ?, 'support', ?, ?)`).run(oid, me.id, reason, nowIso());
+    const fee = chargeSupportCancelFee(order, atFault, `إلغاء من الدعم — ${reason}`);
+    logEvent(
+      oid,
+      'cancelled_by_support',
+      'support',
+      `الدعم ألغى الأوردر بعد القبول وقبل الاستلام — السبب: ${reason} — بدون تعويض للمندوب` +
+        (fee.charged ? ` — رسوم إلغاء ${fee.amount} ج على ${atFault === 'courier' ? 'المندوب' : 'التاجر'}` : '')
+    );
+    notifications.notify(
+      notifications.merchantUserId(order),
+      oid,
+      'trip',
+      'الدعم ألغى الأوردر',
+      `الأوردر ${order.number} اتلغى من الدعم قبل الاستلام. السبب: ${reason}`
+    );
+    notifications.notify(
+      notifications.courierUserId(order),
+      oid,
+      'trip',
+      'الدعم ألغى الأوردر',
+      `الأوردر ${order.number} اتلغى من الدعم قبل الاستلام — مفيش تعويض أو رسوم عليك لو مش غلطان. السبب: ${reason}`
+    );
+    return sendJson(res, 200, { ok: true, fee, order: getOrder(oid) });
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/support/tickets') {
     const rows = db
       .prepare(
@@ -1349,6 +1422,10 @@ async function handleApi(req, res, url) {
     // البنود ١١٨/١١٩/٢٣٧/٢٥٠: فشل التسليم مش من المندوب → نص الأجرة مستحق ليه على التاجر
     if (decision === 'return' || decision === 'cancel') {
       halfFareDue(order, 'التسليم فشل لسبب مش من المندوب');
+    }
+    // بند ١٩٧: كل إلغاء من الدعم عليه رسوم ١٠ ج على الطرف الغلطان
+    if (decision === 'cancel') {
+      chargeSupportCancelFee(order, String(b.at_fault || '') === 'courier' ? 'courier' : 'merchant', `إلغاء من الدعم — ${note}`);
     }
     db.prepare(`UPDATE tickets SET status = 'resolved', decision = ?, note = ?, decided_by = ?, decided_at = ? WHERE id = ?`).run(
       decision,
@@ -1939,6 +2016,10 @@ async function handleApi(req, res, url) {
       if ((next === 'return' || next === 'cancel') && loser !== 'courier') {
         halfFareDue(order, 'قرار النزاع: ' + decision);
       }
+      // بند ١٩٧: رسوم ١٠ ج على الطرف الغلطان في كل إلغاء من الدعم/الأدمن
+      if (next === 'cancel' && (loser === 'merchant' || loser === 'courier')) {
+        chargeSupportCancelFee(order, loser, 'قرار النزاع: ' + decision);
+      }
     }
     db.prepare(`UPDATE disputes SET status = 'resolved', decision = ?, loser = ?, resolved_at = ? WHERE id = ?`).run(
       decision,
@@ -2158,7 +2239,10 @@ async function handleApi(req, res, url) {
     const pickupLng = Number(b.pickup_lng);
     const dropLat = Number(b.drop_lat);
     const dropLng = Number(b.drop_lng);
-    const km = roadDistanceKm({ lat: pickupLat, lng: pickupLng }, { lat: dropLat, lng: dropLng });
+    // بند ٢٥١: ضلع التاجر←العميل بيتحسب مرة واحدة وقت الإنشاء (Google Routes لو المفتاح متظبط، وإلا التقديري)
+    const leg2 =
+      (await geo.merchantToCustomer({ lat: pickupLat, lng: pickupLng }, { lat: dropLat, lng: dropLng })) || null;
+    const km = leg2 ? leg2.km : roadDistanceKm({ lat: pickupLat, lng: pickupLng }, { lat: dropLat, lng: dropLng });
     const price = b.price_override ? Number(b.price_override) : suggestedPrice(km);
     const number = nextOrderNumber();
 
@@ -2205,7 +2289,10 @@ async function handleApi(req, res, url) {
       drop_lat: dropLat,
       drop_lng: dropLng,
       distance_km: km,
-      duration_min: durationMin(km),
+      duration_min: leg2 ? leg2.min : durationMin(km),
+      geo_leg2_km: leg2 ? leg2.km : null,
+      geo_leg2_min: leg2 ? leg2.min : null,
+      geo_engine: leg2 ? leg2.engine : null,
       suggested_price: finalPrice,
       fare_before_discount: discount ? price : null,
       discount_code: discount ? discount.code : null,
@@ -2290,6 +2377,8 @@ async function handleApi(req, res, url) {
         .run(acceptor, nowIso(), id);
       // قرار ٧٧: الأوردر المضمون بيحجز قيمة الطرد من محفظة المندوب وقت التعيين
       offers.lockGuarantee({ ...order, courier_id: acceptor });
+      // بند ٢٥١: ضلع المندوب←التاجر بيتحسب مرة واحدة وقت القبول
+      offers.recordLeg1(id, Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng)) ? { lat: Number(b.lat), lng: Number(b.lng) } : null);
       // قرار ٦٧: أول قبول يسحب باقي العروض
       db.prepare(`UPDATE offers SET status = 'withdrawn', decided_at = ? WHERE order_id = ? AND status = 'pending'`).run(nowIso(), id);
       logEvent(id, 'accepted', 'courier', `المندوب محمد سيد قبل الأوردر بالسعر المقترح ${order.suggested_price} ج`);
@@ -2329,6 +2418,21 @@ async function handleApi(req, res, url) {
         id
       );
       logEvent(id, 'picked_up', 'courier', 'تم الاستلام من التاجر بكود الاستلام — المندوب في الطريق');
+      // بند ٢٦٠: لينك التتبع بيتبعت للمستلم على واتساب تلقائيًا لحظة استلام الطرد
+      whatsapp
+        .sendRecipientTracking(getOrder(id))
+        .then((msg) => {
+          if (!msg) return;
+          logEvent(
+            id,
+            'recipient_whatsapp',
+            'system',
+            msg.status === 'sent'
+              ? `اتبعت للمستلم رسالة واتساب فيها لينك التتبع وأرقام المندوب والتاجر (${order.drop_phone})`
+              : `رسالة المستلم على واتساب متسجلة بانتظار مزوّد (${msg.status}) — ${order.drop_phone}`
+          );
+        })
+        .catch(() => {});
       notifications.notify(
         notifications.merchantUserId(order),
         id,
@@ -2683,6 +2787,17 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 500, { error: 'حصل خطأ غير متوقع — جرّب تاني، ولو اتكرر كلّم الدعم' });
   }
 });
+
+// بند ٢٤٧ + ٢٦٤: كنس دوري — إشعار آخر ١٠ دقايق على العروض، وإغلاق الأوردرات اللي كملت أسبوع
+const sweep = () => {
+  try {
+    offers.expireStaleOrders();
+  } catch (e) {
+    /* الكنس مش لازم يوقّع السيرفر */
+  }
+};
+sweep();
+setInterval(sweep, 10 * 60 * 1000).unref();
 
 server.listen(PORT, () => {
   console.log('');
