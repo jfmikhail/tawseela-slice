@@ -139,7 +139,9 @@ function lockGuarantee(order) {
   const cw = db.prepare(`SELECT * FROM wallets WHERE user_id = (SELECT user_id FROM couriers WHERE id = ?)`).get(order.courier_id);
   if (!cw) return;
   const amount = Number(order.declared_value || 0);
-  if (cw.balance < amount) {
+  // المتاح = الرصيد ناقص المحجوز في ضمانات تانية (بند ٣٤٦)
+  const available = Number(cw.balance) - Number(cw.locked || 0);
+  if (available < amount) {
     // بند ٣٤٦: مش بنلغي ضمان التاجر لما رصيد المندوب مايشيلش القيمة.
     // بنسيب الحجز فاضي، والاستلام نفسه هو اللي بيتقفل لحد ما الرصيد يشيل القيمة.
     db.prepare(`UPDATE orders SET locked_amount = 0 WHERE id = ?`).run(order.id);

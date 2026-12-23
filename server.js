@@ -2196,7 +2196,8 @@ async function handleApi(req, res, url) {
         const cw = db
           .prepare(`SELECT balance, locked FROM wallets WHERE user_id = (SELECT user_id FROM couriers WHERE id = ?)`)
           .get(order.courier_id);
-        const covered = Number(order.locked_amount || 0) > 0 || (cw && Number(cw.balance) >= need);
+        // المتاح = الرصيد ناقص المحجوز في ضمانات تانية — المحجوز مش متاح للاستلام
+        const covered = Number(order.locked_amount || 0) > 0 || (cw && Number(cw.balance) - Number(cw.locked || 0) >= need);
         if (!covered) {
           return sendJson(res, 402, { error: 'رصيدك مايشيلش قيمة الطرد المضمون — اشحن المحفظة قبل الاستلام' });
         }
