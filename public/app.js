@@ -1589,6 +1589,14 @@ function bindMerchant(root) {
       renderMerchant();
     })
   );
+  // زرار «إنشاء أوردر» الكبير في طلباتي — كان مفيش عليه أي هاندلر خالص
+  root.querySelectorAll('[data-create]').forEach((n) =>
+    n.addEventListener('click', () => {
+      S.merchant.draft = newDraft();
+      S.merchant.view = 'ship';
+      renderMerchant();
+    })
+  );
   root.querySelectorAll('[data-nav]').forEach((n) =>
     n.addEventListener('click', async () => {
       const k = n.dataset.nav;
