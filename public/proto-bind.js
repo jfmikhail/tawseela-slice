@@ -230,7 +230,16 @@
         set(n, '.customer-name', c.name || '—');
         set(n, '.customer-phone', '<bdi><span dir="ltr">' + (c.phone || '') + '</span></bdi>');
         set(n, '.order-count', '<bdi><span dir="ltr">' + ar(c.orders_count || 0) + '</span></bdi> أوردر');
-        set(n, '.last-order-date', c.last_order_at ? timeOf(c.last_order_at) : '—');
+        // عميل من غير أوردرات كان بيعرض «آخر أوردر —» بشرطة معلقة وبيتكسّر على سطرين
+        var hasLast = !!c.last_order_at;
+        var lod = q(n, '.last-order-date');
+        if (lod) { lod.style.display = hasLast ? '' : 'none'; if (hasLast) set(n, '.last-order-date', timeOf(c.last_order_at)); }
+        var lol = q(n, '.last-order-label');
+        if (lol) lol.style.display = hasLast ? '' : 'none';
+        var mdiv = q(n, '.meta-divider');
+        if (mdiv) mdiv.style.display = hasLast ? '' : 'none';
+        var meta = q(n, '.customer-meta');
+        if (meta) meta.style.setProperty('white-space', 'nowrap', 'important');
         set(n, '.customer-address span', c.address || c.address_text || '—');
         n.setAttribute('data-open-customer', c.id);
         parent.appendChild(n);
