@@ -545,6 +545,32 @@
         if (cust0 && String(cust0.id) === String(c.id)) el.classList.add('selected'); else el.classList.remove('selected');
       });
     }
+    // كارت المستلم المختار وشرائح «بحث سريع» كانوا أسماء البروتوتايب الثابتة (نورا/أحمد فتحي/سلمى حسن)
+    var custs17 = (S.data && S.data.customers) || [];
+    var rc = q(root, '.recipient-card');
+    if (rc && custs17.length) {
+      var chosenC = custs17.filter(function (c) { return d.customer && String(d.customer.id) === String(c.id); })[0] || cust0;
+      if (chosenC) {
+        set(rc, '.avatar', initials(chosenC.name));
+        set(rc, '.recipient-name', chosenC.name || '—');
+        set(rc, '.recipient-phone', '<bdi><span dir="ltr">' + (chosenC.phone || '') + '</span></bdi>');
+      }
+    }
+    qa(root, '.quick-chip').forEach(function (chip, i) {
+      if (chip.className.indexOf('all') >= 0) return;
+      var c = custs17[i];
+      if (!c) { chip.style.setProperty('display', 'none', 'important'); return; }
+      chip.textContent = c.name || '—';
+      chip.style.cursor = 'pointer';
+      chip.onclick = function () {
+        d.customer = c;
+        d.drop = {
+          name: c.name, phone: c.phone, address: c.address_text || c.address,
+          building: c.building || '', landmark: c.landmark || '', note: c.note || '',
+        };
+        if (typeof renderMerchant === 'function') renderMerchant();
+      };
+    });
     if (infos[1]) fillInfo(infos[1], (d.drop && d.drop.name) || (cust0 && cust0.name), (d.drop && d.drop.phone) || (cust0 && cust0.phone), (d.drop && d.drop.address) || (cust0 && cust0.address_text));
     else if (infos[0]) fillInfo(infos[0], (d.drop && d.drop.name) || (d.customer && d.customer.name), (d.drop && d.drop.phone) || (d.customer && d.customer.phone), (d.drop && d.drop.address));
     var editInputs = qa(root, '.edit-form .field-input, .edit-form input');
