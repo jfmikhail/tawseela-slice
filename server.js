@@ -704,7 +704,17 @@ function bootstrap(user, courierPos) {
   const courierId = myCourier ? myCourier.id : 1;
   const merchant = myMerchant;
   const courier = myCourier;
-  const customers = db.prepare(`SELECT * FROM customers WHERE merchant_id = ? ORDER BY id`).all(merchantId);
+  // عدد الأوردرات وآخر أوردر لكل عميل — كان السيرفر مش بيبعته خالص فالقايمة كانت بتقول «٠ أوردر»
+  // لكل الناس بينما صفحة العميل بتعدّ الأوردرات بنفس رقم الموبايل
+  const customers = db.prepare(`SELECT * FROM customers WHERE merchant_id = ? ORDER BY id`).all(merchantId).map((c) => {
+    const rows = db
+      .prepare(`SELECT created_at FROM orders WHERE merchant_id = ? AND drop_phone = ? ORDER BY id DESC`)
+      .all(merchantId, c.phone);
+    return Object.assign({}, c, {
+      orders_count: rows.length,
+      last_order_at: rows.length ? rows[0].created_at : null,
+    });
+  });
   const addresses = db.prepare(`SELECT * FROM pickup_addresses WHERE merchant_id = ? ORDER BY is_default DESC, id`).all(merchantId);
 
   const merchantOrders = db

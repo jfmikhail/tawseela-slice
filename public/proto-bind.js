@@ -233,7 +233,8 @@
         // عميل من غير أوردرات كان بيعرض «آخر أوردر —» بشرطة معلقة وبيتكسّر على سطرين
         var hasLast = !!c.last_order_at;
         var lod = q(n, '.last-order-date');
-        if (lod) { lod.style.display = hasLast ? '' : 'none'; if (hasLast) set(n, '.last-order-date', timeOf(c.last_order_at)); }
+        // البروتوتايب بيعرض تاريخ («١٢ ديسمبر») مش ساعة
+        if (lod) { lod.style.display = hasLast ? '' : 'none'; if (hasLast) set(n, '.last-order-date', arDate(c.last_order_at)); }
         var lol = q(n, '.last-order-label');
         if (lol) lol.style.display = hasLast ? '' : 'none';
         var mdiv = q(n, '.meta-divider');
