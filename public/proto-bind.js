@@ -622,15 +622,19 @@
       }
     }
     var input = q(root, '.composer .message-input');
-    if (input) { input.id = 'chatInput'; }
+    if (input) { input.id = 'chatInput'; input.readOnly = false; }
     var comp = q(root, '.composer');
     if (comp && !q(comp, '#chatSend')) {
+      // البروتوتايب فيه مايك بس (تسجيل صوتي مش مبني). لازم زرار إرسال للنص،
+      // فبنحول نفس الدايره لواحد بس: زرار إرسال مكان المايك — مفيش كنترولين.
+      var mic = q(comp, '.mic-button');
       var send = document.createElement('button');
-      send.className = 'send-button';
+      send.className = 'mic-button send-button';
       send.id = 'chatSend';
       send.type = 'button';
-      send.textContent = 'ابعت';
-      comp.appendChild(send);
+      send.setAttribute('aria-label', 'ابعت');
+      send.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5"></path><path d="M11 6l-6 6 6 6"></path></svg>';
+      if (mic) mic.replaceWith(send); else comp.appendChild(send);
     }
     var acts = qa(root, '.actions .action');
     acts.forEach(function (b) {
