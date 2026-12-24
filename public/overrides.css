@@ -212,3 +212,6 @@
 /* شريط المراحل: المرحلة الحالية واضحة، والحالة الملغية/المرتجعة بلون أحمر */
 .step-dot.now{background:var(--gold-dark);box-shadow:0 0 0 2px #F4E4BC}
 .stepper-stopped{margin-top:5px;font-size:10px;font-weight:900;color:#C0392B;text-align:center}
+
+/* أيقونة البحث رجعت جوه مربع البحث (البايندر كان بيستبدل المربع كله بإنبوت) */
+.search-field > svg, .search-box > svg{flex:0 0 auto;width:18px;height:18px;color:var(--muted)}

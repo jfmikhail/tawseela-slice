@@ -196,7 +196,7 @@
     }
     var search = q(root, '.search-field');
     if (search) {
-      search.innerHTML = '<input class="pb-search" id="addrSearch" placeholder="دوّر باسم المكان أو العنوان" />';
+      search.innerHTML = '<svg><use href="#search"></use></svg><input class="pb-search" id="addrSearch" placeholder="دوّر باسم المكان أو العنوان" />';
       var inp = q(root, '#addrSearch');
       if (inp) inp.addEventListener('input', function () {
         var qv = inp.value.trim();
@@ -247,7 +247,7 @@
     }
     var sb = q(root, '.search-box');
     if (sb) {
-      sb.innerHTML = '<input class="pb-search" id="custSearch" placeholder="بحث بالاسم أو رقم الموبايل" />';
+      sb.innerHTML = '<svg><use href="#search"></use></svg><input class="pb-search" id="custSearch" placeholder="بحث بالاسم أو رقم الموبايل" />';
       var inp = q(root, '#custSearch');
       if (inp) inp.addEventListener('input', function () {
         var qv = inp.value.trim();
@@ -292,7 +292,7 @@
     set(root, '.section-count', '<bdi><span dir="ltr">' + ar(list.length) + '</span></bdi> نتايج');
     var sb = q(root, '.search-box');
     if (sb) {
-      sb.innerHTML = '<input class="pb-search" id="pickSearch" placeholder="بحث بالاسم أو رقم الموبايل" />';
+      sb.innerHTML = '<svg><use href="#search"></use></svg><input class="pb-search" id="pickSearch" placeholder="بحث بالاسم أو رقم الموبايل" />';
       var inp = q(root, '#pickSearch');
       if (inp) inp.addEventListener('input', function () {
         var qv = inp.value.trim();
