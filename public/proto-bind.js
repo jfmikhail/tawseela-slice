@@ -62,7 +62,7 @@
     set(root, '.posted-pill', statusLabel(o.status));
     set(root, '.summary-order-id', '<bdi><span dir="ltr">#' + o.number + '</span></bdi>');
     set(root, '.summary-route span', shortAddr(o.pickup_address) + ' ← ' + shortAddr(o.drop_address));
-    set(root, '.summary-payment', (o.cod_amount ? 'الدفع عند الاستلام <bdi><span dir="ltr">' + ar(o.cod_amount) + '</span></bdi> جنيه' : paymentLabel(o)));
+    set(root, '.summary-payment', paymentLabel(o));
     var pend = offers('pending');
     set(root, '.summary-count-value', '<bdi><span dir="ltr">' + ar(pend.length) + '</span></bdi>');
     set(root, '.offers-title', 'العروض (<bdi><span dir="ltr">' + ar(pend.length) + '</span></bdi>)');

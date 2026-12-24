@@ -330,9 +330,11 @@ function shipmentLabel(o) {
   return o.shipment_type === 'أخرى' && o.custom_type ? o.custom_type : o.shipment_type;
 }
 
+function isDeposit(ps) { return ps === 'deposit' || ps === 'partial'; }
+
 function paymentLabel(o) {
   if (o.payment_status === 'paid') return 'مدفوع بالكامل مقدمًا';
-  if (o.payment_status === 'deposit') return `عربون مدفوع — باقي ${money(o.cod_amount)}`;
+  if (isDeposit(o.payment_status)) return `عربون مدفوع — باقي ${money(o.cod_amount)}`;
   return `الدفع عند الاستلام — ${money(o.cod_amount)}`;
 }
 
@@ -717,7 +719,7 @@ function merchantList() {
     <div class="order-side">
       ${chip(o)}
       <div class="cod">
-        <span class="cod-label">${o.payment_status === 'paid' ? 'مدفوع بالكامل' : o.payment_status === 'deposit' ? 'عربون مدفوع' : 'دفع عند الاستلام'}</span>
+        <span class="cod-label">${o.payment_status === 'paid' ? 'مدفوع بالكامل' : isDeposit(o.payment_status) ? 'عربون مدفوع' : 'دفع عند الاستلام'}</span>
         <strong class="cod-amount"><bdi><span dir="ltr">${ar(Number(o.cod_amount || 0).toLocaleString('en-US'))}</span></bdi> جنيه</strong>
       </div>
     </div>
@@ -1018,7 +1020,7 @@ function merchantReview() {
        <div class="kv"><span>العنوان</span><b>${d.drop.address}</b></div>
        <div class="kv"><span>مدة الرحلة التقديرية</span><b>${ar(q.duration_min)} دقيقة</b></div>
        <div class="kv"><span>نوع الشحنة</span><b>${d.shipment_type === 'أخرى' ? d.custom_type : d.shipment_type} · ${d.size}</b></div>
-       <div class="kv"><span>حالة الدفع</span><b>${d.payment_status === 'paid' ? 'مدفوع بالكامل مقدمًا' : (d.payment_status === 'deposit' ? 'عربون مدفوع' : 'الدفع عند الاستلام') + ' — ' + money(d.cod_amount || 0)}</b></div>
+       <div class="kv"><span>حالة الدفع</span><b>${d.payment_status === 'paid' ? 'مدفوع بالكامل مقدمًا' : (isDeposit(d.payment_status) ? 'عربون مدفوع' : 'الدفع عند الاستلام') + ' — ' + money(d.cod_amount || 0)}</b></div>
      </div>
 
      <div class="card">
@@ -1071,7 +1073,7 @@ function merchantPublished() {
   S._sid = '21';
   const o = (S.merchant.orderId && S.data.merchantOrders.find((x) => x.id === S.merchant.orderId)) || S.data.merchantOrders[0];
   const route = `${(o.pickup_address || '').split('،').pop() || o.pickup_address || ''} ← ${(o.drop_address || '').split('،').pop() || o.drop_address || ''}`;
-  const payLabel = o.payment_status === 'paid' ? 'مدفوع بالكامل' : o.payment_status === 'deposit' ? 'عربون' : 'دفع عند الاستلام';
+  const payLabel = o.payment_status === 'paid' ? 'مدفوع بالكامل' : isDeposit(o.payment_status) ? 'عربون' : 'دفع عند الاستلام';
   return `<div class="tw-s21"><div class="phone"><div class="screen">
 <div class="statusbar"><span class="time"><bdi><span dir="ltr">٩:٤١</span></bdi></span><span class="island"></span><div class="system-icons"><i class="signal"></i><i class="wifi"></i><i class="battery"></i></div></div>
 <div class="page-content">
