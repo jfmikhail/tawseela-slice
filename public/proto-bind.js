@@ -50,6 +50,13 @@
 
   /* ---------- 23: العروض ---------- */
   B['23'] = function (root) {
+    // المستخدم وافق على تصحيح الغلطة اللي في البروتوتايب نفسه: «عرض منديب» → «عرض مندوب»
+    // (البروتوتايب نفسه ما بيتعدلش، التصحيح هنا في التطبيق ومسجل كخروج متعمد)
+    qa(root, '.subtitle').forEach(function (el) {
+      if ((el.textContent || '').indexOf('منديب') >= 0) {
+        el.textContent = (el.textContent || '').replace(/منديب/g, 'مندوب');
+      }
+    });
     var o = order(); if (!o) return;
     set(root, '.order-title-id', '<bdi><span dir="ltr">#' + o.number + '</span></bdi>');
     set(root, '.posted-pill', statusLabel(o.status));
