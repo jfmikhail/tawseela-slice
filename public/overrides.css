@@ -208,3 +208,7 @@
 /* 02: مكان الرقم بقى وصف الأوردر — لازم يتقطع لو طويل من غير ما يبوّظ الصف */
 .tw-s02 .order-identity { min-width: 0; }
 .tw-s02 .order-number { max-width: 168px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+
+/* شريط المراحل: المرحلة الحالية واضحة، والحالة الملغية/المرتجعة بلون أحمر */
+.step-dot.now{background:var(--gold-dark);box-shadow:0 0 0 2px #F4E4BC}
+.stepper-stopped{margin-top:5px;font-size:10px;font-weight:900;color:#C0392B;text-align:center}

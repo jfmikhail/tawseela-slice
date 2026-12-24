@@ -683,7 +683,8 @@ function merchantList() {
   const dateBit = (o) => {
     const d = o.created_at ? new Date(o.created_at) : null;
     if (!d || isNaN(d.getTime())) return '';
-    return `<div class="order-date"><bdi><span dir="ltr">${ar(d.getDate())}</span></bdi> ${d.toLocaleDateString('ar-EG', { month: 'long' })}</div>`;
+    // «٢٣ ديسمبر» كان بيتقسم على سطرين بسبب حدود الـ bdi — نص واحد وخلاص
+    return `<div class="order-date" style="white-space:nowrap">${ar(d.getDate())} ${d.toLocaleDateString('ar-EG', { month: 'long' })}</div>`;
   };
 
   const card = (o) => `<article class="order-card" data-open="${o.id}" style="cursor:pointer">
@@ -1132,12 +1133,30 @@ function merchantPublished() {
 const STEP_ORDER = ['published', 'assigned', 'on_way', 'completed'];
 const STEP_LABEL = { published: 'منشور', assigned: 'معيّن', on_way: 'في الطريق', completed: 'مكتمل' };
 
+// الحالات الملغية/المرتجعة مكنتش بتظهر خالص في الشريط (indexOf = -1 يعني ولا مرحلة متعلمة)
+const STEP_INDEX = {
+  pending_review: 0, review_rejected: 0, published: 0, offers: 0,
+  assigned: 1, returning: 1, pending_support: 1, disputed: 1,
+  on_way: 2, completed: 3,
+};
+const STEP_STOPPED = { returned: 'مرتجع', cancelled: 'ملغية', expired: 'منتهي' };
+const STEP_STOPPED_IDX = { returned: 2, cancelled: 1, expired: 0 };
+
 function stepper(status) {
-  const idx = STEP_ORDER.indexOf(status === 'pending_support' ? 'on_way' : status);
-  return `<div class="steps">${STEP_ORDER.map((s, i) => `<span class="step-dot ${i <= idx ? 'on' : ''}"></span>`).join('')}</div>
+  const stopped = STEP_STOPPED[status] || null;
+  const idx = stopped ? STEP_STOPPED_IDX[status] : (STEP_INDEX[status] != null ? STEP_INDEX[status] : 0);
+  const dots = STEP_ORDER.map((s, i) => {
+    const isCurrent = !stopped && i === idx;
+    const on = i < idx || isCurrent || (!!stopped && i <= idx);
+    return `<span class="step-dot${on ? ' on' : ''}${isCurrent ? ' now' : ''}"></span>`;
+  }).join('');
+  const labels = STEP_ORDER.map((s, i) =>
+    `<span style="color:${i < idx || i === idx ? 'var(--gold-dark)' : 'var(--muted)'}">${STEP_LABEL[s]}</span>`).join('');
+  return `<div class="steps">${dots}</div>
     <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--muted);font-weight:800">
-      ${STEP_ORDER.map((s, i) => `<span style="color:${i <= idx ? 'var(--gold-dark)' : 'var(--muted)'}">${STEP_LABEL[s]}</span>`).join('')}
-    </div>`;
+      ${labels}
+    </div>
+    ${stopped ? `<div class="stepper-stopped">${stopped}</div>` : ''}`;
 }
 
 
@@ -1152,7 +1171,13 @@ function merchantAssigned25(o) {
     ['في الطريق', 'on_way'],
     ['مكتمل', 'completed'],
   ];
-  const doneIdx = o.status === 'completed' ? 4 : o.status === 'on_way' ? 3 : o.picked_up_at ? 2 : 1;
+  // المرحلة الحالية كانت مش متحددة خالص (كل الصفوف زي بعض) والحالة الملغية مكنتش بتظهر
+  const stopped = ['cancelled', 'expired', 'returned'].indexOf(o.status) >= 0;
+  const doneIdx = o.status === 'completed' ? 4
+    : o.status === 'on_way' ? 3
+    : o.picked_up_at ? 2
+    : (o.status === 'assigned' || o.status === 'returning' || o.status === 'pending_support' || o.status === 'disputed') ? 1
+    : 0;
   return `<div class="tw-s25"><div class="phone"><div class="screen">
   <div class="statusbar"><span class="time"><bdi><span dir="ltr">٩:٤١</span></bdi></span><span class="island"></span><div class="system-icons"><i class="signal"></i><i class="wifi"></i><i class="battery"></i></div></div>
   <div class="page-content">
@@ -1198,7 +1223,12 @@ function merchantAssigned25(o) {
     <div class="card timeline-card">
       <h2 class="section-heading">مراحل الأوردر</h2>
       <div class="timeline-list">
-        ${steps.map(([label], i) => `<div class="timeline-step ${i <= doneIdx ? 'done' : ''}"><div class="marker-column"><span class="marker"></span></div><div class="step-copy"><div class="step-title">${label}</div></div></div>`).join('')}
+        ${steps.map(([label], i) => {
+          const cls = stopped ? (i <= doneIdx ? 'done' : 'pending') : (i < doneIdx ? 'done' : i === doneIdx ? 'current' : 'pending');
+          const tick = cls === 'done' ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"></path></svg>' : '';
+          return `<div class="timeline-step ${cls}"><div class="marker-column"><span class="marker">${tick}</span></div><div class="step-copy"><div class="step-title">${label}</div></div></div>`;
+        }).join('')}
+        ${stopped ? `<div class="timeline-step cancel-step"><div class="marker-column"><span class="marker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"></path></svg></span></div><div class="step-copy"><div class="step-title">${(STATUS[o.status] || {}).label || 'ملغي'}</div></div></div>` : ''}
       </div>
     </div>
     ${showPickupCode(o)}
