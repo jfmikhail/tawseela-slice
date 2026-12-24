@@ -39,7 +39,11 @@
 <script src="/vendor/qrcode.js"></script>
 <script src="/proto-screens.js"></script>
 <script>
-const token = location.pathname.split('/').pop();
+// الرابط اللي بنبعته هو /track.html?t=<token> — الصفحة كانت بتقرا آخر جزء من المسار بس،
+// فكانت بتاخد «track.html» كأنه التوكن وكل لينكات التتبع تطلع «الرابط مش صحيح»
+const _qs = new URLSearchParams(location.search);
+const _pathTok = location.pathname.split('/').pop().replace(/\.html$/, '');
+const token = (_qs.get('t') || _qs.get('token') || (_pathTok && _pathTok !== 'track' ? _pathTok : '')).trim();
 const STATUS = { published:'منشور', offers:'له عروض', assigned:'معيّن', on_way:'في الطريق', pending_support:'بانتظار تأكيد الدعم', completed:'مكتمل', returning:'إرجاع معلّق', returned:'مرتجع' };
 const SUPPORT_PHONE = '01000000001';
 const TAGS = {
