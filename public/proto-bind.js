@@ -335,6 +335,12 @@
 
   /* ---------- 32: إضافة عميل ---------- */
   B['32'] = function (root) {
+    // العنوان شرط على السيرفر (أوردر من غير عنوان مش بيتسلّم، ولينك التتبع ومسار المندوب مبنيين عليه)،
+    // فالنص بيقول كده بدل «والعنوان بيتحفظ كنص» — انحراف متعمد عن جملة المستند.
+    var sub32 = q(root, '.subtitle') || q(root, '.page-subtitle');
+    if (sub32 && /بيتحفظ كنص/.test(sub32.textContent || '')) {
+      sub32.textContent = 'الاسم والموبايل والعنوان مطلوبين';
+    }
     var controls = qa(root, '.input-control');
     controls.forEach(function (c, i) {
       if (c.querySelector('.phone-row')) {
