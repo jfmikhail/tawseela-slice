@@ -373,7 +373,7 @@
       var coordText = q(root, '#paCoords');
       var setCoords = function (lat, lng) {
         root.dataset.lat = lat; root.dataset.lng = lng;
-        if (coordText) coordText.textContent = 'الموقع: ' + lat.toFixed(5) + ', ' + lng.toFixed(5);
+        if (coordText) coordText.innerHTML = 'الموقع: <bdi dir="ltr">' + lat.toFixed(5) + ', ' + lng.toFixed(5) + '</bdi>';
       };
       if (window.L && mapEl) {
         var map = window.L.map(mapEl, { zoomControl: true, attributionControl: true }).setView([start.lat, start.lng], 12);
