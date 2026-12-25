@@ -4597,6 +4597,37 @@ function renderSupport() {
   );
 }
 
+// حفظ العميل من شاشة الإضافة — مفوّض على مستوى الصفحة عشان مايتأثرش بترتيب الربط
+document.addEventListener(
+  'click',
+  async (ev) => {
+    const n = ev.target && ev.target.closest ? ev.target.closest('#pcSave') : null;
+    if (!n) return;
+    const name = ((document.getElementById('pcName') || {}).value || '').trim();
+    const phone = ((document.getElementById('pcPhone') || {}).value || '').replace(/\D/g, '');
+    const address = ((document.getElementById('pcAddr') || {}).value || '').trim();
+    if (!name || !phone || !address) return toast('الاسم والموبايل والعنوان مطلوبين', true);
+    const lat = (document.getElementById('pcLat') || {}).value || null;
+    const lng = (document.getElementById('pcLng') || {}).value || null;
+    try {
+      await api('/api/customers', {
+        name,
+        phone,
+        address_text: address,
+        lat: lat ? Number(lat) : undefined,
+        lng: lng ? Number(lng) : undefined,
+      });
+      await refresh();
+      S.merchant.view = 'customers';
+      renderMerchant();
+      toast('العميل اتضاف');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  },
+  true
+);
+
 // بند ١٦٢: التأكيد اليدوي من الدعم — مفوّض على مستوى الصفحة عشان مايتأثرش بإعادة الرسم
 document.addEventListener(
   'click',
