@@ -5760,7 +5760,22 @@ function renderSupportOrder(root, tabs) {
 
       <div class="card">
         <div class="card-head"><span class="card-title">الإجراء</span></div>
-        ${o.status === 'pending_support' ? `<button class="btn dark small" data-confirm="${o.id}">اتأكد التسليم بمكالمة</button>` : '<span class="hint">التأكيد اليدوي بيظهر لما الأوردر يبقى «بانتظار الدعم».</span>'}
+        ${
+          ['pending_support', 'assigned', 'returning'].includes(o.status)
+            ? `<div class="field"><label>سبب التأكيد اليدوي <span class="req">*</span></label>
+                 <textarea id="scWhy" maxlength="300" placeholder="اتكلمت مع الطرفين و… (بند ١٦٢)"></textarea></div>
+               <button class="btn dark small" style="margin-top:6px" data-confirm="${o.id}" data-confirm-action="${
+                 o.status === 'pending_support' ? 'support-confirm' : o.status === 'assigned' ? 'support-confirm-pickup' : 'support-confirm-return'
+               }">${
+                 o.status === 'pending_support'
+                   ? 'اتأكد التسليم بمكالمة — بدون كود'
+                   : o.status === 'assigned'
+                   ? 'اتأكد الاستلام يدويًا — بدون كود'
+                   : 'اتأكد إرجاع الطرد — بدون كود'
+               }</button>
+               <span class="hint">ده الاستثناء الوحيد على قاعدة «مفيش إغلاق من غير كود» — بسبب مكتوب إجباري (بند ١٦٢).</span>`
+            : '<span class="hint">التأكيد اليدوي بيظهر لما الأوردر يبقى «بانتظار الدعم» أو «معيّن» أو «في الإرجاع».</span>'
+        }
         <button class="btn ghost small" style="margin-top:6px" data-new-dispute="${o.id}">افتح نزاع على الأوردر</button>
         ${
           o.status === 'assigned'
@@ -5869,10 +5884,14 @@ function renderSupportOrder(root, tabs) {
     });
   root.querySelectorAll('[data-confirm]').forEach((n) =>
     n.addEventListener('click', async () => {
+      const why = ((root.querySelector('#scWhy') || {}).value || '').trim();
+      if (why.length < 10) return toast('سبب التأكيد اليدوي إجباري — اكتب ١٠ حروف على الأقل', true);
+      const action = n.dataset.confirmAction || 'support-confirm';
+      if (!confirm('تأكيد يدوي بدون كود؟ بيتسجل في سجل التدقيق بالسبب.')) return;
       try {
-        await api(`/api/orders/${n.dataset.confirm}/support-confirm`, {});
+        await api(`/api/orders/${n.dataset.confirm}/${action}`, { reason: why });
         await refresh();
-        toast('الأوردر اتقفل — التأكيد اليدوي اتسجل');
+        toast(action === 'support-confirm-pickup' ? 'الاستلام اتأكد يدويًا' : action === 'support-confirm-return' ? 'الإرجاع اتأكد يدويًا' : 'الأوردر اتقفل — التأكيد اليدوي اتسجل');
       } catch (e) {
         toast(e.message, true);
       }

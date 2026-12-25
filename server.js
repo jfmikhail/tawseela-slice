@@ -2907,6 +2907,13 @@ async function handleApi(req, res, url) {
       if (order.status !== 'pending_support') {
         return sendJson(res, 409, { error: 'الأوردر مش مستني تأكيد' });
       }
+      // بند ١٦٢: الاستثناء الوحيد على قاعدة «مفيش إغلاق من غير كود» — بسبب مكتوب إجباري
+      {
+        const bb = await readBody(req);
+        const why = String(bb.reason || '').trim();
+        if (why.length < 10) return sendJson(res, 400, { error: 'سبب التأكيد اليدوي إجباري — اكتب ١٠ حروف على الأقل' });
+        order._why = why;
+      }
       db.prepare(`UPDATE orders SET status = 'completed', closed_at = ? WHERE id = ?`).run(nowIso(), id);
       {
         const actor = auth.currentUser(req);
@@ -2917,11 +2924,11 @@ async function handleApi(req, res, url) {
           id,
           JSON.stringify({ status: order.status }),
           JSON.stringify({ status: 'completed' }),
-          'تأكيد تسليم بمكالمة للعميل — بدون كود'
+          `تأكيد تسليم بمكالمة للعميل — بدون كود — السبب: ${order._why}`
         );
       }
       settleGuarantee(order);
-      logEvent(id, 'completed', 'support', 'الدعم أكد التسليم بمكالمة للعميل — الأوردر اتقفل');
+      logEvent(id, 'completed', 'support', `الدعم أكد التسليم بمكالمة للعميل — الأوردر اتقفل — السبب: ${order._why}`);
       notifications.notify(
         notifications.merchantUserId(order),
         id,
@@ -2940,6 +2947,31 @@ async function handleApi(req, res, url) {
           ? `الحجز اتفك على الأوردر ${order.number} — الباقي ونسبة ١.٥٪ رجعوا لمحفظتك.`
           : `الأوردر ${order.number} اتقفل بعد تأكيد الدعم.`
       );
+      return sendJson(res, 200, { order: getOrder(id) });
+    }
+
+    // بند ١٦٢: فشل كود الاستلام أو الإرجاع — الدعم يأكد بالقوة بسبب مكتوب
+    if (action === 'support-confirm-pickup' || action === 'support-confirm-return') {
+      const bb = await readBody(req);
+      const why = String(bb.reason || '').trim();
+      if (why.length < 10) return sendJson(res, 400, { error: 'سبب التأكيد اليدوي إجباري — اكتب ١٠ حروف على الأقل' });
+      const actor = auth.currentUser(req);
+      if (!actor || (actor.role !== 'support' && actor.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+      if (action === 'support-confirm-pickup') {
+        if (order.status !== 'assigned') return sendJson(res, 409, { error: 'تأكيد الاستلام اليدوي متاح والمندوب مستلم الأوردر بس' });
+        db.prepare(`UPDATE orders SET status = 'on_way', picked_up_at = COALESCE(picked_up_at, ?) WHERE id = ?`).run(nowIso(), id);
+        audit(actor.admin_role === 'manager' ? 'manager' : 'support', 'pickup_confirmed_manual', 'order', id, JSON.stringify({ status: 'assigned' }), JSON.stringify({ status: 'on_way' }), why);
+        logEvent(id, 'picked_up', 'support', `الدعم أكد الاستلام يدويًا من غير كود — السبب: ${why}`);
+        notifications.notify(notifications.merchantUserId(order), id, 'trip', 'الدعم أكد استلام الشحنة', `الأوردر ${order.number}: اتأكد الاستلام يدويًا. السبب: ${why}`);
+        notifications.notify(notifications.courierUserId(order), id, 'trip', 'الدعم أكد استلامك للشحنة', `الأوردر ${order.number}: كمل التوصيل.`);
+        return sendJson(res, 200, { order: getOrder(id) });
+      }
+      if (order.status !== 'returning') return sendJson(res, 409, { error: 'تأكيد الإرجاع اليدوي متاح والأوردر في الإرجاع بس' });
+      db.prepare(`UPDATE orders SET status = 'returned', closed_at = ? WHERE id = ?`).run(nowIso(), id);
+      audit(actor.admin_role === 'manager' ? 'manager' : 'support', 'return_confirmed_manual', 'order', id, JSON.stringify({ status: 'returning' }), JSON.stringify({ status: 'returned' }), why);
+      logEvent(id, 'returned', 'support', `الدعم أكد إرجاع الطرد للتاجر من غير كود — السبب: ${why}`);
+      notifications.notify(notifications.merchantUserId(order), id, 'trip', 'الطرد رجع — تأكيد الدعم', `الأوردر ${order.number}: اتقفل «مرتجع» بتأكيد الدعم. السبب: ${why}`);
+      notifications.notify(notifications.courierUserId(order), id, 'trip', 'الإرجاع اتأكد', `الأوردر ${order.number}: الدعم أكد تسليم الطرد للتاجر.`);
       return sendJson(res, 200, { order: getOrder(id) });
     }
 
