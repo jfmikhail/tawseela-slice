@@ -4541,7 +4541,7 @@ function renderSupport() {
         <div class="kv"><span>العميل</span><b>${o.drop_name}</b></div>
         <div class="kv"><span>المشكلة</span><b style="max-width:190px;text-align:left">${o.problem_text || '—'}</b></div>
         ${o.photo_path ? `<img src="${o.photo_path}" style="width:100%;border-radius:10px;margin:8px 0" />` : ''}
-        <button class="btn dark small" style="width:100%;margin-top:8px" data-confirm="${o.id}">اتأكد التسليم</button>
+        <button class="btn dark small" style="width:100%;margin-top:8px" data-open-confirm="${o.id}">اتأكد التسليم — بسبب مكتوب</button>
       </div>`
         )
         .join('')
@@ -4577,15 +4577,10 @@ function renderSupport() {
       else renderSupport();
     })
   );
-  root.querySelectorAll('[data-confirm]').forEach((n) =>
-    n.addEventListener('click', async () => {
-      try {
-        await api(`/api/orders/${n.dataset.confirm}/support-confirm`, {});
-        await refresh();
-        toast('الأوردر اتقفل');
-      } catch (e) {
-        toast(e.message, true);
-      }
+  root.querySelectorAll('[data-open-confirm]').forEach((n) =>
+    n.addEventListener('click', () => {
+      supportOrder = Number(n.dataset.openConfirm);
+      renderSupport();
     })
   );
 }
