@@ -5787,8 +5787,11 @@ function renderSupportOrder(root, tabs) {
             ev
               .map(
                 (x, i) =>
-                  `<div class="kv"><span>${ar(i + 1)} · ${timeOf(x.at)}</span><b style="max-width:150px;text-align:left">${escText(x.note || 'بدون وصف')}</b></div>` +
-                  `<button class="btn ghost small" style="width:100%;margin:2px 0 4px" data-del-ev="${i}">حذف الدليل</button>` +
+                  `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px">` +
+                    `<span style="font-size:11.5px;color:#8a7434">${ar(i + 1)} · ${timeOf(x.at)}</span>` +
+                    `<button class="btn ghost small" style="padding:1px 8px;font-size:11px;line-height:1.5;min-width:0;width:auto" data-del-ev="${i}">حذف</button>` +
+                  `</div>` +
+                  `<div style="font-size:12px;font-weight:700;margin:1px 0 4px">${escText(x.note || 'بدون وصف')}</div>` +
                   `<img src="${x.path}" style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin:4px 0 6px;cursor:zoom-in" data-zoom="${x.path}" />`
               )
               .join('') +

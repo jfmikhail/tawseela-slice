@@ -1593,7 +1593,14 @@ async function handleApi(req, res, url) {
     if (!Number.isInteger(idx) || idx < 0 || idx >= list.length) return sendJson(res, 404, { error: 'الدليل مش موجود' });
     const removed = list.splice(idx, 1)[0];
     db.prepare(`UPDATE orders SET admin_evidence = ? WHERE id = ?`).run(JSON.stringify(list), oid);
-    logEvent(oid, 'evidence', 'support', `الدعم حذف دليل — ${removed.note || 'بدون وصف'}`);
+    // الحذف مش رجوع فيه: السجل لازم يفضل يقول مين حذف إيه وامتى
+    const who = me.name || me.phone || ('مستخدم #' + me.id);
+    logEvent(
+      oid,
+      'evidence',
+      'support',
+      `الدعم حذف دليل — «${removed.note || 'بدون وصف'}» — الصورة ${removed.path} — اترفع ${String(removed.at || '').slice(0, 16).replace('T', ' ')} — حذفه ${who} (${me.role})`
+    );
     return sendJson(res, 200, { ok: true, count: list.length });
   }
 
