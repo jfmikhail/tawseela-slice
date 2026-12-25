@@ -3364,10 +3364,8 @@ function bindShared(root, role) {
       const text = ((document.getElementById('paText') || {}).value || '').trim();
       if (!label || !text) return toast('اسم المكان والعنوان مطلوبين', true);
       // بند ١٣١: الإحداثيات اللي اتأكدت على الخريطة بتتحفظ مع العنوان
-      const mapRoot = document.getElementById('paMapCard');
-      const holder = mapRoot ? mapRoot.closest('[data-pb]') || mapRoot.parentElement : null;
-      const lat = holder && holder.dataset ? holder.dataset.lat : null;
-      const lng = holder && holder.dataset ? holder.dataset.lng : null;
+      const lat = (document.getElementById('paLat') || {}).value || null;
+      const lng = (document.getElementById('paLng') || {}).value || null;
       try {
         await api('/api/addresses', { label, address_text: text, lat: lat ? Number(lat) : undefined, lng: lng ? Number(lng) : undefined });
         await refresh();

@@ -363,6 +363,7 @@
       mapCard.innerHTML =
         '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray">اسحب الدبوس لو مش مظبوط</span></div>' +
         '<div id="paMap" style="height:190px;border-radius:12px;overflow:hidden"></div>' +
+        '<input type="hidden" id="paLat" /><input type="hidden" id="paLng" />' +
         '<div class="hint" style="margin-top:6px" id="paCoords">لسه مفيش موقع — الصق رابط الخرائط أو حرّك الدبوس</div>' +
         '<button class="btn ghost small" style="width:100%;margin-top:6px" type="button" id="paGeocode">ظبّط الموقع من الرابط</button>';
       var anchor = save || q(root, '.notes-box') || root.lastElementChild;
@@ -373,6 +374,9 @@
       var coordText = q(root, '#paCoords');
       var setCoords = function (lat, lng) {
         root.dataset.lat = lat; root.dataset.lng = lng;
+        var la = q(root, '#paLat'), ln = q(root, '#paLng');
+        if (la) la.value = String(lat);
+        if (ln) ln.value = String(lng);
         if (coordText) coordText.innerHTML = 'الموقع: <bdi dir="ltr">' + lat.toFixed(5) + ', ' + lng.toFixed(5) + '</bdi>';
       };
       if (window.L && mapEl) {
