@@ -1352,7 +1352,7 @@ function merchantDetail() {
        <div class="kv"><span>${o.agreed_price ? 'السعر المتفق عليه' : 'السعر المقترح'}</span><b>${money(o.agreed_price || o.suggested_price)}</b></div>
        <div class="kv"><span>الدفع</span><b>${paymentLabel(o)}</b></div>
        <div class="kv"><span>الضمان</span><b>${o.guaranteed ? 'مفعّل — تكلفة ' + money(o.insurance_cost) : 'مش مفعّل'}</b></div>
-       ${o.discount_code ? `<div class="kv"><span>كود الخصم</span><b dir="ltr">${o.discount_code} · − ${money(o.discount_amount)}</b></div>` : ''}
+       ${o.discount_amount > 0 ? `<div class="kv"><span>${o.discount_code && o.discount_code !== 'تعديل يدوي' ? 'كود الخصم' : 'خصم'}</span><b dir="ltr">${o.discount_code && o.discount_code !== 'تعديل يدوي' ? o.discount_code + ' · ' : ''}− ${money(o.discount_amount)}</b></div>` : ''}
      </div>
 
      ${
@@ -6467,8 +6467,9 @@ function renderSupportUsers(root, tabs) {
                    <div class="field"><label>المبلغ (ج)</label><input id="adjAmt-${u.id}" type="text" inputmode="decimal" placeholder="مثال: ١٠٠ أو -٥٠" /></div>
                  </div>
                  <div class="field" style="margin-top:6px"><label>السبب (إجباري)</label><input id="adjWhy-${u.id}" placeholder="مثال: تعويض عن نزاع" /></div>
+                 <div class="field" style="margin-top:6px"><label>أو رقم أوردر — خصم على الأوردر بدل الرصيد (بند ١٧٩)</label><input id="adjOrder-${u.id}" dir="ltr" placeholder="TW-1-228" /></div>
                  <button class="btn small" style="width:100%;margin-top:6px" data-adjust-go="${u.id}">تأكيد التعديل</button>
-                 <span class="hint">بيتسجل في سجل التدقيق وفي حركة المحفظة (قرار ٩٢).</span>
+                 <span class="hint">بيتسجل في سجل التدقيق وفي حركة المحفظة (قرار ٩٢). لو كتبت رقم أوردر، المبلغ يتحسب خصم على الأوردر مش رصيد.</span>
                </div>`
             : ''
         }
@@ -6524,11 +6525,16 @@ function renderSupportUsers(root, tabs) {
       const reason = ((root.querySelector('#adjWhy-' + id) || {}).value || '').trim();
       if (!amount) return toast('اكتب مبلغ', true);
       if (!reason) return toast('السبب إجباري', true);
+      const orderNumber = (((root.querySelector('#adjOrder-' + id) || {}).value || '')).trim();
       try {
-        const r = await api(`/api/support/users/${id}/adjust`, { amount, reason });
+        const r = await api(`/api/support/users/${id}/adjust`, { amount, reason, order_number: orderNumber || undefined });
         await loadAdminUsers();
         renderSupport();
-        toast(`الرصيد اتعدل: ${ar(r.before)} ج ← ${ar(r.after)} ج`);
+        toast(
+          r && r.discount
+            ? `الخصم اتسجل على ${r.order}: ${ar(r.before)} ج ← ${ar(r.after)} ج`
+            : `الرصيد اتعدل: ${ar(r.before)} ج ← ${ar(r.after)} ج`
+        );
       } catch (e) {
         toast(e.message, true);
       }

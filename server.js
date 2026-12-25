@@ -1923,6 +1923,36 @@ async function handleApi(req, res, url) {
     const reason = String(b.reason || '').trim();
     if (!Number.isFinite(amount) || amount === 0) return sendJson(res, 400, { error: 'اكتب مبلغ مش صفر' });
     if (!reason) return sendJson(res, 400, { error: 'سبب التعديل إجباري' });
+    // بند ١٧٩: التعديل اليدوي إما رصيد أو خصم على أوردر بعينه
+    const orderRef = String(b.order_number || '').trim();
+    if (orderRef) {
+      if (amount < 0) return sendJson(res, 400, { error: 'الخصم على الأوردر بمبلغ موجب' });
+      const order = db.prepare(`SELECT * FROM orders WHERE number = ?`).get(orderRef);
+      if (!order) return sendJson(res, 404, { error: 'مفيش أوردر بالرقم ده' });
+      const ownsIt =
+        target.role === 'merchant'
+          ? notifications.merchantUserId(order) === target.id
+          : target.role === 'courier'
+          ? !!order.courier_id && order.courier_id === (db.prepare(`SELECT id FROM couriers WHERE user_id = ?`).get(target.id) || {}).id
+          : false;
+      if (!ownsIt) return sendJson(res, 403, { error: 'الأوردر ده مش على الحساب ده' });
+      const before = Number(order.discount_amount || 0);
+      const after = Math.round((before + amount) * 100) / 100;
+      db.prepare(`UPDATE orders SET discount_amount = ?, discount_code = COALESCE(NULLIF(discount_code, ''), 'تعديل يدوي') WHERE id = ?`).run(
+        after,
+        order.id
+      );
+      logEvent(order.id, 'manual_discount', 'support', `خصم يدوي ${amount} ج على الأوردر — ${reason} — إجمالي الخصم ${after} ج`);
+      audit(me.role, 'order_discount', 'order', order.id, JSON.stringify({ discount: before }), JSON.stringify({ discount: after }), reason);
+      notifications.notify(
+        notifications.merchantUserId(order),
+        order.id,
+        'news',
+        'خصم على الأوردر',
+        `الأوردر ${order.number}: اتخصم ${amount} ج — ${reason}`
+      );
+      return sendJson(res, 200, { ok: true, order: order.number, before, after, discount: true });
+    }
     const w = walletOf(uid);
     if (!w) return sendJson(res, 404, { error: 'مفيش محفظة للحساب ده' });
     const before = Number(w.balance);
