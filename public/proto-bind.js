@@ -1624,7 +1624,7 @@
       });
     }
     // بند ١١٨: مكان للشكوى — مندوب الأوردر اللي رجع أو اتلغى بسبب مش منه
-    if (['returned', 'cancelled'].indexOf(o.status) >= 0 && !root.querySelector('[data-tw-complaint]')) {
+    if (['returning', 'returned', 'cancelled'].indexOf(o.status) >= 0 && !root.querySelector('[data-tw-complaint]')) {
       var cw = document.createElement('div');
       cw.className = 'card';
       cw.setAttribute('data-tw-complaint', '1');
