@@ -2260,6 +2260,19 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/orders') {
+    // قرار ٢٥ ديسمبر: التاجر الموقوف/المحظور ما ينشرش أوردرات جديدة.
+    // الأوردرات المنشورة قبل الإيقاف تفضل ظاهرة للمناديب (بند ٣١٠) — الإيقاف بيمنع النشاط الجديد بس
+    const penUserOrder = auth.currentUser(req);
+    const penOrder = penUserOrder ? penaltyOf(penUserOrder.id) : null;
+    if (penOrder && penOrder.penalty_type === 'ban') {
+      return sendJson(res, 403, { error: 'حسابك محظور — كلّم الدعم' });
+    }
+    if (penOrder && penOrder.penalty_type === 'suspend') {
+      const untilTxt = penOrder.penalty_until
+        ? new Date(penOrder.penalty_until).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' })
+        : '';
+      return sendJson(res, 403, { error: `حسابك موقوف لحد ${untilTxt} — ماتقدرش تنشر أوردر جديد، وأوردراتك المنشورة لسه شغالة` });
+    }
     const b = await readBody(req);
     const required = ['shipment_type', 'pickup_address', 'drop_name', 'drop_phone', 'drop_address', 'payment_status'];
     for (const f of required) {
