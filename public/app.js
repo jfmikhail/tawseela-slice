@@ -1388,7 +1388,7 @@ function merchantDetail() {
                 .map(
                   (f) => `<div style="border-top:1px dashed #f0e9dd;padding-top:7px;margin-top:7px">
                     <div class="kv"><span>${f.side === 'courier' ? 'المندوب' : 'عرضك'}</span><b>${f.courier_name || '—'} · ${money2(f.price)}</b></div>
-                    <div class="kv"><span>التقييم</span><b>${f.courier_rating ? ar(f.courier_rating) + ' ★ · ' + ar(f.courier_trips) + ' رحلة' : '—'}</b></div>
+                    <div class="kv"><span>التقييم</span><b>${f.courier_rating ? starNum(f.courier_rating) + ' ★ · ' + ar(f.courier_trips) + ' رحلة' : '—'}</b></div>
                     <div class="kv"><span>نسبة الإتمام</span><b>${ar(f.courier_completion || 0)}٪${f.courier_new ? ' · مندوب جديد' : ''}</b></div>
                     <div class="kv"><span>ينتهي</span><b>${minutesLeft(f.expires_at)}</b></div>
                     ${f.side === 'courier' ? offerActions(f) : '<div class="chip">بانتظار رد المندوب</div>'}
@@ -1443,7 +1443,7 @@ function merchantDetail() {
          ? `<div class="card">
               <div class="card-head"><span class="card-title">المندوب</span><span class="chip ${o.courier_verified ? 'green' : 'gray'}">${o.courier_verified ? 'موثّق' : 'توثيق قيد المراجعة'}</span></div>
               <div class="kv"><span>الاسم</span><b>${o.courier_name || '—'}</b></div>
-              <div class="kv"><span>التقييم</span><b>${o.courier_rating ? `${ar(o.courier_rating)} ★${o.courier_rating_count ? ` (${ar(o.courier_rating_count)} تقييم)` : ''}` : 'لسه مفيش تقييم'} · ${ar(o.courier_trips || 0)} رحلة</b></div>
+              <div class="kv"><span>التقييم</span><b>${o.courier_rating ? `${starNum(o.courier_rating)} ★${o.courier_rating_count ? ` (${ar(o.courier_rating_count)} تقييم)` : ''}` : 'لسه مفيش تقييم'} · ${ar(o.courier_trips || 0)} رحلة</b></div>
               ${o.courier_phone ? `<div class="kv"><span>الموبايل</span><b dir="ltr">${o.courier_phone}</b></div>` : ''}
             </div>`
          : ''
@@ -3187,7 +3187,13 @@ function staticPage(role, kind) {
 }
 
 // أرقام التقييم بتتعرض باللاتيني: الرقم ٥ في خط Cairo بيتشابه مع ٠
-const starNum = (v) => (v === null || v === undefined || v === '' ? '—' : arNum(v));
+// متوسط التقييم بيتكتب بأرقام لاتينية جنب النجمة: الأرقام الهندية جنب النجمة بتتقرأ غلط
+// (٤ بيتقرأ ٣ و٥ بيتقرأ ٠) — وده مش عدد نجوم نقدر نرسمه، فبنكتب المتوسط نفسه بوضوح.
+const starNum = (v) => {
+  if (v === null || v === undefined || v === '') return '—';
+  const n = Number(v);
+  return Number.isFinite(n) ? String(Math.round(n * 10) / 10) : String(v);
+};
 
 function ratingStarsRow(n) {
   return [1, 2, 3, 4, 5]
@@ -5962,7 +5968,7 @@ function renderCourierFile(root, tabs) {
             ? f.ratings
                 .map(
                   (r) =>
-                    `<div class="kv"><span>${r.from === 'merchant' ? 'تقييم التجار' : r.from === 'customer' ? 'تقييم العملاء' : 'تقييم المناديب'}</span><b dir="ltr">${arNum(r.avg)} ★ · ${ar(r.count)}</b></div>`
+                    `<div class="kv"><span>${r.from === 'merchant' ? 'تقييم التجار' : r.from === 'customer' ? 'تقييم العملاء' : 'تقييم المناديب'}</span><b dir="ltr">${starNum(r.avg)} ★ · ${ar(r.count)}</b></div>`
                 )
                 .join('')
             : '<span class="hint">مفيش تقييمات لسه.</span>'

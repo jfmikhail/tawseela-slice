@@ -781,7 +781,7 @@
         who.style.setProperty('margin-bottom', '2px', 'important');
         who.style.setProperty('white-space', 'nowrap', 'important');
         var rate = o.merchant_rating && o.merchant_rating.avg ? Math.round(Number(o.merchant_rating.avg) * 10) / 10 : null;
-        var rateTxt = rate == null ? '' : '<span class="star-inline" dir="ltr">' + String(rate).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }) + ' ★</span>';
+        var rateTxt = rate == null ? '' : '<span class="star-inline" dir="ltr">' + String(rate) + ' ★</span>';
         who.innerHTML = '<b>' + esc(o.pickup_name || 'التاجر') + '</b>' + rateTxt +
           (o.merchant_verified === false ? '' : '<span class="chip green">موثّق</span>');
         ident0.parentNode.insertBefore(who, ident0);
@@ -1098,7 +1098,7 @@
           mRate.style.setProperty('display', 'none', 'important');
         } else {
           mRate.style.removeProperty('display');
-          set(mRate, 'bdi', '<bdi><span dir="ltr">' + String(mAvg).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }) + ' ★</span></bdi>');
+          set(mRate, 'bdi', '<bdi><span dir="ltr">' + String(mAvg) + ' ★</span></bdi>');
         }
       }
       // بند ١٤: بادج «موثّق» حسب توثيق التاجر الحقيقي
