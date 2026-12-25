@@ -1213,6 +1213,11 @@
         who.style.setProperty('font-size', '12px', 'important');
         who.style.setProperty('margin-bottom', '2px', 'important');
         who.style.setProperty('white-space', 'nowrap', 'important');
+        // سطر التاجر والرقم بياخد سطره لوحده فوق باقي الهيد، والشرائح تفضل في صفها
+        who.style.setProperty('flex-basis', '100%', 'important');
+        who.style.setProperty('order', '-1', 'important');
+        var headEl = q(c, '.card-head');
+        if (headEl) { headEl.style.setProperty('flex-wrap', 'wrap', 'important'); headEl.style.setProperty('row-gap', '4px', 'important'); }
         var rate = o.merchant_rating && o.merchant_rating.avg ? Math.round(Number(o.merchant_rating.avg) * 10) / 10 : null;
         var rateTxt = rate == null ? '' : '<span class="star-inline" dir="ltr">' + String(rate) + ' ★</span>';
         // رقم الأوردر الكامل جنب اسم التاجر: المندوب محتاجه ليطابق الكارت مع الرحلة،
