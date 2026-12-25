@@ -69,6 +69,14 @@ function reveal(orderId) {
   db.prepare(`UPDATE ratings SET revealed_at = ? WHERE order_id = ? AND from_role = 'recipient' AND revealed_at IS NULL`).run(ts, orderId);
 }
 
+// تصحيح الداتا القديمة: تقييمات العميل اتسجلت مرة باسم customer
+function normaliseRoles() {
+  try {
+    db.prepare(`UPDATE ratings SET from_role = 'recipient' WHERE from_role = 'customer'`).run();
+  } catch (e) {}
+}
+normaliseRoles();
+
 function aggregate(rows) {
   if (!rows.length) return { avg: null, count: 0 };
   const sum = rows.reduce((a, r) => a + r.stars, 0);
@@ -76,13 +84,18 @@ function aggregate(rows) {
 }
 
 // ملف التقييم: منفصل بالاتجاه + المجمع (قرار ٩٥)
+// «العميل» اتسجل في الداتا القديمة بالاسم customer وفي الكود recipient —
+// الاتنين نفس الطرف، والمجمع بيتحسب من نفس الصفوف اللي الأجزاء بتعرضها
+const CUSTOMER_ROLES = ['recipient', 'customer'];
 function profileOf(toRole) {
   const rows = db.prepare(`SELECT * FROM ratings WHERE to_role = ? AND revealed_at IS NOT NULL`).all(toRole);
   const party = toRole === 'courier' ? 'merchant' : 'courier';
+  const partyRows = rows.filter((r) => r.from_role === party);
+  const customerRows = rows.filter((r) => CUSTOMER_ROLES.indexOf(r.from_role) >= 0);
   return {
-    from_party: aggregate(rows.filter((r) => r.from_role === party)),
-    from_customers: aggregate(rows.filter((r) => r.from_role === 'recipient')),
-    combined: aggregate(rows),
+    from_party: aggregate(partyRows),
+    from_customers: aggregate(customerRows),
+    combined: aggregate(partyRows.concat(customerRows)),
   };
 }
 

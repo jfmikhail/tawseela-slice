@@ -318,7 +318,7 @@ function seedDemo(db, opts = {}) {
   );
   rating.run(o5, 'merchant', 'courier', 5, 'سريع,محترم', 'وصل قبل الميعاد', at(2 * D + 50 * 60 * 1000), at(2 * D + 40 * 60 * 1000));
   rating.run(o5, 'courier', 'merchant', 4, 'تغليف كويس', 'الطرد كان متغلف كويس', at(2 * D + 45 * 60 * 1000), at(2 * D + 40 * 60 * 1000));
-  rating.run(o5, 'customer', 'courier', 5, 'محترم', '', at(2 * D + 55 * 60 * 1000), at(2 * D + 40 * 60 * 1000));
+  rating.run(o5, 'recipient', 'courier', 5, 'محترم', '', at(2 * D + 55 * 60 * 1000), at(2 * D + 40 * 60 * 1000));
 
   // ٦) مرتجع — سطر أجرة الإرجاع ×١٫٥
   const o6 = mk({

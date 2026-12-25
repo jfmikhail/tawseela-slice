@@ -2574,7 +2574,8 @@ function toggleChip(key, on) {
 
 function avgLine(a, label) {
   if (!a || !a.count) return `<div class="kv"><span>${label}</span><b>لسه مفيش</b></div>`;
-  return `<div class="kv"><span>${label}</span><b><span dir="ltr">${starNum(a.avg)} ★</span> · ${ar(a.count)} تقييم</b></div>`;
+  // نجوم مرسومة زي شاشة التاجر — نفس الحقيقة بنفس الشكل
+  return `<div class="kv"><span>${label}</span><b>${starsGlyphs(a.avg)} · ${ar(a.count)} تقييم</b></div>`;
 }
 
 function profileCard(role) {
