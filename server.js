@@ -407,6 +407,8 @@ ensureSignatureColumn();
 // بند ٣٠٦: الشحنة اللي محتاجة الدعم — ٣٠ دقيقة «بانتظار الدعم» وبعدها «معقّلة»
 // بتبليغ المدير والتاجر مرة واحدة (هدف أول رد ٣٠ دقيقة)
 const STUCK_AFTER_MS = 30 * 60 * 1000;
+const BOOT_TS = Date.now();
+const BOOT_AT = new Date(BOOT_TS).toISOString();
 function ensureStuckColumn() {
   try {
     db.prepare(`ALTER TABLE orders ADD COLUMN stuck_at TEXT`).run();
@@ -1584,6 +1586,15 @@ async function handleApi(req, res, url) {
     notifications.notify(notifications.merchantUserId(order), orderId, 'dispute', 'نزاع مفتوح على الأوردر', `الدعم فتح نزاع: ${String(b.reason).trim()}`);
     notifications.notify(notifications.courierUserId(order), orderId, 'dispute', 'نزاع مفتوح على الأوردر', `الدعم فتح نزاع: ${String(b.reason).trim()}`);
     return sendJson(res, 201, { ok: true });
+  }
+
+  // بصمة البناء — بنقرأها بعد كل نشر عشان نتأكد إن النسخة اللي بنختبرها هي اللي اتنشرت
+  if (req.method === 'GET' && url.pathname === '/api/build') {
+    return sendJson(res, 200, {
+      commit: process.env.RENDER_GIT_COMMIT || 'local',
+      started_at: BOOT_AT,
+      boot_ms: Date.now() - BOOT_TS,
+    });
   }
 
   if (req.method === 'GET' && /^\/api\/support\/orders\/\d+$/.test(url.pathname)) {

@@ -1510,8 +1510,48 @@ function merchantDetail() {
   );
 }
 
+// بند ١٣١/٢٤٣: خريطة تفاعلية للتأكيد قبل الحفظ — بتتنادي بعد الرسم عشان تظهر في كل الحالات
+function twAddressMap(root, prefix) {
+  if (!root || !window.L) return;
+  if (root.querySelector('#' + prefix + 'MapCard')) return;
+  var holder = root.querySelector('.body') || root;
+  var card = document.createElement('div');
+  card.className = 'card';
+  card.id = prefix + 'MapCard';
+  card.innerHTML =
+    '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray">اضغط أو اسحب الدبوس</span></div>' +
+    '<div id="' + prefix + 'Map" style="height:190px;border-radius:12px;overflow:hidden"></div>' +
+    '<input type="hidden" id="' + prefix + 'Lat" /><input type="hidden" id="' + prefix + 'Lng" />' +
+    '<div class="hint" style="margin-top:6px" id="' + prefix + 'Coords">لسه مفيش موقع — اضغط على الخريطة أو الصق رابط الخرائط</div>';
+  holder.appendChild(card);
+  var mapEl = document.getElementById(prefix + 'Map');
+  var coordText = document.getElementById(prefix + 'Coords');
+  var set = function (lat, lng) {
+    var la = document.getElementById(prefix + 'Lat'), ln = document.getElementById(prefix + 'Lng');
+    if (la) la.value = String(lat);
+    if (ln) ln.value = String(lng);
+    if (coordText) coordText.innerHTML = 'الموقع: <bdi dir="ltr">' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + '</bdi>';
+  };
+  var map = window.L.map(mapEl, { zoomControl: true }).setView([30.0444, 31.2357], 12);
+  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  var marker = window.L.marker([30.0444, 31.2357], { draggable: true });
+  var placed = false;
+  var place = function (lat, lng) {
+    if (!placed) { marker.addTo(map); placed = true; }
+    marker.setLatLng([lat, lng]);
+    set(lat, lng);
+  };
+  marker.on('dragend', function () { var p = marker.getLatLng(); set(p.lat, p.lng); });
+  map.on('click', function (e) { place(e.latlng.lat, e.latlng.lng); });
+  window['twMapSet_' + prefix] = function (lat, lng) { map.setView([lat, lng], 15); place(lat, lng); };
+  setTimeout(function () { map.invalidateSize(); }, 250);
+}
+
 function bindMerchant(root) {
   bindShared(root, 'merchant');
+  if (S.merchant && (S.merchant.view === 'addAddress' || S.merchant.view === 'addCustomer')) {
+    twAddressMap(root, S.merchant.view === 'addAddress' ? 'pa' : 'pc');
+  }
   root.querySelectorAll('[data-raise]').forEach((b) =>
     b.addEventListener('click', async () => {
       const o = merchantCurrentOrder();
@@ -1552,6 +1592,23 @@ function bindMerchant(root) {
     mBackChat.addEventListener('click', () => {
       S.merchant.view = 'detail';
       renderMerchant();
+    });
+  const paGeo = root.querySelector('#paGeocode');
+  if (paGeo)
+    paGeo.addEventListener('click', async () => {
+      const inp = root.querySelector('#paMapsUrl');
+      const url = inp ? String(inp.value || '').trim() : '';
+      if (!url) return toast('الصق رابط الخرائط الأول', true);
+      try {
+        const r = await api('/api/geocode', { url });
+        const txt = root.querySelector('#paText');
+        if (txt && r.address_text) txt.value = r.address_text;
+        if (r.lat != null && r.lng != null && window.twMapSet_pa) window.twMapSet_pa(Number(r.lat), Number(r.lng));
+        else if (typeof toast === 'function') toast('الرابط مالوش إحداثيات — اضغط على الخريطة', true);
+        toast('الموقع اتظبط — بص على الخريطة وأكّد');
+      } catch (e) {
+        toast(e.message, true);
+      }
     });
   const pl = root.querySelector('#pasteLink');
   if (pl)
