@@ -1527,6 +1527,39 @@
         renderCourier();
       });
     }
+    // بند ١٠٠/٢٠٣: غياب التاجر — عدّاد ١٠ دقايق، وبعدها إلغاء من غير تعويض
+    if (o.status === 'assigned' && !root.querySelector('[data-tw-absent]')) {
+      var left = o.absent_at ? Math.max(0, 600 - Math.floor((Date.now() - new Date(o.absent_at).getTime()) / 1000)) : null;
+      var wrap = document.createElement('div');
+      wrap.className = 'card';
+      wrap.setAttribute('data-tw-absent', '1');
+      wrap.innerHTML = left === null
+        ? '<button class="btn ghost small" type="button" style="width:100%" data-tw-ma-start="1">سجّل إن التاجر غايب — ابدأ عدّاد ١٠ دقايق</button>' +
+          '<div class="notice" style="margin-top:6px">بعد الـ١٠ دقايق تقدر تلغي من غير تعويض.</div>'
+        : '<div class="card-head"><span class="card-title">التاجر غايب</span><span class="chip gray">فاضل ' +
+          '<bdi><span dir="ltr">' + ar(Math.ceil(left / 60)) + '</span></bdi> دقيقة</span></div>' +
+          '<button class="btn small" type="button" style="width:100%" data-tw-ma-cancel="1"' + (left > 0 ? ' disabled' : '') + '>إلغاء الأوردر — التاجر غايب</button>' +
+          (left > 0 ? '<div class="notice" style="margin-top:6px">الإلغاء من غير تعويض بعد الـ١٠ دقايق بس.</div>' : '');
+      root.appendChild(wrap);
+      var done = function (msg) {
+        if (typeof refresh === 'function') refresh().then(function () { if (typeof renderCourier === 'function') renderCourier(); });
+        if (typeof toast === 'function') toast(msg);
+      };
+      var st = wrap.querySelector('[data-tw-ma-start]');
+      if (st) st.addEventListener('click', function () {
+        fetch('/api/orders/' + o.id + '/merchant-absent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lat: o.pickup_lat, lng: o.pickup_lng }) })
+          .then(function (r) { if (!r.ok) throw new Error('fail'); return r.json(); })
+          .then(function () { done('اتسجل — عدّاد ١٠ دقايق بدأ'); })
+          .catch(function () { if (typeof toast === 'function') toast('حصل خطأ — جرّب تاني', true); });
+      });
+      var cc = wrap.querySelector('[data-tw-ma-cancel]');
+      if (cc) cc.addEventListener('click', function () {
+        fetch('/api/orders/' + o.id + '/merchant-absent/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+          .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'fail'); return j; }); })
+          .then(function () { done('الأوردر اتلغى — التاجر كان غايب، بدون تعويض'); })
+          .catch(function (e) { if (typeof toast === 'function') toast(e.message, true); });
+      });
+    }
   };
 
   /* ---------- 42: كود الاستلام / QR ---------- */
