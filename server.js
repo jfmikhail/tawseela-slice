@@ -1599,7 +1599,7 @@ async function handleApi(req, res, url) {
       oid,
       'evidence',
       'support',
-      `الدعم حذف دليل — «${removed.note || 'بدون وصف'}» — الصورة ${removed.path} — اترفع ${String(removed.at || '').slice(0, 16).replace('T', ' ')} — حذفه ${who} (${me.role})`
+      `الدعم حذف دليل رقم ${idx + 1} — «${removed.note || 'بدون وصف'}» — كان مرفوع ${String(removed.at || '').slice(0, 16).replace('T', ' ')} — حذفه ${who} (${me.role})`
     );
     return sendJson(res, 200, { ok: true, count: list.length });
   }
