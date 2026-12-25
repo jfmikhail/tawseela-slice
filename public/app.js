@@ -3206,12 +3206,13 @@ function parseTags(t) {
 function ratingCard(state, role) {
   if (!state) return '';
   const toLabel = role === 'merchant' ? 'المندوب' : 'التاجر';
+  const toLabelLi = role === 'merchant' ? 'للمندوب' : 'للتاجر';
   const draft = S.rateDraft || { stars: 0, tags: [] };
 
   if (state.mine) {
     const tags = parseTags(state.mine.tags);
     return `<div class="card">
-      <div class="card-head"><span class="card-title">تقييمك لـ${toLabel}</span><span class="chip green" dir="ltr">${starNum(state.mine.stars)} ★</span></div>
+      <div class="card-head"><span class="card-title">تقييمك ${toLabelLi}</span><span class="chip green" dir="ltr">${starNum(state.mine.stars)} ★</span></div>
       ${tags.length ? `<div class="chip-grid" style="margin-top:6px">${tags.map((t) => `<span class="chip">${t}</span>`).join('')}</div>` : ''}
       ${state.mine.comment ? `<div class="hint" style="margin-top:6px">«${state.mine.comment}»</div>` : ''}
       <div class="kv" style="margin-top:6px"><span>تقييم ${toLabel} ليك</span><b>${
