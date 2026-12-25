@@ -781,7 +781,11 @@
         wl.style.cssText = 'font-size:11px;font-weight:700;color:#8a7434;margin:4px 0 0';
         var wleft = offerWindowLeft(o);
         var wtxt = wleft === 'انتهت' ? 'نافذة العروض قفلت' : (wleft && wleft !== '—' ? wleft + ' على نافذة العروض' : '');
-        wl.innerHTML = '<bdi><span dir="ltr">' + ar(o.offers_count || 0) + '</span></bdi> عروض' + (wtxt ? ' · ' + wtxt : '');
+        var nOff = Number(o.offers_count || 0);
+        var cntTxt = nOff === 0 ? 'مفيش عروض' : nOff === 1 ? 'عرض واحد' : nOff === 2 ? 'عرضين'
+          : nOff <= 10 ? '<bdi><span dir="ltr">' + ar(nOff) + '</span></bdi> عروض'
+          : '<bdi><span dir="ltr">' + ar(nOff) + '</span></bdi> عرض';
+        wl.innerHTML = cntTxt + (wtxt ? ' · ' + wtxt : '');
         var anchorW = q(c, '.shipment-line') || q(c, '.order-identity');
         if (anchorW && anchorW.parentNode) anchorW.parentNode.insertBefore(wl, anchorW.nextSibling);
         else c.appendChild(wl);
