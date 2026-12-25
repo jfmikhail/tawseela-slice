@@ -1522,7 +1522,24 @@
     }
     list.forEach(function (o) {
       var n = tpl.cloneNode(true);
-      set(n, '.merchant-name', o.pickup_name || 'التاجر');
+      set(n, '.merchant-name', o.merchant_name || o.pickup_name || 'التاجر');
+      // البروتوتايب مبيعرّفش التاجر خالص على كارت الأوردر المتاح، والبند ١٤ بيطلب البادج
+      // في المكان اللي المندوب بيتعرف فيه على التاجر — فبنضيف سطر التاجر هنا ونحط عليه البادج
+      var idEl = q(n, '.order-id');
+      if (idEl && !q(n, '.merchant-line')) {
+        var mline = document.createElement('div');
+        mline.className = 'merchant-line';
+        mline.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:2px;font-size:11px;color:#6b6b6b';
+        mline.innerHTML = '<span class="merchant-line-name">' + esc(o.merchant_name || o.pickup_name || 'التاجر') + '</span>';
+        if (o.merchant_verified) {
+          var bdg = document.createElement('span');
+          bdg.className = 'verified-badge';
+          bdg.textContent = 'موثّق';
+          bdg.style.cssText = 'padding:1px 7px;border-radius:999px;background:#E8F5E9;color:#1B7F3B;font-size:10px;font-weight:700';
+          mline.appendChild(bdg);
+        }
+        idEl.parentNode.insertBefore(mline, idEl.nextSibling);
+      }
       // بند ١٤٩: متوسط التقييم بنجمة واحدة ومن غير عدد التقييمات
       var mAvg = o.merchant_rating && o.merchant_rating.avg ? Math.round(Number(o.merchant_rating.avg) * 10) / 10 : null;
       var mRate = q(n, '.merchant-rating');
