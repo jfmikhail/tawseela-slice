@@ -785,7 +785,10 @@
         var cntTxt = nOff === 0 ? 'مفيش عروض' : nOff === 1 ? 'عرض واحد' : nOff === 2 ? 'عرضين'
           : nOff <= 10 ? '<bdi><span dir="ltr">' + ar(nOff) + '</span></bdi> عروض'
           : '<bdi><span dir="ltr">' + ar(nOff) + '</span></bdi> عرض';
-        wl.innerHTML = cntTxt + (wtxt ? ' · ' + wtxt : '');
+        // سطر واحد ما يتكسرش: الوقت المتبقي الأول وبعده عدد العروض
+        var shortLeft = wleft === 'انتهت' ? 'نافذة العروض قفلت' : (wleft || '').replace(' على نافذة العروض', '');
+        wl.innerHTML = (shortLeft ? shortLeft + ' · ' : '') + cntTxt;
+        wl.style.setProperty('white-space', 'nowrap', 'important');
         var anchorW = q(c, '.shipment-line') || q(c, '.order-identity');
         if (anchorW && anchorW.parentNode) anchorW.parentNode.insertBefore(wl, anchorW.nextSibling);
         else c.appendChild(wl);
@@ -1009,7 +1012,9 @@
       var offerBtn = q(c, '.offer-button');
       if (offerBtn) offerBtn.setAttribute('data-open-c', o.id);
       var myBtn = q(c, '.my-offers-button');
-      var mine = (((S.data && S.data.myOffers) || []).filter(function (f) { return f.order_id === o.id; })).length;
+      // العدد اللي على الزرار لازم يعد العروض السارية بس — نفس اللي في عدّاد الكارت،
+      // وإلا المندوب يشوف «عرض واحد» جنب «عروضي (٢)» والاتنين صح في نظر مختلف
+      var mine = (((S.data && S.data.myOffers) || []).filter(function (f) { return f.order_id === o.id && f.status === 'pending'; })).length;
       if (myBtn) {
         myBtn.innerHTML = 'عروضي (<span class="num" dir="ltr">' + ar(mine) + '</span>)';
         myBtn.setAttribute('data-open-c', o.id);
