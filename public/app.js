@@ -5798,7 +5798,7 @@ function renderSupportOrder(root, tabs) {
                    ? 'اتأكد الاستلام يدويًا — بدون كود'
                    : 'اتأكد إرجاع الطرد — بدون كود'
                }</button>
-               <span class="hint">ده الاستثناء الوحيد على قاعدة «مفيش إغلاق من غير كود» — بسبب مكتوب إجباري (بند ١٦٢).</span>`
+               <div class="hint" style="margin-top:6px;display:block">ده الاستثناء الوحيد على قاعدة «مفيش إغلاق من غير كود» — بسبب مكتوب إجباري (بند ١٦٢).</div>`
             : '<span class="hint">التأكيد اليدوي بيظهر لما الأوردر يبقى «بانتظار الدعم» أو «معيّن» أو «في الإرجاع».</span>'
         }
         <button class="btn ghost small" style="margin-top:6px" data-new-dispute="${o.id}">افتح نزاع على الأوردر</button>
