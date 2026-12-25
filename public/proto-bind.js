@@ -352,6 +352,61 @@
     if (nameInput && !nameInput.value) nameInput.value = 'المحل الرئيسي';
     var save = q(root, '.save-button, .primary-button, button.action');
     if (save) { save.id = 'paSave'; save.setAttribute('data-addr-save', '1'); }
+    // بند ١٣١/٢٤٣: الموقع المستخرج بيتعرض على خريطة تفاعلية للتأكيد قبل الحفظ
+    var urlInput = null;
+    boxes.forEach(function (b, i) { if (i === 2) urlInput = q(b, 'input'); });
+    if (urlInput) urlInput.id = 'paMapsUrl';
+    if (!root.querySelector('#paMapCard')) {
+      var mapCard = document.createElement('div');
+      mapCard.className = 'card';
+      mapCard.id = 'paMapCard';
+      mapCard.innerHTML =
+        '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray">اسحب الدبوس لو مش مظبوط</span></div>' +
+        '<div id="paMap" style="height:190px;border-radius:12px;overflow:hidden"></div>' +
+        '<div class="hint" style="margin-top:6px" id="paCoords">لسه مفيش موقع — الصق رابط الخرائط أو حرّك الدبوس</div>' +
+        '<button class="btn ghost small" style="width:100%;margin-top:6px" type="button" id="paGeocode">ظبّط الموقع من الرابط</button>';
+      var anchor = save || q(root, '.notes-box') || root.lastElementChild;
+      if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(mapCard, anchor);
+      else root.appendChild(mapCard);
+      var mapEl = q(root, '#paMap');
+      var start = { lat: 30.0444, lng: 31.2357 };
+      var coordText = q(root, '#paCoords');
+      var setCoords = function (lat, lng) {
+        root.dataset.lat = lat; root.dataset.lng = lng;
+        if (coordText) coordText.textContent = 'الموقع: ' + lat.toFixed(5) + ', ' + lng.toFixed(5);
+      };
+      if (window.L && mapEl) {
+        var map = window.L.map(mapEl, { zoomControl: true, attributionControl: true }).setView([start.lat, start.lng], 12);
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '© OpenStreetMap'
+        }).addTo(map);
+        var marker = window.L.marker([start.lat, start.lng], { draggable: true }).addTo(map);
+        marker.on('dragend', function () {
+          var p = marker.getLatLng();
+          setCoords(p.lat, p.lng);
+        });
+        map.on('click', function (e) {
+          marker.setLatLng(e.latlng);
+          setCoords(e.latlng.lat, e.latlng.lng);
+        });
+        root._twMap = { map: map, marker: marker, set: function (lat, lng) { marker.setLatLng([lat, lng]); map.setView([lat, lng], 15); setCoords(lat, lng); } };
+        setTimeout(function () { map.invalidateSize(); }, 250);
+      }
+      var geo = q(root, '#paGeocode');
+      if (geo) geo.addEventListener('click', async function () {
+        var url = urlInput ? String(urlInput.value || '').trim() : '';
+        if (!url) { if (typeof toast === 'function') toast('الصق رابط الخرائط الأول', true); return; }
+        try {
+          var r = await api('/api/geocode', { url: url });
+          var txt = q(root, '#paText');
+          if (txt && r.address_text) txt.value = r.address_text;
+          if (r.lat != null && r.lng != null && root._twMap) root._twMap.set(Number(r.lat), Number(r.lng));
+          else if (typeof toast === 'function') toast('الرابط مالوش إحداثيات — حرّك الدبوس يدويًا', true);
+          if (typeof toast === 'function' && r.lat != null) toast('الموقع اتظبط — بص على الخريطة وأكّد');
+        } catch (e) { if (typeof toast === 'function') toast(e.message, true); }
+      });
+    }
   };
 
   /* ---------- 32: إضافة عميل ---------- */
