@@ -61,8 +61,8 @@
     card.className = 'card';
     card.id = 'twRaiseCard';
     card.innerHTML =
-      '<div class="card-head"><span class="card-title">مفيش عروض لسه</span><span class="chip gray">نصيحة</span></div>' +
-      '<span class="hint">جرّب ترفع السعر المقترح ١٠–٢٠٪ عشان يجذب مناديب أسرع.</span>' +
+      '<div class="card-head"><span class="card-title">عايز عروض أسرع؟</span><span class="chip gray">رفع السعر المقترح</span></div>' +
+      '<span class="hint">ارفع السعر المقترح ١٠–٢٠٪ عشان يجذب مناديب أسرع.</span>' +
       '<div class="row2" style="margin-top:8px">' +
       '<button class="btn small" type="button" data-tw-raise="15">ارفع ١٥٪</button>' +
       '<button class="btn ghost small" type="button" data-tw-raise="20">ارفع ٢٠٪</button>' +
