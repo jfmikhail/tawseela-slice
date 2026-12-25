@@ -2089,7 +2089,7 @@ function bindMerchant(root) {
           S.merchant.orderId = created.order.id;
           S.merchant.view = 'published';
           renderMerchant();
-          toast('الأوردر اتنشر وظهر للمناديب');
+          toast(created.order.status === 'pending_review' ? 'الأوردر راح لمراجعة الأدمن قبل ما المناديب تشوفه' : 'الأوردر اتنشر وظهر للمناديب');
         } catch (e) {
           pub.disabled = false;
           toast(e.message, true);
