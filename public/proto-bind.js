@@ -646,8 +646,10 @@
       mapCard.className = 'card';
       mapCard.id = 'paMapCard';
       mapCard.innerHTML =
-        '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray">اسحب الدبوس لو مش مظبوط</span></div>' +
-        '<div id="paMap" style="height:190px;border-radius:12px;overflow:hidden"></div>' +
+        '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray" id="paBadge" hidden>اسحب الدبوس عشان تظبط المكان</span></div>' +
+        '<div id="paMap" style="height:190px;border-radius:12px;overflow:hidden;position:relative">' +
+        '<button type="button" id="paHere" style="position:absolute;z-index:1000;top:10px;right:10px;height:32px;padding:0 9px;background:#fff;border:1px solid #e6dcc8;border-radius:10px;display:flex;align-items:center;gap:6px;color:#16233c;font-size:11px;font-weight:700;font-family:inherit;box-shadow:0 2px 6px #0001">' +
+        '<svg style="width:15px;height:15px;color:#b98b2a"><use href="#crosshair"></use></svg>موقعي الحالي</button></div>' +
         '<input type="hidden" id="paLat" /><input type="hidden" id="paLng" />' +
         '<div class="hint" style="margin-top:6px" id="paCoords">لسه مفيش موقع — اضغط على الخريطة أو الصق رابط الخرائط</div>' +
         '<button class="btn ghost small" style="width:100%;margin-top:6px" type="button" id="paGeocode">ظبّط الموقع من الرابط</button>';
@@ -658,6 +660,7 @@
       var start = { lat: 30.0444, lng: 31.2357 };
       var coordText = q(root, '#paCoords');
       var setCoords = function (lat, lng) {
+        var badge = q(root, '#paBadge'); if (badge) badge.hidden = false;
         root.dataset.lat = lat; root.dataset.lng = lng;
         var la = q(root, '#paLat'), ln = q(root, '#paLng');
         if (la) la.value = String(lat);
@@ -685,6 +688,19 @@
         root._twMap = { map: map, marker: marker, set: function (lat, lng) { map.setView([lat, lng], 15); put(lat, lng); } };
         setTimeout(function () { map.invalidateSize(); }, 250);
       }
+      var hereBtn = q(root, '#paHere');
+      if (hereBtn) hereBtn.addEventListener('click', function () {
+        if (!navigator.geolocation) { if (typeof toast === 'function') toast('المتصفح مش بيدعم تحديد موقعك — اضغط على الخريطة', true); return; }
+        hereBtn.disabled = true;
+        navigator.geolocation.getCurrentPosition(function (pos) {
+          hereBtn.disabled = false;
+          if (root._twMap) root._twMap.set(pos.coords.latitude, pos.coords.longitude);
+          if (typeof toast === 'function') toast('الموقع اتظبط على مكانك الحالي');
+        }, function () {
+          hereBtn.disabled = false;
+          if (typeof toast === 'function') toast('مش قادر أجيب موقعك — اضغط على الخريطة أو الصق الرابط', true);
+        }, { timeout: 8000, enableHighAccuracy: true });
+      });
       var geo = q(root, '#paGeocode');
       if (geo) geo.addEventListener('click', async function () {
         var url = urlInput ? String(urlInput.value || '').trim() : '';

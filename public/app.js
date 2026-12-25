@@ -1519,14 +1519,17 @@ function twAddressMap(root, prefix) {
   card.className = 'card';
   card.id = prefix + 'MapCard';
   card.innerHTML =
-    '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray">اضغط أو اسحب الدبوس</span></div>' +
-    '<div id="' + prefix + 'Map" style="height:190px;border-radius:12px;overflow:hidden"></div>' +
+    '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray" id="' + prefix + 'Badge" hidden>اسحب الدبوس عشان تظبط المكان</span></div>' +
+    '<div id="' + prefix + 'Map" style="height:190px;border-radius:12px;overflow:hidden;position:relative">' +
+    '<button type="button" id="' + prefix + 'Here" style="position:absolute;z-index:1000;top:10px;right:10px;height:32px;padding:0 9px;background:#fff;border:1px solid #e6dcc8;border-radius:10px;display:flex;align-items:center;gap:6px;color:#16233c;font-size:11px;font-weight:700;font-family:inherit;box-shadow:0 2px 6px #0001">' +
+    '<svg style="width:15px;height:15px;color:#b98b2a"><use href="#crosshair"></use></svg>موقعي الحالي</button></div>' +
     '<input type="hidden" id="' + prefix + 'Lat" /><input type="hidden" id="' + prefix + 'Lng" />' +
     '<div class="hint" style="margin-top:6px" id="' + prefix + 'Coords">لسه مفيش موقع — اضغط على الخريطة أو الصق رابط الخرائط</div>';
   holder.appendChild(card);
   var mapEl = document.getElementById(prefix + 'Map');
   var coordText = document.getElementById(prefix + 'Coords');
   var set = function (lat, lng) {
+    var bd = document.getElementById(prefix + 'Badge'); if (bd) bd.hidden = false;
     var la = document.getElementById(prefix + 'Lat'), ln = document.getElementById(prefix + 'Lng');
     if (la) la.value = String(lat);
     if (ln) ln.value = String(lng);
@@ -1544,6 +1547,20 @@ function twAddressMap(root, prefix) {
   marker.on('dragend', function () { var p = marker.getLatLng(); set(p.lat, p.lng); });
   map.on('click', function (e) { place(e.latlng.lat, e.latlng.lng); });
   window['twMapSet_' + prefix] = function (lat, lng) { map.setView([lat, lng], 15); place(lat, lng); };
+  var hereBtn = document.getElementById(prefix + 'Here');
+  if (hereBtn) hereBtn.addEventListener('click', function () {
+    if (!navigator.geolocation) { if (typeof toast === 'function') toast('المتصفح مش بيدعم تحديد موقعك — اضغط على الخريطة', true); return; }
+    hereBtn.disabled = true;
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      hereBtn.disabled = false;
+      map.setView([pos.coords.latitude, pos.coords.longitude], 15);
+      place(pos.coords.latitude, pos.coords.longitude);
+      if (typeof toast === 'function') toast('الموقع اتظبط على مكانك الحالي');
+    }, function () {
+      hereBtn.disabled = false;
+      if (typeof toast === 'function') toast('مش قادر أجيب موقعك — اضغط على الخريطة أو الصق الرابط', true);
+    }, { timeout: 8000, enableHighAccuracy: true });
+  });
   setTimeout(function () { map.invalidateSize(); }, 250);
 }
 
