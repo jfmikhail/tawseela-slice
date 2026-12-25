@@ -2858,24 +2858,19 @@ function proto09() {
 
 <h2 class="section-heading">التقييمات</h2>
 <div class="card ratings-card">
-  <div class="rating-row">
-    <span class="rating-title">تقييم المناديب</span>
-    <span class="rating-value"><bdi><span dir="ltr">—</span></bdi></span>
-    <svg class="star-icon" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8l-6.2 3.3L7 14.2 2 9.3l6.9-1z"></path></svg>
-    <span class="rating-count"><bdi><span dir="ltr">(٠ تقييم)</span></bdi></span>
-  </div>
-  <div class="rating-row">
-    <span class="rating-title">تقييم العملاء</span>
-    <span class="rating-value"><bdi><span dir="ltr">—</span></bdi></span>
-    <svg class="star-icon" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8l-6.2 3.3L7 14.2 2 9.3l6.9-1z"></path></svg>
-    <span class="rating-count"><bdi><span dir="ltr">(٠ تقييم)</span></bdi></span>
-  </div>
-  <div class="rating-row aggregate">
-    <span class="rating-title">التقييم المجمع</span>
-    <span class="rating-value"><bdi><span dir="ltr">—</span></bdi></span>
-    <svg class="star-icon" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8l-6.2 3.3L7 14.2 2 9.3l6.9-1z"></path></svg>
-    <span class="rating-count"><bdi><span dir="ltr">(٠ تقييم)</span></bdi></span>
-  </div>
+  ${(() => {
+    const pf = (S.data && S.data.profiles && S.data.profiles.merchant) || {};
+    const rows = [
+      ['تقييم المناديب', pf.from_party, ''],
+      ['تقييم العملاء', pf.from_customers, ''],
+      ['التقييم المجمع', pf.combined, ' aggregate'],
+    ];
+    return rows.map(([label, cell, cls]) => `<div class="rating-row${cls}">
+    <span class="rating-title">${label}</span>
+    <span class="rating-value">${cell && cell.count ? starsGlyphs(cell.avg) : '<bdi><span dir="ltr">—</span></bdi>'}</span>
+    <span class="rating-count"><bdi><span dir="ltr">(${ar((cell && cell.count) || 0)} تقييم)</span></bdi></span>
+  </div>`).join('');
+  })()}
 </div>
 
 <div class="card settings-card">
