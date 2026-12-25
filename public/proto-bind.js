@@ -1062,6 +1062,9 @@
       }
     });
   };
+    // شاشة الحساب بترسم جوه شِل ٠٢، فالتقييمات بتتحدّث من هنا (بند ١٤٤)
+    try { paintMerchantRatings(root); } catch (e) {}
+
 
   B['34'] = function (root) {
     // بند ٦٦: ترتيب أولوية الظهور
@@ -1504,9 +1507,7 @@
     return input;
   }
 
-  /* ---------- 09: حساب التاجر — التقييمات الحقيقية (بند ١٤٤) ---------- */
-  // البروتوتايب بيحط أرقام ثابتة؛ الشاشة دي proto-bound فمفيش حاجة بتحدّثها
-  B['09'] = function (root) {
+  function paintMerchantRatings(root) {
     var prof = (S.data && S.data.profiles && S.data.profiles.merchant) || null;
     var rows = qa(root, '.rating-row');
     if (!rows.length) return;
@@ -1529,7 +1530,12 @@
     paint(rows[0], prof && prof.from_party);
     paint(rows[1], prof && prof.from_customers);
     paint(rows[2], prof && prof.combined);
-  };
+  }
+
+  /* ---------- 09: حساب التاجر — التقييمات الحقيقية (بند ١٤٤) ---------- */
+  // البروتوتايب بيحط أرقام ثابتة؛ الشاشة دي proto-bound فمفيش حاجة بتحدّثها
+  B['09'] = function (root) { paintMerchantRatings(root); };
+
 
   /* ---------- 41: الرحلة الحالية ---------- */
   B['41'] = function (root) {
