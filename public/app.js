@@ -764,10 +764,24 @@ function merchantList() {
   <div class="create-order" data-create="1"><span class="plus">+</span>إنشاء أوردر</div>
 </div>
 <p class="subtitle">إدارة كل طلباتك وعروض المناديب وحالة التسليم</p>
-${(S.data && S.data.penalty && S.data.penalty.penalty_type) || (S.me && S.me.penalty && (S.me.penalty.penalty_type || S.me.penalty.type)) ? `<div class="account-hold">
+${(() => {
+  const pen = (S.data && S.data.penalty) || (S.me && S.me.penalty) || null;
+  if (!pen || !(pen.penalty_type || pen.type)) return '';
+  // بند ٣٠٩: تنبيه الحساب الموقوف عند التاجر — النوع والسبب ولو فيه مدة
+  const kind = (pen.penalty_type || pen.type) === 'ban' ? 'محظور' : (pen.penalty_type || pen.type) === 'warn' ? 'عليه إنذار' : 'موقوف';
+  const reason = (pen.penalty_reason || pen.reason || '').trim();
+  let untilTxt = '';
+  if (pen.penalty_until) {
+    try { untilTxt = ' لحد ' + new Date(pen.penalty_until).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }); } catch (e) {}
+  }
+  const line = (pen.penalty_type || pen.type) === 'warn'
+    ? `حسابك ${kind}${reason ? ' — السبب: ' + reason : ''}`
+    : `حسابك ${kind}${untilTxt}${reason ? ' — السبب: ' + reason : ''} — الأوردرات المنشورة لسه ظاهرة للمناديب`;
+  return `<div class="account-hold">
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#8A5A00" stroke-width="2" stroke-linecap="round"><path d="M12 3 2.6 20h18.8z"/><path d="M12 9.5v4.5M12 17h.01"/></svg>
-  <span>حسابك موقوف — الأوردرات المنشورة لسه ظاهرة للمناديب</span>
-</div>` : ''}
+  <span>${line}</span>
+</div>`;
+})()}
 <div class="tabs" style="display:flex;flex-wrap:nowrap;gap:6px">
   <div class="tab ${tab === 'active' ? 'active' : ''}" style="flex:1 1 0;font-size:12.5px;padding:9px 4px;white-space:nowrap" data-mtab="active">شغالة (<bdi><span dir="ltr">${ar(nActive)}</span></bdi>)</div>
   <div class="tab ${tab === 'done' ? 'active' : ''}" style="flex:1 1 0;font-size:12.5px;padding:9px 4px;white-space:nowrap" data-mtab="done">خلصت (<bdi><span dir="ltr">${ar(nDone)}</span></bdi>)</div>
