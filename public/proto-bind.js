@@ -1597,7 +1597,8 @@
         : '<div class="card-head"><span class="card-title">التاجر غايب</span><span class="chip gray">فاضل ' +
           '<bdi><span dir="ltr">' + ar(Math.ceil(left / 60)) + '</span></bdi> دقيقة</span></div>' +
           '<button class="btn small" type="button" style="width:100%" data-tw-ma-cancel="1"' + (left > 0 ? ' disabled' : '') + '>إلغاء الأوردر — التاجر غايب</button>' +
-          (left > 0 ? '<div class="notice" style="margin-top:6px">الإلغاء من غير تعويض بعد الـ١٠ دقايق بس.</div>' : '');
+          (left > 0 ? '<div class="notice" style="margin-top:6px">الإلغاء من غير تعويض بعد الـ١٠ دقايق بس.</div>'
+                    : '<textarea data-tw-ma-reason="1" maxlength="200" placeholder="اكتب سبب الإلغاء…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit;margin-top:6px"></textarea>');
       root.appendChild(wrap);
       var done = function (msg) {
         if (typeof refresh === 'function') refresh().then(function () { if (typeof renderCourier === 'function') renderCourier(); });
@@ -1612,7 +1613,11 @@
       });
       var cc = wrap.querySelector('[data-tw-ma-cancel]');
       if (cc) cc.addEventListener('click', function () {
-        fetch('/api/orders/' + o.id + '/merchant-absent/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        // بند ٢٧٠: سبب الإلغاء إجباري
+        var ta = wrap.querySelector('[data-tw-ma-reason]');
+        var why = ta ? String(ta.value || '').trim() : '';
+        if (!why) { if (typeof toast === 'function') toast('سبب الإلغاء إجباري', true); return; }
+        fetch('/api/orders/' + o.id + '/merchant-absent/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: why }) })
           .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'fail'); return j; }); })
           .then(function () { done('الأوردر اتلغى — التاجر كان غايب، بدون تعويض'); })
           .catch(function (e) { if (typeof toast === 'function') toast(e.message, true); });
