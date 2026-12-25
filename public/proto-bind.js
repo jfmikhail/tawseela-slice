@@ -525,7 +525,7 @@
       '<div id="' + prefix + 'Map" style="height:190px;border-radius:12px;overflow:hidden"></div>' +
       '<input type="hidden" id="' + prefix + 'Lat" /><input type="hidden" id="' + prefix + 'Lng" />' +
       '<div class="hint" style="margin-top:6px" id="' + prefix + 'Coords">لسه مفيش موقع — اضغط على الخريطة أو الصق رابط الخرائط</div>';
-    if (anchorEl && anchorEl.parentNode) anchorEl.parentNode.insertBefore(card, anchorEl);
+    if (anchorEl && anchorEl.parentNode && root.contains(anchorEl)) anchorEl.parentNode.insertBefore(card, anchorEl);
     else root.appendChild(card);
     var mapEl = q(root, '#' + prefix + 'Map');
     var coordText = q(root, '#' + prefix + 'Coords');
