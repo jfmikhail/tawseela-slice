@@ -40,6 +40,7 @@ function twDeviceId() {
   }
 }
 const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '');
+const escText = (v) => String(v == null ? '' : v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 const ICON = {
   box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="M3 7v10l9 5 9-5V7M12 12v10"/></svg>',
@@ -5703,6 +5704,11 @@ function renderSupportOrder(root, tabs) {
         ${locked ? '<span class="hint">الشات مقفول للكتابة طول ما فيه نزاع مفتوح (قرار ١٤٦).</span>' : ''}
       </div>
 
+      <div class="card" id="supEvidenceCard">
+        <div class="card-head"><span class="card-title">الأدلة المحفوظة في التطبيق</span><span class="chip gray" id="evCount">…</span></div>
+        <div id="supEvidence"><span class="hint">بنجيب الأدلة…</span></div>
+      </div>
+
       <div class="card">
         <div class="card-head"><span class="card-title">دليل الأدمن</span></div>
         <div class="field"><input id="evNote" placeholder="وصف الدليل (اختياري)" /></div>
@@ -5741,6 +5747,61 @@ function renderSupportOrder(root, tabs) {
       </div>
       <button class="btn ghost" id="backFromOrder">رجوع</button>
     </div>`;
+
+  // بند ١٠٥: الأدلة اللي التطبيق بيحفظها (صور الاستلام والتسليم + مسار الموقع + كود المستلم)
+  // بتتعرض للدعم كاملة في شاشة الطلب، والدعم بيوثّق عليها من غير ما يخرج منها
+  (async () => {
+    const box = root.querySelector('#supEvidence');
+    if (!box) return;
+    try {
+      const r = await api(`/api/support/orders/${o.id}`);
+      const od = (r && r.order) || o;
+      const locs = (r && r.locations) || [];
+      const ev = (r && r.admin_evidence) || [];
+      const last = locs.length ? locs[locs.length - 1] : null;
+      const bits = [];
+      bits.push(
+        `<div class="kv"><span>كود الاستلام</span><b dir="ltr">${od.pickup_code || '—'}</b></div>` +
+          `<div class="kv"><span>كود التسليم (كود المستلم)</span><b dir="ltr">${od.delivery_code || '—'}</b></div>`
+      );
+      bits.push(
+        `<div class="kv"><span>تأكيد التسليم</span><b>${
+          od.delivered_at
+            ? od.no_code_near != null && od.signature == null
+              ? `من غير كود · ${timeOf(od.delivered_at)}`
+              : `اتأكد · ${timeOf(od.delivered_at)}`
+            : 'لسه'
+        }</b></div>`
+      );
+      if (od.problem_text) bits.push(`<div class="kv"><span>المشكلة اللي كتبها المندوب</span><b style="max-width:200px;text-align:left">${escText(od.problem_text)}</b></div>`);
+      bits.push(
+        `<div class="kv"><span>مسار الموقع</span><b>${
+          locs.length ? `${ar(locs.length)} نقطة · آخرها ${last ? timeOf(last.at) : '—'}` : 'مفيش نقاط'
+        }</b></div>`
+      );
+      if (od.pickup_photo) bits.push(`<div style="margin-top:8px"><div class="card-label">صورة الشحنة عند الاستلام</div><img src="${od.pickup_photo}" style="width:100%;max-height:190px;object-fit:cover;border-radius:10px;margin-top:4px;cursor:zoom-in" data-zoom="${od.pickup_photo}" /></div>`);
+      if (od.photo_path) bits.push(`<div style="margin-top:8px"><div class="card-label">صورة إثبات التسليم</div><img src="${od.photo_path}" style="width:100%;max-height:190px;object-fit:cover;border-radius:10px;margin-top:4px;cursor:zoom-in" data-zoom="${od.photo_path}" /></div>`);
+      if (ev.length) {
+        bits.push(
+          `<div style="border-top:1px dashed #f0e9dd;margin-top:9px;padding-top:8px"><div class="card-label">توثيق الدعم (${ar(ev.length)})</div>` +
+            ev
+              .map(
+                (x, i) =>
+                  `<div class="kv"><span>${ar(i + 1)} · ${timeOf(x.at)}</span><b style="max-width:190px;text-align:left">${escText(x.note || 'بدون وصف')}</b></div>` +
+                  `<img src="${x.path}" style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin:4px 0 6px;cursor:zoom-in" data-zoom="${x.path}" />`
+              )
+              .join('') +
+            '</div>'
+        );
+      }
+      const cnt = root.querySelector('#evCount');
+      if (cnt) cnt.textContent = `${ar(locs.length)} نقطة · ${ar(ev.length)} توثيق`;
+      box.innerHTML = bits.join('');
+      bindPhotoZoom();
+    } catch (e) {
+      box.innerHTML = '<span class="hint">مش قادرين نجيب الأدلة دلوقتي.</span>';
+    }
+  })();
 
   bindSupportTabs(root);
   const back = root.querySelector('#backFromOrder');
