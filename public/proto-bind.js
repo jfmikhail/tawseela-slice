@@ -1856,8 +1856,10 @@
     var rr = qa(root, '.rating-row');
     function rateHtml(cell) {
       if (!cell || !cell.count) return '<span class="rating-value">—</span>';
-      return '<span class="rating-value"><bdi><span dir="ltr">' + arNum(cell.avg) + '</span></bdi></span>' +
-        '<span class="star">★</span><span class="rating-count">(<bdi><span dir="ltr">' + ar(cell.count) + '</span></bdi> تقييم)</span>';
+      // نجوم مرسومة زي شاشة التاجر — مفيش رقم جنب نجمة (٥ بيتقري ٠)
+      var glyphs = (typeof starsGlyphs === 'function') ? starsGlyphs(cell.avg) : '';
+      return '<span class="rating-value">' + glyphs + '</span>' +
+        '<span class="rating-count">(<bdi><span dir="ltr">' + ar(cell.count) + '</span></bdi> تقييم)</span>';
     }
     if (rr[0]) set(rr[0], '.rating-result', rateHtml(prof && prof.from_party));
     if (rr[1]) set(rr[1], '.rating-result', rateHtml(prof && prof.from_customers));
