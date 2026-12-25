@@ -1110,18 +1110,18 @@ function merchantPublished() {
   <div class="success-circle"><span class="success-check"></span></div>
 </div>
 <div class="intro">
-  <h1 class="page-title">تم نشر الأوردر</h1>
-  <p class="subtitle">أوردرك اتنشر واتفتح للعروض من المناديب</p>
+  <h1 class="page-title">${o.status === 'pending_review' ? 'الأوردر اتبعت للمراجعة' : 'تم نشر الأوردر'}</h1>
+  <p class="subtitle">${o.status === 'pending_review' ? 'القيمة المعلنة أكبر من ١٠٠٠ ج، فالأوردر بيروح لمراجعة الأدمن قبل ما المناديب تشوفه' : 'أوردرك اتنشر واتفتح للعروض من المناديب'}</p>
 </div>
 <div class="content">
   <section class="info-card">
     <div class="info-cell"><div class="info-label"><span class="tag-icon"></span>رقم الأوردر</div><div class="info-value order-number"><bdi><span dir="ltr">#${o.number}</span></bdi></div></div>
-    <div class="info-cell"><div class="info-label"><span class="clock-small"></span>الحالة</div><span class="status-pill">منشور (مفتوح للعروض)</span></div>
+    <div class="info-cell"><div class="info-label"><span class="clock-small"></span>الحالة</div><span class="status-pill">${o.status === 'pending_review' ? 'قيد مراجعة الأدمن' : 'منشور (مفتوح للعروض)'}</span></div>
   </section>
   <section>
     <div class="section-heading"><span class="bolt-icon"></span><h2>إيه اللي بعده؟</h2></div>
     <div class="next-rows">
-      <div class="next-row"><span class="round-icon check"></span><span class="next-text">المناديب بيشوفوا الأوردر ويبعتوا عروض</span></div>
+      <div class="next-row"><span class="round-icon check"></span><span class="next-text">${o.status === 'pending_review' ? 'الأدمن بيراجع الأوردر الأول' : 'المناديب بيشوفوا الأوردر ويبعتوا عروض'}</span></div>
       <div class="next-row"><span class="round-icon clock"></span><span class="next-text">هيوصلك إشعار أول ما يجيلك عرض</span></div>
       <div class="next-row"><span class="round-icon clock"></span><span class="next-text">تقدر تقارن العروض وتختار المندوب اللي تحبه</span></div>
     </div>
