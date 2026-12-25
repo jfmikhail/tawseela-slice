@@ -2582,7 +2582,7 @@ function profileCard(role) {
   if (!p) return '';
   const partyLabel = role === 'courier' ? 'تقييم التجار' : 'تقييم المناديب';
   return `<div class="card">
-      <div class="card-head"><span class="card-title">تقييماتي</span><span class="chip" dir="ltr">${p.combined.count ? starNum(p.combined.avg) + ' ★' : '—'}</span></div>
+      <div class="card-head"><span class="card-title">تقييماتي</span><span class="chip">${p.combined.count ? starsGlyphs(p.combined.avg) : '—'}</span></div>
       ${avgLine(p.from_party, partyLabel)}
       ${avgLine(p.from_customers, 'تقييم العملاء')}
       ${avgLine(p.combined, 'التقييم المجمع')}
@@ -3203,6 +3203,14 @@ function parseTags(t) {
   }
 }
 
+// نجوم مرسومة بدل الرقم: ٥ و٤ بالهندي بيتقروا غلط كأنهم 0 و3 جنب نجمة
+function starsGlyphs(n) {
+  const v = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+  let out = '<span class="stars-inline" dir="ltr" style="letter-spacing:1px">';
+  for (let i = 1; i <= 5; i++) out += `<span style="color:${i <= v ? '#CB8E02' : '#d8cdb4'}">★</span>`;
+  return out + '</span>';
+}
+
 function ratingCard(state, role) {
   if (!state) return '';
   const toLabel = role === 'merchant' ? 'المندوب' : 'التاجر';
@@ -3212,11 +3220,11 @@ function ratingCard(state, role) {
   if (state.mine) {
     const tags = parseTags(state.mine.tags);
     return `<div class="card">
-      <div class="card-head"><span class="card-title">تقييمك ${toLabelLi}</span><span class="chip green" dir="ltr">${starNum(state.mine.stars)} ★</span></div>
+      <div class="card-head"><span class="card-title">تقييمك ${toLabelLi}</span><span class="chip green">${starsGlyphs(state.mine.stars)}</span></div>
       ${tags.length ? `<div class="chip-grid" style="margin-top:6px">${tags.map((t) => `<span class="chip">${t}</span>`).join('')}</div>` : ''}
       ${state.mine.comment ? `<div class="hint" style="margin-top:6px">«${state.mine.comment}»</div>` : ''}
       <div class="kv" style="margin-top:6px"><span>تقييم ${toLabel} ليك</span><b>${
-        state.theirs ? '<span dir="ltr">' + starNum(state.theirs.stars) + ' ★</span>' : state.theirs_pending ? 'مخفي لحد ما تكتب تقييمك' : 'لسه مقيّمش'
+        state.theirs ? starsGlyphs(state.theirs.stars) : state.theirs_pending ? 'مخفي لحد ما تكتب تقييمك' : 'لسه مقيّمش'
       }</b></div>
     </div>`;
   }
