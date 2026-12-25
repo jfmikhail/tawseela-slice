@@ -48,35 +48,6 @@
   }
   function cloneTpl(list, sel) { var t = list.querySelector(sel); return t ? t.cloneNode(true) : null; }
 
-  /* ---------- 25: تفاصيل الأوردر (تاجر) ---------- */
-  // بند ٩٦/١٩٨: بعد ما مندوب يقبل العرض مفيش إلغاء من التاجر — الطريق هو الدعم،
-  // ورسوم الإلغاء الذاتي بعد القبول ١٠ ج. البروتوتايب مفيهوش الكارت ده، فبيتضاف هنا.
-  B['25'] = function (root) {
-    var o = order(); if (!o) return;
-    var post = ['assigned', 'on_way', 'returning', 'pending_support', 'disputed'];
-    if (post.indexOf(o.status) < 0) return;
-    if (root.querySelector('[data-tw-cancel]')) return;
-    var card = document.createElement('div');
-    card.className = 'card';
-    card.setAttribute('data-tw-cancel', '1');
-    card.innerHTML =
-      '<div class="card-head"><span class="card-title">إلغاء الأوردر</span><span class="chip gray">بعد القبول — عن طريق الدعم</span></div>' +
-      '<p class="page-sub" style="margin:0 0 8px">بعد ما مندوب قبل العرض مفيش إلغاء من عندك. كلّم الدعم، ورسوم الإلغاء الذاتي بعد القبول <bdi><span dir="ltr">١٠</span></bdi> ج.</p>' +
-      '<textarea class="tw-sup-note" maxlength="200" placeholder="اكتب المشكلة…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit"></textarea>' +
-      '<button class="btn ghost small" type="button" style="width:100%;margin-top:6px" data-tw-sup="1">افتح تذكرة دعم</button>';
-    root.appendChild(card);
-    card.querySelector('[data-tw-sup]').addEventListener('click', function () {
-      var note = (card.querySelector('.tw-sup-note').value || '').trim();
-      if (!note) { if (typeof toast === 'function') toast('اكتب المشكلة الأول', true); return; }
-      fetch('/api/orders/' + o.id + '/support-ticket', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: note })
-      }).then(function (r) {
-        if (!r.ok) throw new Error('fail');
-        if (typeof toast === 'function') toast('تذكرة الدعم اتفتحت — الدعم هيتواصل معاك');
-      }).catch(function () { if (typeof toast === 'function') toast('حصل خطأ — جرّب تاني', true); });
-    });
-  };
-
   /* ---------- 23: العروض ---------- */
   B['23'] = function (root) {
     // المستخدم وافق على تصحيح الغلطة اللي في البروتوتايب نفسه: «عرض منديب» → «عرض مندوب»
