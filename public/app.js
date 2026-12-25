@@ -3382,7 +3382,16 @@ function bindShared(root, role) {
       const address = ((document.getElementById('pcAddr') || {}).value || '').trim();
       if (!name || !phone || !address) return toast('الاسم والموبايل والعنوان مطلوبين', true);
       try {
-        await api('/api/customers', { name, phone, address_text: address });
+        // بند ١٣١/٢٤٣: إحداثيات العميل من الخريطة بتتحفظ مع العنوان
+        const clat = (document.getElementById('pcLat') || {}).value || null;
+        const clng = (document.getElementById('pcLng') || {}).value || null;
+        await api('/api/customers', {
+          name,
+          phone,
+          address_text: address,
+          lat: clat ? Number(clat) : undefined,
+          lng: clng ? Number(clng) : undefined,
+        });
         await refresh();
         S.merchant.view = 'customers';
         renderMerchant();

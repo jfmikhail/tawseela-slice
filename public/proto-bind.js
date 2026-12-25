@@ -414,6 +414,38 @@
   };
 
   /* ---------- 32: إضافة عميل ---------- */
+  // بند ١٣١/٢٤٣: خريطة تفاعلية للتأكيد قبل الحفظ — مستخدمة في عنوان التاجر وعنوان العميل
+  function addressMap(root, anchorEl, prefix) {
+    if (!root || root.querySelector('#' + prefix + 'MapCard')) return;
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.id = prefix + 'MapCard';
+    card.innerHTML =
+      '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray">اسحب الدبوس لو مش مظبوط</span></div>' +
+      '<div id="' + prefix + 'Map" style="height:190px;border-radius:12px;overflow:hidden"></div>' +
+      '<input type="hidden" id="' + prefix + 'Lat" /><input type="hidden" id="' + prefix + 'Lng" />' +
+      '<div class="hint" style="margin-top:6px" id="' + prefix + 'Coords">لسه مفيش موقع — الصق رابط الخرائط أو حرّك الدبوس</div>';
+    if (anchorEl && anchorEl.parentNode) anchorEl.parentNode.insertBefore(card, anchorEl);
+    else root.appendChild(card);
+    var mapEl = q(root, '#' + prefix + 'Map');
+    var coordText = q(root, '#' + prefix + 'Coords');
+    var set = function (lat, lng) {
+      var la = q(root, '#' + prefix + 'Lat'), ln = q(root, '#' + prefix + 'Lng');
+      if (la) la.value = String(lat);
+      if (ln) ln.value = String(lng);
+      if (coordText) coordText.innerHTML = 'الموقع: <bdi dir="ltr">' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + '</bdi>';
+    };
+    if (!window.L || !mapEl) return;
+    var start = { lat: 30.0444, lng: 31.2357 };
+    var map = window.L.map(mapEl, { zoomControl: true }).setView([start.lat, start.lng], 12);
+    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+    var marker = window.L.marker([start.lat, start.lng], { draggable: true }).addTo(map);
+    marker.on('dragend', function () { var p2 = marker.getLatLng(); set(p2.lat, p2.lng); });
+    map.on('click', function (e) { marker.setLatLng(e.latlng); set(e.latlng.lat, e.latlng.lng); });
+    root['_twMap_' + prefix] = { set: function (lat, lng) { marker.setLatLng([lat, lng]); map.setView([lat, lng], 15); set(lat, lng); } };
+    setTimeout(function () { map.invalidateSize(); }, 250);
+  }
+
   B['32'] = function (root) {
     // العنوان شرط على السيرفر (أوردر من غير عنوان مش بيتسلّم، ولينك التتبع ومسار المندوب مبنيين عليه)،
     // فالنص بيقول كده بدل «والعنوان بيتحفظ كنص» — انحراف متعمد عن جملة المستند.
@@ -444,6 +476,7 @@
           addrIn.placeholder = ph2 || 'العنوان';
           c.innerHTML = '';
           c.appendChild(addrIn);
+          addressMap(root, c.parentNode ? c : c, 'pc');
         }
         return;
       }
