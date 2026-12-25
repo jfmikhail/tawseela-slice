@@ -2909,8 +2909,8 @@ async function handleApi(req, res, url) {
       }
       // بند ١٦٢: الاستثناء الوحيد على قاعدة «مفيش إغلاق من غير كود» — بسبب مكتوب إجباري
       {
-        const bb = await readBody(req);
-        const why = String(bb.reason || '').trim();
+        // الجسم اتقرا فوق مرة واحدة في الديسپاتشر — قراءة تانية بتعلّق الطلب
+        const why = String(b.reason || '').trim();
         if (why.length < 10) return sendJson(res, 400, { error: 'سبب التأكيد اليدوي إجباري — اكتب ١٠ حروف على الأقل' });
         order._why = why;
       }
@@ -2952,8 +2952,7 @@ async function handleApi(req, res, url) {
 
     // بند ١٦٢: فشل كود الاستلام أو الإرجاع — الدعم يأكد بالقوة بسبب مكتوب
     if (action === 'support-confirm-pickup' || action === 'support-confirm-return') {
-      const bb = await readBody(req);
-      const why = String(bb.reason || '').trim();
+      const why = String(b.reason || '').trim();
       if (why.length < 10) return sendJson(res, 400, { error: 'سبب التأكيد اليدوي إجباري — اكتب ١٠ حروف على الأقل' });
       const actor = auth.currentUser(req);
       if (!actor || (actor.role !== 'support' && actor.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
