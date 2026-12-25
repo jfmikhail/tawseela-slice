@@ -3375,7 +3375,7 @@ function bindShared(root, role) {
       } catch (e) { toast(e.message, true); }
     })
   );
-  root.querySelectorAll('[data-cust-save]').forEach((n) =>
+  root.querySelectorAll('#pcSave, [data-cust-save]').forEach((n) =>
     n.addEventListener('click', async () => {
       const name = ((document.getElementById('pcName') || {}).value || '').trim();
       const phone = ((document.getElementById('pcPhone') || {}).value || '').replace(/\D/g, '');
