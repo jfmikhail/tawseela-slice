@@ -649,7 +649,7 @@
         '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray">اسحب الدبوس لو مش مظبوط</span></div>' +
         '<div id="paMap" style="height:190px;border-radius:12px;overflow:hidden"></div>' +
         '<input type="hidden" id="paLat" /><input type="hidden" id="paLng" />' +
-        '<div class="hint" style="margin-top:6px" id="paCoords">لسه مفيش موقع — الصق رابط الخرائط أو حرّك الدبوس</div>' +
+        '<div class="hint" style="margin-top:6px" id="paCoords">لسه مفيش موقع — اضغط على الخريطة أو الصق رابط الخرائط</div>' +
         '<button class="btn ghost small" style="width:100%;margin-top:6px" type="button" id="paGeocode">ظبّط الموقع من الرابط</button>';
       var anchor = save || q(root, '.notes-box') || root.lastElementChild;
       if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(mapCard, anchor);
@@ -670,16 +670,19 @@
           maxZoom: 19,
           attribution: '© OpenStreetMap'
         }).addTo(map);
-        var marker = window.L.marker([start.lat, start.lng], { draggable: true }).addTo(map);
+        var marker = window.L.marker([start.lat, start.lng], { draggable: true });
+        var placed = false;
+        var put = function (lat, lng) {
+          if (!placed) { marker.addTo(map); placed = true; }
+          marker.setLatLng([lat, lng]);
+          setCoords(lat, lng);
+        };
         marker.on('dragend', function () {
           var p = marker.getLatLng();
           setCoords(p.lat, p.lng);
         });
-        map.on('click', function (e) {
-          marker.setLatLng(e.latlng);
-          setCoords(e.latlng.lat, e.latlng.lng);
-        });
-        root._twMap = { map: map, marker: marker, set: function (lat, lng) { marker.setLatLng([lat, lng]); map.setView([lat, lng], 15); setCoords(lat, lng); } };
+        map.on('click', function (e) { put(e.latlng.lat, e.latlng.lng); });
+        root._twMap = { map: map, marker: marker, set: function (lat, lng) { map.setView([lat, lng], 15); put(lat, lng); } };
         setTimeout(function () { map.invalidateSize(); }, 250);
       }
       var geo = q(root, '#paGeocode');
