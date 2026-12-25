@@ -1358,7 +1358,9 @@ async function handleApi(req, res, url) {
       });
     }
     const b = await readBody(req);
-    const reason = String(b.reason || '').trim() || 'التاجر غايب عند الاستلام بعد ١٠ دقايق انتظار';
+    // بند ٢٧٠: سبب الإلغاء إجباري في كل مسارات الإلغاء، ومنها إلغاء المندوب لغياب التاجر
+    const reason = String(b.reason || '').trim();
+    if (!reason) return sendJson(res, 400, { error: 'سبب الإلغاء إجباري' });
     db.prepare(`UPDATE orders SET status = 'cancelled', closed_at = ? WHERE id = ?`).run(nowIso(), id);
     db.prepare(`UPDATE offers SET status = 'withdrawn', decided_at = ? WHERE order_id = ? AND status = 'pending'`).run(nowIso(), id);
     db.prepare(`INSERT INTO cancels (order_id, user_id, role, note, at) VALUES (?, ?, 'merchant_absent', ?, ?)`).run(id, me.id, reason, nowIso());

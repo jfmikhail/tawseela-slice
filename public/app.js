@@ -2294,6 +2294,7 @@ function absentBlock(o) {
   const mm = String(Math.floor(left / 60)).padStart(2, '0');
   const ss = String(left % 60).padStart(2, '0');
   return `<div class="notice" id="maCount">التاجر غايب — فاضل <bdi><span dir="ltr" id="maClock">${mm}:${ss}</span></bdi> وبعدها تقدر تلغي من غير تعويض.</div>
+    ${left > 0 ? '' : `<textarea id="maReason" maxlength="200" placeholder="اكتب سبب الإلغاء…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit;margin-top:6px"></textarea>`}
     <button class="btn small" style="width:100%;margin-top:6px" id="maCancel" ${left > 0 ? 'disabled' : ''}>إلغاء الأوردر — التاجر غايب</button>
     <div class="hint" style="margin-top:5px">مسجل عندنا إنك وصلت ${timeOf(o.absent_at)}.</div>`;
 }
@@ -4289,8 +4290,10 @@ function bindCourier(root) {
   if (maCancel)
     maCancel.addEventListener('click', async () => {
       const o = currentTrip();
+      const reason = ((root.querySelector('#maReason') || {}).value || '').trim();
+      if (!reason) return toast('سبب الإلغاء إجباري', true);
       try {
-        await api(`/api/orders/${o.id}/merchant-absent/cancel`, {});
+        await api(`/api/orders/${o.id}/merchant-absent/cancel`, { reason });
         await refresh();
         S.courier.view = 'available';
         renderCourier();
