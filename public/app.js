@@ -4585,6 +4585,36 @@ function renderSupport() {
   );
 }
 
+// بند ١٦٢: التأكيد اليدوي من الدعم — مفوّض على مستوى الصفحة عشان مايتأثرش بإعادة الرسم
+document.addEventListener(
+  'click',
+  async (ev) => {
+    const n = ev.target && ev.target.closest ? ev.target.closest('[data-confirm]') : null;
+    if (!n) return;
+    const why = ((document.querySelector('#scWhy') || {}).value || '').trim();
+    if (why.length < 10) {
+      ev.preventDefault();
+      return toast('سبب التأكيد اليدوي إجباري — اكتب ١٠ حروف على الأقل', true);
+    }
+    const action = n.dataset.confirmAction || 'support-confirm';
+    if (!confirm('تأكيد يدوي بدون كود؟ بيتسجل في سجل التدقيق بالسبب.')) return;
+    try {
+      await api(`/api/orders/${n.dataset.confirm}/${action}`, { reason: why });
+      await refresh();
+      toast(
+        action === 'support-confirm-pickup'
+          ? 'الاستلام اتأكد يدويًا'
+          : action === 'support-confirm-return'
+          ? 'الإرجاع اتأكد يدويًا'
+          : 'الأوردر اتقفل — التأكيد اليدوي اتسجل'
+      );
+    } catch (e) {
+      toast(e.message, true);
+    }
+  },
+  true
+);
+
 // ---------------------------------------------------------------- boot
 // تكبير صورة الدليل بالضغط عليها (شاشة كاملة، ضغطة تانية تقفلها)
 function bindPhotoZoom() {
