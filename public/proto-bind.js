@@ -1222,11 +1222,20 @@
         var rateTxt = rate == null ? '' : '<span class="star-inline" dir="ltr">' + String(rate) + ' ★</span>';
         // رقم الأوردر الكامل جنب اسم التاجر: المندوب محتاجه ليطابق الكارت مع الرحلة،
         // ووصف الشحنة اللي طلبه المستخدم فضل في مكانه تحت
-        var idTxt = '<span class="tw-card-id" dir="ltr" style="font-weight:700;color:#6b6b6b">#' + esc(o.number) + '</span>';
         who.innerHTML = '<b>' + esc(o.pickup_name || 'التاجر') + '</b>' + rateTxt +
-          (o.merchant_verified === false ? '' : '<span class="chip green">موثّق</span>') +
-          '<span style="color:#c9c1b2">·</span>' + idTxt;
+          (o.merchant_verified === false ? '' : '<span class="chip green">موثّق</span>');
         ident0.parentNode.insertBefore(who, ident0);
+        // رقم الأوردر الكامل في سطر لوحده تحت اسم التاجر — المندوب محتاجه ليطابق الكارت مع الرحلة
+        var idLine = document.createElement('div');
+        idLine.className = 'tw-card-id';
+        idLine.setAttribute('dir', 'ltr');
+        idLine.style.setProperty('flex-basis', '100%', 'important');
+        idLine.style.setProperty('font-size', '11px', 'important');
+        idLine.style.setProperty('font-weight', '700', 'important');
+        idLine.style.setProperty('color', '#6b6b6b', 'important');
+        idLine.style.setProperty('text-align', 'right', 'important');
+        idLine.textContent = '#' + String(o.number || '');
+        who.parentNode.insertBefore(idLine, who.nextSibling);
       }
       // بند ١٠٨ + قرار ٦٧ — خروج متعمد عن البروتوتايب (مسجل في merchant-pass.md):
       // البروتوتايب مفيهوش خانة لعدد العروض ولا لوقت نافذة العروض، والوثيقة بتطلبهم على الكارت
