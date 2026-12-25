@@ -1084,6 +1084,25 @@
       if (money[1]) money[1].innerHTML = '<bdi><span dir="ltr">' + ar(o.cod_amount || 0) + '</span></bdi> جنيه';
       var oc = q(n, '.offer-count');
       if (oc) oc.innerHTML = '<bdi><span dir="ltr">' + ar(o.offers_count || 0) + '</span></bdi> عروض';
+      // بند ١٠٨ + قرار ٦٧: الأوردر مفتوح للعروض أسبوع — الوقت المتبقي بيتحسب من created_at.
+      // البروتوتايب مفيهوش خانة ليه، فبيتضاف سطر صغير تحت صف الفلوس (خروج بصري مسجل في التقرير)
+      if (money[1] && money[1].parentNode && !n.querySelector('.tw-offer-window')) {
+        var rowM = money[1].closest('.money-row, .price-row, .money-grid') || money[1].parentNode;
+        if (o.created_at) {
+          var msLeft = new Date(o.created_at).getTime() + 7 * 24 * 3600 * 1000 - Date.now();
+          var w = document.createElement('div');
+          w.className = 'tw-offer-window';
+          w.style.cssText = 'font-size:11px;color:#8a7434;font-weight:700;margin:4px 0 0';
+          if (msLeft <= 0) w.textContent = 'نافذة العروض قفلت';
+          else {
+            var hrs = Math.floor(msLeft / 3600000);
+            w.textContent = hrs >= 24
+              ? 'باقي ' + ar(Math.floor(hrs / 24)) + ' يوم على نافذة العروض'
+              : 'باقي ' + ar(Math.max(1, hrs)) + ' ساعة على نافذة العروض';
+          }
+          rowM.parentNode.insertBefore(w, rowM.nextSibling);
+        }
+      }
       var prim = q(n, '.action-primary');
       if (prim) prim.setAttribute('data-open-c', o.id);
       var sec = q(n, '.action-secondary');
