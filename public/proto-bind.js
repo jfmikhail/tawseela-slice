@@ -49,6 +49,74 @@
   function cloneTpl(list, sel) { var t = list.querySelector(sel); return t ? t.cloneNode(true) : null; }
 
   /* ---------- 23: العروض ---------- */
+
+  /* بند ٦٥: مفيش عروض — التطبيق يقترح رفع السعر ١٠–٢٠٪ ويدي زر فعلي */
+  function twRaiseCard(root, o, pend) {
+    if (!root || !o) return;
+    if (root.querySelector('#twRaiseCard')) return;
+    if (o.status !== 'published' || (pend && pend.length)) return;
+    var list = q(root, '.offers-list');
+    if (!list || !list.parentNode) return;
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.id = 'twRaiseCard';
+    card.innerHTML =
+      '<div class="card-head"><span class="card-title">مفيش عروض لسه</span><span class="chip gray">نصيحة</span></div>' +
+      '<span class="hint">جرّب ترفع السعر المقترح ١٠–٢٠٪ عشان يجذب مناديب أسرع.</span>' +
+      '<div class="row2" style="margin-top:8px">' +
+      '<button class="btn small" type="button" data-tw-raise="15">ارفع ١٥٪</button>' +
+      '<button class="btn ghost small" type="button" data-tw-raise="20">ارفع ٢٠٪</button>' +
+      '</div>';
+    list.parentNode.insertBefore(card, list.nextSibling);
+    card.querySelectorAll('[data-tw-raise]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        b.disabled = true;
+        try {
+          await api('/api/orders/' + o.id + '/raise-price', { percent: Number(b.dataset.twRaise) });
+          await refresh();
+          if (typeof toast === 'function') toast('السعر اترفع والأوردر فضل معروض للمناديب');
+          renderMerchant();
+        } catch (e) {
+          b.disabled = false;
+          if (typeof toast === 'function') toast(e.message, true);
+        }
+      });
+    });
+  }
+
+  /* بند ٧٧/٨٥: الضمان اختياري — التاجر بيفعّله ويشوف التكلفة وأجرة المرتجع قبل ما يفعّل */
+  function twGuaranteeCard(root, d) {
+    if (!root || !d) return;
+    if (root.querySelector('#twGuarCard')) return;
+    var flags = (S.data && S.data.flags) || {};
+    var open = !!flags.guarantee_enabled;
+    var cost = d.declared_value ? insuranceCost(d.declared_value) : 0;
+    var fare = Number((d.discount ? d.discount.final_fare : d.price || 0) || 0);
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.id = 'twGuarCard';
+    card.innerHTML =
+      '<div class="card-head"><span class="card-title">ضمان الطرد</span>' +
+      '<button class="chip-btn ' + (d.guarantee ? 'on' : '') + '" type="button" id="twGuarToggle">' +
+      (open ? (d.guarantee ? 'مفعّل' : 'تفعيل') : 'مقفول من الإدارة') + '</button></div>' +
+      '<div class="kv"><span>القيمة المعلنة</span><b>' + (d.declared_value ? money(d.declared_value) : 'مش محددة') + '</b></div>' +
+      '<div class="kv"><span>تكلفة الضمان</span><b>' + (d.guarantee && cost ? money(cost) : '—') + '</b></div>' +
+      '<div class="kv"><span>لو الطرد رجع (مرتجع)</span><b>١٫٥ × الأجرة = ' + money(Math.round(fare * 1.5 * 100) / 100) + '</b></div>' +
+      '<span class="hint">١٫٥٪ من القيمة المعلنة + ١ ج لكل ١٠٠٠ ج، بتتخصم من محفظتك وقت التفعيل، والمندوب بيحجز القيمة من رصيده لحد التسليم.</span>' +
+      (open ? '' : '<div class="notice" style="margin-top:8px">الضمان مقفول من الإدارة دلوقتي — المفتاح بيتفتح من إعدادات المنصة.</div>') +
+      (d.declared_value ? '' : '<div class="notice" style="margin-top:8px">حدد القيمة المعلنة الأول عشان تقدر تفعّل الضمان.</div>');
+    var anchor = q(root, '#publish') || q(root, '.primary-button');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor);
+    else root.appendChild(card);
+    var tg = q(card, '#twGuarToggle');
+    if (tg) tg.addEventListener('click', function () {
+      if (!open) { if (typeof toast === 'function') toast('الضمان مقفول من الإدارة', true); return; }
+      if (!d.guarantee && !Number(d.declared_value)) { if (typeof toast === 'function') toast('حدد القيمة المعلنة الأول', true); return; }
+      d.guarantee = !d.guarantee;
+      renderMerchant();
+    });
+  }
+
   B['23'] = function (root) {
     // المستخدم وافق على تصحيح الغلطة اللي في البروتوتايب نفسه: «عرض منديب» → «عرض مندوب»
     // (البروتوتايب نفسه ما بيتعدلش، التصحيح هنا في التطبيق ومسجل كخروج متعمد)
@@ -64,6 +132,7 @@
     set(root, '.summary-route span', shortAddr(o.pickup_address) + ' ← ' + shortAddr(o.drop_address));
     set(root, '.summary-payment', paymentLabel(o));
     var pend = offers('pending');
+    twRaiseCard(root, o, pend);
     set(root, '.summary-count-value', '<bdi><span dir="ltr">' + ar(pend.length) + '</span></bdi>');
     set(root, '.offers-title', 'العروض (<bdi><span dir="ltr">' + ar(pend.length) + '</span></bdi>)');
     var rem = q(root, '.remaining');
@@ -1005,6 +1074,7 @@
     if (price) price.innerHTML = '<bdi><span dir="ltr">' + ar(d.suggested_price || d.estimated_price || 0) + '</span></bdi> جنيه';
     var pub = q(root, '.primary-button');
     if (pub) pub.id = 'publish';
+    twGuaranteeCard(root, d);
   };
 
 

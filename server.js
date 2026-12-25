@@ -961,6 +961,8 @@ async function handleApi(req, res, url) {
       db.prepare(`UPDATE orders SET guaranteed = 0, insurance_cost = 0 WHERE id = ?`).run(id);
       return sendJson(res, 200, { ok: true, guaranteed: false });
     }
+    // بند ١٨١/٢٨٥: مفتاح الضمان العام مقفول افتراضيًا — مفيش تفعيل والضمان مقفول
+    if (!settingOn('guarantee_enabled')) return sendJson(res, 409, { error: 'الضمان مقفول من الإدارة' });
     const declared = Number(order.declared_value || 0);
     if (!declared) return sendJson(res, 400, { error: 'الضمان محتاج قيمة معلنة للأوردر' });
     const parts = insuranceParts(declared);
