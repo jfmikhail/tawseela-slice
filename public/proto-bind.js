@@ -103,7 +103,7 @@
   B['26'] = function (root) {
     var o = order(); if (!o) return;
     set(root, '.order-number', '<bdi><span dir="ltr">#' + o.number + '</span></bdi>');
-    set(root, '.status-pill', statusLabel(o.status));
+    set(root, '.status-pill', (o.stuck_at && o.status === 'pending_support') ? 'معقّلة' : statusLabel(o.status));
     var list = q(root, '.timeline-list');
     var tpl = list ? cloneTpl(list, '.timeline-step') : null;
     if (list && tpl) {
@@ -768,7 +768,7 @@
         num.style.setProperty('line-height', '1.35', 'important');
       }
       var badge = q(c, '.open-badge');
-      if (badge) badge.textContent = statusLabel(o.status);
+      if (badge) badge.textContent = (o.stuck_at && o.status === 'pending_support') ? 'معقّلة' : statusLabel(o.status);
       // بند ١٤/١٤٩: اسم التاجر + متوسط تقييمه بنجمة (من غير عدد) + بادج «موثّق» في هيد الكارت
       var ident0 = q(c, '.order-identity');
       if (ident0 && ident0.parentNode) {

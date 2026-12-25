@@ -404,6 +404,43 @@ function ensureSignatureColumn() {
 }
 ensureSignatureColumn();
 
+// بند ٣٠٦: الشحنة اللي محتاجة الدعم — ٣٠ دقيقة «بانتظار الدعم» وبعدها «معقّلة»
+// بتبليغ المدير والتاجر مرة واحدة (هدف أول رد ٣٠ دقيقة)
+const STUCK_AFTER_MS = 30 * 60 * 1000;
+function ensureStuckColumn() {
+  try {
+    db.prepare(`ALTER TABLE orders ADD COLUMN stuck_at TEXT`).run();
+  } catch (e) {
+    /* العمود موجود */
+  }
+}
+ensureStuckColumn();
+
+function markStuckOrders() {
+  const rows = db
+    .prepare(
+      `SELECT o.id, o.number, MIN(t.opened_at) AS opened
+         FROM orders o JOIN tickets t ON t.order_id = o.id
+        WHERE o.status = 'pending_support' AND t.status = 'open' AND o.stuck_at IS NULL
+        GROUP BY o.id`
+    )
+    .all();
+  rows.forEach((r) => {
+    if (!r.opened) return;
+    if (Date.now() - new Date(r.opened).getTime() < STUCK_AFTER_MS) return;
+    db.prepare(`UPDATE orders SET stuck_at = ? WHERE id = ?`).run(nowIso(), r.id);
+    logEvent(r.id, 'stuck', 'system', 'الشحنة اتعلّقت «معقّلة» — عدّى ٣٠ دقيقة من غير حسم للدعم');
+    notifyAdmins(r.id, 'trip', 'شحنة معقّلة', `الأوردر ${r.number}: بانتظار الدعم أكتر من ٣٠ دقيقة — محتاج تدخّل المدير.`);
+    notifications.notify(
+      notifications.merchantUserId({ id: r.id }),
+      r.id,
+      'trip',
+      'الشحنة معقّلة',
+      `الأوردر ${r.number}: لسه بانتظار الدعم أكتر من ٣٠ دقيقة — الدعم هيتواصل معاك.`
+    );
+  });
+}
+
 function bellSeenAt(userId) {
   const row = db.prepare(`SELECT bell_seen_at FROM users WHERE id = ?`).get(userId);
   return (row && row.bell_seen_at) || '';
@@ -2840,6 +2877,11 @@ const server = http.createServer(async (req, res) => {
 const sweep = () => {
   try {
     offers.expireStaleOrders();
+  } catch (e) {
+    /* الكنس مش لازم يوقّع السيرفر */
+  }
+  try {
+    markStuckOrders();
   } catch (e) {
     /* الكنس مش لازم يوقّع السيرفر */
   }

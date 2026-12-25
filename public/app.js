@@ -678,7 +678,7 @@ function merchantList() {
     if (o.status === 'pending_review') return '<span class="status transit">قيد مراجعة الأدمن</span>';
     if (o.status === 'review_rejected') return '<span class="status dispute">محتاج تعديل</span>';
     if (o.status === 'published') return '<span class="status draft">منشور</span>';
-    if (o.status === 'pending_support') return '<span class="status transit">بانتظار الدعم</span>';
+    if (o.status === 'pending_support') return `<span class="status transit">${o.stuck_at ? 'معقّلة' : 'بانتظار الدعم'}</span>`;
     return `<span class="status">${(STATUS[o.status] || {}).label || o.status}</span>`;
   };
 
