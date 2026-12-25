@@ -5806,7 +5806,7 @@ function renderSupportOrder(root, tabs) {
         n.addEventListener('click', async () => {
           if (!confirm('حذف الدليل ده من توثيق الأوردر؟')) return;
           try {
-            await api(`/api/support/orders/${o.id}/evidence/${n.dataset.delEv}`, { method: 'DELETE' });
+            await api(`/api/support/orders/${o.id}/evidence/${n.dataset.delEv}`, {}, 'DELETE');
             toast('الدليل اتحذف');
             renderSupport();
           } catch (e) {
