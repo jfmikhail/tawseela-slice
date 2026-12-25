@@ -356,6 +356,160 @@
     var urlInput = null;
     boxes.forEach(function (b, i) { if (i === 2) urlInput = q(b, 'input'); });
     if (urlInput) urlInput.id = 'paMapsUrl';
+    addressMap(root, save || q(root, '.notes-box') || root.lastElementChild, 'pa');
+    if (!root.querySelector('#paGeocode')) {
+      var geoBtn = document.createElement('button');
+      geoBtn.type = 'button';
+      geoBtn.className = 'btn ghost small';
+      geoBtn.id = 'paGeocode';
+      geoBtn.style.cssText = 'width:100%;margin-top:6px';
+      geoBtn.textContent = 'ظبّط الموقع من الرابط';
+      var mapCard = root.querySelector('#paMapCard');
+      if (mapCard) mapCard.appendChild(geoBtn);
+      geoBtn.addEventListener('click', async function () {
+        var url = urlInput ? String(urlInput.value || '').trim() : '';
+        if (!url) { if (typeof toast === 'function') toast('الصق رابط الخرائط الأول', true); return; }
+        try {
+          var r = await api('/api/geocode', { url: url });
+          var txt = q(root, '#paText');
+          if (txt && r.address_text) txt.value = r.address_text;
+          if (r.lat != null && r.lng != null && root._twMap_pa) root._twMap_pa.set(Number(r.lat), Number(r.lng));
+          else if (typeof toast === 'function') toast('الرابط مالوش إحداثيات — اضغط على الخريطة', true);
+          if (typeof toast === 'function' && r.lat != null) toast('الموقع اتظبط — بص على الخريطة وأكّد');
+        } catch (e) { if (typeof toast === 'function') toast(e.message, true); }
+      });
+    }
+  };
+
+  /* ---------- 30: سجل العملاء ---------- */
+  B['30'] = function (root) {
+    var list = (S.data && S.data.customers) || [];
+    set(root, '.customer-count', '<bdi><span dir="ltr">' + ar(list.length) + '</span></bdi> عميل');
+    var head = q(root, '.title-row');
+    if (head && !q(head, '.pb-add')) {
+      var addBtn = document.createElement('button');
+      addBtn.className = 'small-button small-primary pb-add';
+      addBtn.setAttribute('data-goto', 'addCustomer');
+      addBtn.textContent = 'إضافة عميل';
+      head.appendChild(addBtn);
+    }
+    var first = q(root, '.customer-list .customer-card');
+    var parent = first ? first.parentNode : null;
+    var tpl = first ? first.cloneNode(true) : null;
+    {
+      parent.innerHTML = '';
+      list.forEach(function (c) {
+        var n = tpl.cloneNode(true);
+        set(n, '.avatar', initials(c.name));
+        set(n, '.customer-name', c.name || '—');
+        set(n, '.customer-phone', '<bdi><span dir="ltr">' + (c.phone || '') + '</span></bdi>');
+        set(n, '.order-count', '<bdi><span dir="ltr">' + ar(c.orders_count || 0) + '</span></bdi> أوردر');
+        // عميل من غير أوردرات كان بيعرض «آخر أوردر —» بشرطة معلقة وبيتكسّر على سطرين
+        var hasLast = !!c.last_order_at;
+        var lod = q(n, '.last-order-date');
+        // البروتوتايب بيعرض تاريخ («١٢ ديسمبر») مش ساعة
+        if (lod) { lod.style.display = hasLast ? '' : 'none'; if (hasLast) set(n, '.last-order-date', arDate(c.last_order_at)); }
+        var lol = q(n, '.last-order-label');
+        if (lol) lol.style.display = hasLast ? '' : 'none';
+        var mdiv = q(n, '.meta-divider');
+        if (mdiv) mdiv.style.display = hasLast ? '' : 'none';
+        var meta = q(n, '.customer-meta');
+        if (meta) meta.style.setProperty('white-space', 'nowrap', 'important');
+        set(n, '.customer-address span', c.address || c.address_text || '—');
+        n.setAttribute('data-open-customer', c.id);
+        parent.appendChild(n);
+      });
+    }
+    var sb = q(root, '.search-box');
+    if (sb) {
+      sb.innerHTML = '<svg><use href="#search"></use></svg><input class="pb-search" id="custSearch" placeholder="بحث بالاسم أو رقم الموبايل" />';
+      var inp = q(root, '#custSearch');
+      if (inp) inp.addEventListener('input', function () {
+        var qv = inp.value.trim();
+        qa(parent, '.customer-card').forEach(function (card) {
+          card.style.display = (!qv || (card.innerText || '').indexOf(qv) >= 0) ? '' : 'none';
+        });
+      });
+    }
+  };
+
+  /* ---------- 31: اختار المستلم ---------- */
+  B['31'] = function (root) {
+    var list = (S.data && S.data.customers) || [];
+    var chips = qa(root, '.quick-list .quick-chip');
+    var chipParent = chips[0] ? chips[0].parentNode : null;
+    if (chipParent && chips[0]) {
+      var ct = chips[0].cloneNode(true);
+      chipParent.innerHTML = '';
+      list.slice(0, 3).forEach(function (c) {
+        var n = ct.cloneNode(true);
+        set(n, '.quick-name', c.name || '—');
+        set(n, '.quick-phone', '<bdi><span dir="ltr">' + (c.phone || '') + '</span></bdi>');
+        n.setAttribute('data-pick', c.id);
+        chipParent.appendChild(n);
+      });
+    }
+    var res = q(root, '.result-list .result-card');
+    var resParent = res ? res.parentNode : null;
+    if (resParent && res) {
+      var rt = res.cloneNode(true);
+      resParent.innerHTML = '';
+      list.forEach(function (c) {
+        var n = rt.cloneNode(true);
+        set(n, '.avatar', initials(c.name));
+        set(n, '.result-name', c.name || '—');
+        set(n, '.result-phone', '<bdi><span dir="ltr">' + (c.phone || '') + '</span></bdi>');
+        set(n, '.result-address span', c.address || c.address_text || '—');
+        n.setAttribute('data-pick', c.id);
+        resParent.appendChild(n);
+      });
+    }
+    set(root, '.section-count', '<bdi><span dir="ltr">' + ar(list.length) + '</span></bdi> نتايج');
+    var sb = q(root, '.search-box');
+    if (sb) {
+      sb.innerHTML = '<svg><use href="#search"></use></svg><input class="pb-search" id="pickSearch" placeholder="بحث بالاسم أو رقم الموبايل" />';
+      var inp = q(root, '#pickSearch');
+      if (inp) inp.addEventListener('input', function () {
+        var qv = inp.value.trim();
+        qa(resParent, '.result-card').forEach(function (card) {
+          card.style.display = (!qv || (card.innerText || '').indexOf(qv) >= 0) ? '' : 'none';
+        });
+      });
+    }
+  };
+
+
+  /* ---------- 29: إضافة عنوان ---------- */
+  B['29'] = function (root) {
+    var chips = qa(root, '.type-row .type-chip');
+    var label = 'محل';
+    chips.forEach(function (c) {
+      c.addEventListener('click', function () {
+        chips.forEach(function (x) { x.classList.remove('selected'); });
+        c.classList.add('selected');
+        label = (c.textContent || '').trim();
+      });
+    });
+    var boxes = qa(root, '.field-box');
+    var phs = ['', 'ابحث عن العنوان', 'الصق رابط من خرائط جوجل', 'شارع، رقم العمارة، علامة مميزة', 'الدور / الشقة', 'علامة مميزة', 'أي تفاصيل تساعد المندوب'];
+    boxes.forEach(function (b, i) {
+      if (b.classList.contains('notes-box')) return;
+      var input = document.createElement('input');
+      input.className = 'pb-input';
+      input.placeholder = phs[i] !== undefined ? phs[i] : '';
+      if (i === 0) input.id = 'paLabel';
+      if (i === 3) input.id = 'paText';
+      b.innerHTML = '';
+      b.appendChild(input);
+    });
+    var nameInput = q(root, '#paLabel');
+    if (nameInput && !nameInput.value) nameInput.value = 'المحل الرئيسي';
+    var save = q(root, '.save-button, .primary-button, button.action');
+    if (save) { save.id = 'paSave'; save.setAttribute('data-addr-save', '1'); }
+    // بند ١٣١/٢٤٣: الموقع المستخرج بيتعرض على خريطة تفاعلية للتأكيد قبل الحفظ
+    var urlInput = null;
+    boxes.forEach(function (b, i) { if (i === 2) urlInput = q(b, 'input'); });
+    if (urlInput) urlInput.id = 'paMapsUrl';
     if (!root.querySelector('#paMapCard')) {
       var mapCard = document.createElement('div');
       mapCard.className = 'card';
@@ -415,16 +569,17 @@
 
   /* ---------- 32: إضافة عميل ---------- */
   // بند ١٣١/٢٤٣: خريطة تفاعلية للتأكيد قبل الحفظ — مستخدمة في عنوان التاجر وعنوان العميل
+  // مفيش دبوس قبل ما يبقى فيه موقع: أول ضغطة على الخريطة بتحط الدبوس، وسحبه بيغيّر الموقع
   function addressMap(root, anchorEl, prefix) {
     if (!root || root.querySelector('#' + prefix + 'MapCard')) return;
     var card = document.createElement('div');
     card.className = 'card';
     card.id = prefix + 'MapCard';
     card.innerHTML =
-      '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray">اسحب الدبوس لو مش مظبوط</span></div>' +
+      '<div class="card-head"><span class="card-title">تأكيد الموقع على الخريطة</span><span class="chip gray">اضغط أو اسحب الدبوس</span></div>' +
       '<div id="' + prefix + 'Map" style="height:190px;border-radius:12px;overflow:hidden"></div>' +
       '<input type="hidden" id="' + prefix + 'Lat" /><input type="hidden" id="' + prefix + 'Lng" />' +
-      '<div class="hint" style="margin-top:6px" id="' + prefix + 'Coords">لسه مفيش موقع — الصق رابط الخرائط أو حرّك الدبوس</div>';
+      '<div class="hint" style="margin-top:6px" id="' + prefix + 'Coords">لسه مفيش موقع — اضغط على الخريطة أو الصق رابط الخرائط</div>';
     if (anchorEl && anchorEl.parentNode) anchorEl.parentNode.insertBefore(card, anchorEl);
     else root.appendChild(card);
     var mapEl = q(root, '#' + prefix + 'Map');
@@ -436,13 +591,20 @@
       if (coordText) coordText.innerHTML = 'الموقع: <bdi dir="ltr">' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + '</bdi>';
     };
     if (!window.L || !mapEl) return;
-    var start = { lat: 30.0444, lng: 31.2357 };
-    var map = window.L.map(mapEl, { zoomControl: true }).setView([start.lat, start.lng], 12);
+    var map = window.L.map(mapEl, { zoomControl: true }).setView([30.0444, 31.2357], 12);
     window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
-    var marker = window.L.marker([start.lat, start.lng], { draggable: true }).addTo(map);
+    var marker = window.L.marker([30.0444, 31.2357], { draggable: true });
+    var placed = false;
+    var place = function (lat, lng) {
+      if (!placed) { marker.addTo(map); placed = true; }
+      marker.setLatLng([lat, lng]);
+      set(lat, lng);
+    };
     marker.on('dragend', function () { var p2 = marker.getLatLng(); set(p2.lat, p2.lng); });
-    map.on('click', function (e) { marker.setLatLng(e.latlng); set(e.latlng.lat, e.latlng.lng); });
-    root['_twMap_' + prefix] = { set: function (lat, lng) { marker.setLatLng([lat, lng]); map.setView([lat, lng], 15); set(lat, lng); } };
+    map.on('click', function (e) { place(e.latlng.lat, e.latlng.lng); });
+    root['_twMap_' + prefix] = {
+      set: function (lat, lng) { map.setView([lat, lng], 15); place(lat, lng); }
+    };
     setTimeout(function () { map.invalidateSize(); }, 250);
   }
 
