@@ -25,7 +25,10 @@ const numOf = (sel, root) => {
   const el = (root || document).querySelector(sel);
   return Number(toLatin(el ? el.value : '0')) || 0;
 };
-const money = (v) => ar(Number(v).toLocaleString('en-US')) + ' ج';
+// قرار الفاصل: الأرقام العربية بتتجمع بالفاصل العربي ٬ (U+066C) مش الفاصلة اللاتينية،
+// لأن «١,٥» بتتقري واحد ونص. الفاصل بيتطبق هنا مرة واحدة فكل خانة فلوس بتورثه.
+const arGroup = (v) => ar(Number(v || 0).toLocaleString('en-US')).replace(/,/g, '٬').replace(/\./g, '٫');
+const money = (v) => arGroup(v) + ' ج';
 // بند ١٦٦: معرّف الجهاز الثابت — الحساب المندوب بيتربط بأول جهاز يدخل منه
 function twDeviceId() {
   try {
@@ -725,7 +728,7 @@ function merchantList() {
       ${chip(o)}
       <div class="cod">
         <span class="cod-label">${o.payment_status === 'paid' ? 'مدفوع بالكامل' : isDeposit(o.payment_status) ? 'عربون مدفوع' : 'دفع عند الاستلام'}</span>
-        <strong class="cod-amount"><bdi><span dir="ltr">${ar(Number(o.cod_amount || 0).toLocaleString('en-US'))}</span></bdi> جنيه</strong>
+        <strong class="cod-amount"><bdi><span dir="ltr">${arGroup(o.cod_amount)}</span></bdi> جنيه</strong>
       </div>
     </div>
     </div>
@@ -3574,7 +3577,7 @@ function merchantWallet() {
   );
 }
 
-function wMoney(v) { return ar(Number(v || 0).toLocaleString('en-US')) + ' جنيه'; }
+function wMoney(v) { return arGroup(v) + ' جنيه'; }
 
 function wTime(t) {
   try { return new Date(t).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; }
@@ -3666,7 +3669,7 @@ function bindWallet(root) {
     });
 }
 
-function money2(v) { return ar(Number(v).toLocaleString('en-US')) + ' ج'; }
+function money2(v) { return arGroup(v) + ' ج'; }
 
 function minutesLeft(iso) {
   const ms = new Date(iso).getTime() - Date.now();
