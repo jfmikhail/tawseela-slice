@@ -99,9 +99,9 @@
       '<div class="card-head"><span class="card-title">ضمان الطرد</span>' +
       '<button class="chip-btn ' + (d.guarantee ? 'on' : '') + '" type="button" id="twGuarToggle">' +
       (open ? (d.guarantee ? 'مفعّل' : 'تفعيل') : 'مقفول من الإدارة') + '</button></div>' +
-      '<div class="kv"><span>القيمة المعلنة</span><b>' + (d.declared_value ? money(d.declared_value) : 'مش محددة') + '</b></div>' +
-      '<div class="kv"><span>تكلفة الضمان</span><b>' + (d.guarantee && cost ? money(cost) : '—') + '</b></div>' +
-      '<div class="kv"><span>لو الطرد رجع (مرتجع)</span><b>١٫٥ × الأجرة = ' + money(Math.round(fare * 1.5 * 100) / 100) + '</b></div>' +
+      '<div class="kv"><span>القيمة المعلنة</span><b>' + (d.declared_value ? '<bdi dir="ltr">' + money(d.declared_value) + '</bdi>' : 'مش محددة') + '</b></div>' +
+      '<div class="kv"><span>تكلفة الضمان</span><b>' + (d.guarantee && cost ? '<bdi dir="ltr">' + money(cost) + '</bdi>' : '—') + '</b></div>' +
+      '<div class="kv"><span>لو الطرد رجع (مرتجع)</span><b>١٫٥ × الأجرة = <bdi dir="ltr">' + money(Math.round(fare * 1.5 * 100) / 100) + '</bdi></b></div>' +
       '<span class="hint">١٫٥٪ من القيمة المعلنة + ١ ج لكل ١٠٠٠ ج، بتتخصم من محفظتك وقت التفعيل، والمندوب بيحجز القيمة من رصيده لحد التسليم.</span>' +
       (open ? '' : '<div class="notice" style="margin-top:8px">الضمان مقفول من الإدارة دلوقتي — المفتاح بيتفتح من إعدادات المنصة.</div>') +
       (d.declared_value ? '' : '<div class="notice" style="margin-top:8px">حدد القيمة المعلنة الأول عشان تقدر تفعّل الضمان.</div>');
