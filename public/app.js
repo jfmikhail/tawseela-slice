@@ -321,7 +321,11 @@ function el(id) {
   return document.getElementById(id);
 }
 
-function statusChip(status) {
+function statusChip(status, order) {
+  // بند ٣٠٦: الأوردر اللي عدّى عليه ٣٠ دقيقة بانتظار الدعم بيظهر «معقّلة»
+  if (order && order.stuck_at && status === 'pending_support') {
+    return '<span class="chip red">معقّلة</span>';
+  }
   const s = STATUS[status] || { label: status, cls: 'gray' };
   return `<span class="chip ${s.cls}">${s.label}</span>`;
 }
@@ -1328,7 +1332,7 @@ function merchantDetail() {
     `<div class="card-head" style="padding:0 2px">
        <div><h2 class="page-title" style="margin:0">${o.number}</h2>
        <p class="page-sub">${shipmentLabel(o)} · ${o.size || ''}</p></div>
-       ${statusChip(o.status)}
+       ${statusChip(o.status, o)}
      </div>
 
      <div class="card">
