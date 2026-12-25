@@ -1215,8 +1215,12 @@
         who.style.setProperty('white-space', 'nowrap', 'important');
         var rate = o.merchant_rating && o.merchant_rating.avg ? Math.round(Number(o.merchant_rating.avg) * 10) / 10 : null;
         var rateTxt = rate == null ? '' : '<span class="star-inline" dir="ltr">' + String(rate) + ' ★</span>';
+        // رقم الأوردر الكامل جنب اسم التاجر: المندوب محتاجه ليطابق الكارت مع الرحلة،
+        // ووصف الشحنة اللي طلبه المستخدم فضل في مكانه تحت
+        var idTxt = '<span class="tw-card-id" dir="ltr" style="font-weight:700;color:#6b6b6b">#' + esc(o.number) + '</span>';
         who.innerHTML = '<b>' + esc(o.pickup_name || 'التاجر') + '</b>' + rateTxt +
-          (o.merchant_verified === false ? '' : '<span class="chip green">موثّق</span>');
+          (o.merchant_verified === false ? '' : '<span class="chip green">موثّق</span>') +
+          '<span style="color:#c9c1b2">·</span>' + idTxt;
         ident0.parentNode.insertBefore(who, ident0);
       }
       // بند ١٠٨ + قرار ٦٧ — خروج متعمد عن البروتوتايب (مسجل في merchant-pass.md):
