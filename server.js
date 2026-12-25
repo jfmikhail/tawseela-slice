@@ -561,7 +561,7 @@ function courierFinance(c) {
     .prepare(`SELECT from_role, COUNT(*) AS n, AVG(stars) AS avg FROM ratings WHERE to_role = 'courier' AND order_id IN (SELECT id FROM orders WHERE courier_id = ?) GROUP BY from_role`)
     .all(c.id);
   return {
-    courier: { id: c.id, name: c.name, phone: c.phone, vehicle: c.vehicle, rating: c.rating },
+    courier: { id: c.id, name: c.name, phone: c.phone, vehicle: c.vehicle, plate: c.plate, rating: c.rating },
     money: {
       // قرار ١٢٦: «استلم من المستلم» = COD + الأجرة، و«صافي» = الأجرة (مش ربح)
       collected_total: sum('collected'),
@@ -1283,6 +1283,19 @@ async function handleApi(req, res, url) {
     // إعادة ضبط البيانات التجريبية = مسح + زرع الطقم الكامل (مش مسح وبس)
     const info = seedDemo(db);
     return sendJson(res, 200, { ok: true, ...info });
+  }
+
+  // بند ١٧: بيانات المركبة واللوحة للمندوب بس — بيعدّلها من حسابه، ومش جزء من التوثيق
+  if (req.method === 'POST' && url.pathname === '/api/courier/vehicle') {
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'courier') return sendJson(res, 403, { error: 'للمناديب بس' });
+    const c = auth.courierOf(me.id);
+    if (!c) return sendJson(res, 404, { error: 'ملف المندوب مش موجود' });
+    const b = await readBody(req);
+    const vehicle = b.vehicle === undefined ? c.vehicle : String(b.vehicle).trim().slice(0, 40);
+    const plate = b.plate === undefined ? c.plate : String(b.plate).trim().slice(0, 20);
+    db.prepare(`UPDATE couriers SET vehicle = ?, plate = ? WHERE id = ?`).run(vehicle || null, plate || null, c.id);
+    return sendJson(res, 200, { ok: true, vehicle, plate });
   }
 
   if (req.method === 'POST' && /^\/api\/orders\/\d+\/location$/.test(url.pathname)) {

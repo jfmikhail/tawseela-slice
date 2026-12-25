@@ -2249,7 +2249,29 @@
       var title = ((q(row, '.row-title') || {}).textContent || '').trim();
       var detail = q(row, '.row-detail');
       if (title.indexOf('المركبة') >= 0) {
-        if (detail) detail.textContent = (c.vehicle || '—') + (c.trips ? ' · ' + ar(c.trips) + ' رحلة' : '');
+        if (detail) detail.textContent = (c.vehicle || '—') + (c.plate ? ' · لوحة ' + c.plate : '') + (c.trips ? ' · ' + ar(c.trips) + ' رحلة' : '');
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', function () {
+          var panel = q(root, '.pb-vehicle');
+          if (panel) { panel.hidden = !panel.hidden; return; }
+          panel = document.createElement('div');
+          panel.className = 'pb-vehicle';
+          panel.style.cssText = 'padding:10px 12px;display:flex;flex-direction:column;gap:8px';
+          panel.innerHTML =
+            '<div class="field"><label>المركبة</label><input id="cvVehicle" maxlength="40" value="' + esc(c.vehicle || '') + '" /></div>' +
+            '<div class="field"><label>رقم اللوحة</label><input id="cvPlate" dir="ltr" maxlength="20" value="' + esc(c.plate || '') + '" /></div>' +
+            '<button class="btn small" type="button" id="cvSave">حفظ بيانات المركبة</button>' +
+            '<span class="hint">بيانات المركبة واللوحة تخص المندوب بس — مش جزء من التوثيق ومش بتظهر للتاجر.</span>';
+          row.parentNode.insertBefore(panel, row.nextSibling);
+          q(panel, '#cvSave').addEventListener('click', async function () {
+            try {
+              await api('/api/courier/vehicle', { vehicle: q(panel, '#cvVehicle').value, plate: q(panel, '#cvPlate').value }, 'POST');
+              await refresh();
+              renderCourier();
+              if (typeof toast === 'function') toast('بيانات المركبة اتحدثت');
+            } catch (e) { if (typeof toast === 'function') toast(e.message, true); }
+          });
+        });
       } else if (title.indexOf('الرخص') >= 0) {
         if (detail) detail.textContent = c.verified ? 'الرخصة والمركبة موثّقتين' : 'المستندات تحت المراجعة';
         var gc = q(row, '.green-check');
