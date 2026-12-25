@@ -3392,30 +3392,6 @@ function bindShared(root, role) {
       } catch (e) { toast(e.message, true); }
     })
   );
-  root.querySelectorAll('#pcSave, [data-cust-save]').forEach((n) =>
-    n.addEventListener('click', async () => {
-      const name = ((document.getElementById('pcName') || {}).value || '').trim();
-      const phone = ((document.getElementById('pcPhone') || {}).value || '').replace(/\D/g, '');
-      const address = ((document.getElementById('pcAddr') || {}).value || '').trim();
-      if (!name || !phone || !address) return toast('الاسم والموبايل والعنوان مطلوبين', true);
-      try {
-        // بند ١٣١/٢٤٣: إحداثيات العميل من الخريطة بتتحفظ مع العنوان
-        const clat = (document.getElementById('pcLat') || {}).value || null;
-        const clng = (document.getElementById('pcLng') || {}).value || null;
-        await api('/api/customers', {
-          name,
-          phone,
-          address_text: address,
-          lat: clat ? Number(clat) : undefined,
-          lng: clng ? Number(clng) : undefined,
-        });
-        await refresh();
-        S.merchant.view = 'customers';
-        renderMerchant();
-        toast('العميل اتضاف');
-      } catch (e) { toast(e.message, true); }
-    })
-  );
   const bsh = root.querySelector('#backShip');
   if (bsh) bsh.addEventListener('click', () => { S.merchant.view = 'ship'; renderMerchant(); });
   root.querySelectorAll('[data-pick]').forEach((n) =>
