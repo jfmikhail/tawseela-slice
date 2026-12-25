@@ -1465,6 +1465,16 @@ function merchantDetail() {
          : ''
      }
      ${
+       ['assigned', 'on_way', 'returning', 'pending_support', 'disputed'].includes(o.status)
+         ? `<div class="card">
+              <div class="card-head"><span class="card-title">إلغاء الأوردر</span><span class="chip gray">بعد القبول — عن طريق الدعم</span></div>
+              <p class="page-sub" style="margin:0 0 8px">بعد ما مندوب قبل العرض مفيش إلغاء من عندك. كلّم الدعم، ورسوم الإلغاء الذاتي بعد القبول <bdi><span dir="ltr">١٠</span></bdi> ج.</p>
+              <textarea id="supNote-${o.id}" maxlength="200" placeholder="اكتب المشكلة…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit"></textarea>
+              <button class="btn ghost small" style="width:100%;margin-top:6px" data-sup="${o.id}">افتح تذكرة دعم</button>
+            </div>`
+         : ''
+     }
+     ${
        o.courier_id
          ? `<button class="btn ghost" id="mCallCourier">اتصال بالمندوب</button>`
          : ''
