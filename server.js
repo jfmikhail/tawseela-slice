@@ -786,25 +786,39 @@ function bootstrap(user, courierPos) {
     .prepare(`SELECT * FROM orders WHERE status IN ('published', 'offers') ORDER BY priority DESC, id DESC`)
     .all()
     .map((o) => getOrder(o.id));
-  // الأقرب الأول لما موقع المندوب معروف (مسافة المندوب ← نقطة الاستلام)؛ وإلا الترتيب زي ما هو
-  if (courierPos && Number.isFinite(courierPos.lat) && Number.isFinite(courierPos.lng)) {
+  // مسافة المندوب ← نقطة الاستلام لما موقعه معروف
+  {
     available.forEach((o) => {
       o.courier_distance_km =
-        o.pickup_lat != null && o.pickup_lng != null
+        courierPos && Number.isFinite(courierPos.lat) && Number.isFinite(courierPos.lng) && o.pickup_lat != null && o.pickup_lng != null
           ? Math.round(haversineKm(courierPos, { lat: o.pickup_lat, lng: o.pickup_lng }) * 10) / 10
           : null;
     });
-    // بند ٦٦: أولوية الظهور = أقرب مسافة + تقييم التاجر أعلى + أولوية الأوردر (الإلغاءات) + دفعة للمندوب الجديد
+    // بند ٦٦: أولوية الظهور للمندوب = تقييمه هو + نسبة إتمامه + قرب المسافة + دفعة للمندوب الجديد (أول ١٠ رحلات)
+    // (كانت بتستخدم تقييم التاجر صاحب الأوردر، وده مش اللي البند بيقوله)
     const courierTrips = Number((myCourier && myCourier.trips) || 0);
     const newBoost = courierTrips < 10 ? 6 : 0;
+    const myRateRow = myCourier ? ratings.ratingFor('courier', myCourier.id) : { avg: null, count: 0 };
+    const myRating = Number(myRateRow && myRateRow.avg) || 0;
+    const doneRow = myCourier
+      ? db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE courier_id = ? AND status = 'completed'`).get(myCourier.id)
+      : { n: 0 };
+    const allRow = myCourier
+      ? db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE courier_id = ? AND status IN ('completed', 'returned', 'cancelled')`).get(myCourier.id)
+      : { n: 0 };
+    const myCompletion = Number(allRow.n) > 0 ? Number(doneRow.n) / Number(allRow.n) : 0.5;
     const visScore = (o) => {
       const dist = o.courier_distance_km == null ? 15 : Math.max(0, 30 - o.courier_distance_km * 3);
-      const mRate = Number(o.merchant_rating && o.merchant_rating.avg) || 0;
       const pr = Number(o.priority || 0) * 4;
-      return dist + mRate * 4 + pr + newBoost;
+      return dist + myRating * 4 + myCompletion * 10 + pr + newBoost;
     };
     available.forEach((o) => {
       o.visibility_score = Math.round(visScore(o) * 10) / 10;
+      o.visibility_parts = {
+        rating: Math.round(myRating * 10) / 10,
+        completion: Math.round(myCompletion * 100) / 100,
+        new_courier: newBoost,
+      };
     });
     available.sort((a, b) => {
       if (b.visibility_score !== a.visibility_score) return b.visibility_score - a.visibility_score;
