@@ -4364,7 +4364,8 @@ function bindCourier(root) {
   const cr = root.querySelector('#confirmReturn');
   if (cr)
     cr.addEventListener('click', async () => {
-      const o = currentTrip() || S.data.courierOrders.find((x) => x.status === 'returning');
+      // الأوردر اللي بيتأكد إرجاعه هو اللي في مرحلة «إرجاع معلّق»، مش الرحلة الشغالة
+      const o = (S.data.courierOrders || []).find((x) => x.status === 'returning') || currentTrip();
       try {
         await api(`/api/orders/${o.id}/return/confirm`, { code: root.querySelector('#returnCode').value });
         await refresh();
