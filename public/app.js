@@ -3375,6 +3375,23 @@ function bindShared(root, role) {
       } catch (e) { toast(e.message, true); }
     })
   );
+  root.querySelectorAll('[data-addr-save]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const label = ((document.getElementById('paLabel') || {}).value || '').trim();
+      const text = ((document.getElementById('paText') || {}).value || '').trim();
+      if (!label || !text) return toast('اسم المكان والعنوان مطلوبين', true);
+      // بند ١٣١: الإحداثيات اللي اتأكدت على الخريطة بتتحفظ مع العنوان
+      const lat = (document.getElementById('paLat') || {}).value || null;
+      const lng = (document.getElementById('paLng') || {}).value || null;
+      try {
+        await api('/api/addresses', { label, address_text: text, lat: lat ? Number(lat) : undefined, lng: lng ? Number(lng) : undefined });
+        await refresh();
+        S.merchant.view = 'addresses';
+        renderMerchant();
+        toast('العنوان اتحفظ');
+      } catch (e) { toast(e.message, true); }
+    })
+  );
   root.querySelectorAll('#pcSave, [data-cust-save]').forEach((n) =>
     n.addEventListener('click', async () => {
       const name = ((document.getElementById('pcName') || {}).value || '').trim();
