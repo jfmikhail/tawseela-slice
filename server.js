@@ -1621,6 +1621,7 @@ async function handleApi(req, res, url) {
     const oid = Number(url.pathname.split('/')[3]);
     const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(oid);
     if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const b = await readBody(req);
     const body = String(b.body || '').trim();
     if (body.length < 10) return sendJson(res, 400, { error: 'اكتب الشكوى بالتفصيل — ١٠ حروف على الأقل' });
     if (body.length > 600) return sendJson(res, 400, { error: 'الحد الأقصى ٦٠٠ حرف' });
@@ -1649,6 +1650,7 @@ async function handleApi(req, res, url) {
     const c = db.prepare(`SELECT * FROM complaints WHERE id = ?`).get(cid);
     if (!c) return sendJson(res, 404, { error: 'الشكوى مش موجودة' });
     if (c.status !== 'open') return sendJson(res, 409, { error: 'الشكوى اتقفلت خلاص' });
+    const b = await readBody(req);
     const note = String(b.note || '').trim();
     if (!note) return sendJson(res, 400, { error: 'اكتب ملاحظة الرد — إجبارية' });
     db.prepare(`UPDATE complaints SET status = 'handled', handled_by = ?, handled_at = ?, note = ? WHERE id = ?`).run(
