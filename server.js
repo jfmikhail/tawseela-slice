@@ -2303,7 +2303,9 @@ async function handleApi(req, res, url) {
       photo_count: Array.isArray(b.photos) ? b.photos.length : 0,
       declared_value: declaredValue,
       payment_status: b.payment_status,
-      cod_amount: b.cod_amount ? Number(b.cod_amount) : 0,
+      // بند ٦٩: مدفوع بالكامل = صفر تحصيل، عربون = الباقي، عند الاستلام = كامل الثمن.
+      // الحارس هنا على السيرفر كمان، مش على الشاشة بس
+      cod_amount: String(b.payment_status).trim() === 'paid' ? 0 : (b.cod_amount ? Math.max(0, Number(b.cod_amount)) : 0),
       handling_tags: Array.isArray(b.handling_tags) ? b.handling_tags.join(',') : '',
       handling_note: b.handling_note || null,
       notes: b.notes || null,
