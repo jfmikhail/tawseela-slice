@@ -1016,8 +1016,14 @@
       // وإلا المندوب يشوف «عرض واحد» جنب «عروضي (٢)» والاتنين صح في نظر مختلف
       var mine = (((S.data && S.data.myOffers) || []).filter(function (f) { return f.order_id === o.id && f.status === 'pending'; })).length;
       if (myBtn) {
-        myBtn.innerHTML = 'عروضي (<span class="num" dir="ltr">' + ar(mine) + '</span>)';
-        myBtn.setAttribute('data-open-c', o.id);
+        if (mine > 0) {
+          myBtn.style.removeProperty('display');
+          myBtn.innerHTML = 'عروضي (<span class="num" dir="ltr">' + ar(mine) + '</span>)';
+          myBtn.setAttribute('data-open-c', o.id);
+        } else {
+          // مفيش عروض سارية للمندوب على الأوردر ده — الزرار ما يظهرش أصلًا
+          myBtn.style.setProperty('display', 'none', 'important');
+        }
       }
       // سطر العروض اللي تحت الأزرار اتشال بالكامل — مش مجرد تصغير
       qa(c, '.offers-line').forEach(function (el) { el.remove(); });
