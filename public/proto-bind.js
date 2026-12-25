@@ -775,11 +775,12 @@
       }
       // بند ١٠٨ + قرار ٦٧ — خروج متعمد عن البروتوتايب (مسجل في merchant-pass.md):
       // البروتوتايب مفيهوش خانة لعدد العروض ولا لوقت نافذة العروض، والوثيقة بتطلبهم على الكارت
-      if (typeof offerWindowLabel === 'function' && !c.querySelector('.tw-offer-window')) {
+      if (typeof offerWindowLeft === 'function' && !c.querySelector('.tw-offer-window')) {
         var wl = document.createElement('div');
         wl.className = 'tw-offer-window';
         wl.style.cssText = 'font-size:11px;font-weight:700;color:#8a7434;margin:4px 0 0';
-        var wtxt = offerWindowLabel(o);
+        var wleft = offerWindowLeft(o);
+        var wtxt = wleft === 'انتهت' ? 'نافذة العروض قفلت' : (wleft && wleft !== '—' ? wleft + ' على نافذة العروض' : '');
         wl.innerHTML = '<bdi><span dir="ltr">' + ar(o.offers_count || 0) + '</span></bdi> عروض' + (wtxt ? ' · ' + wtxt : '');
         var anchorW = q(c, '.shipment-line') || q(c, '.order-identity');
         if (anchorW && anchorW.parentNode) anchorW.parentNode.insertBefore(wl, anchorW.nextSibling);
@@ -1483,9 +1484,10 @@
     if (mv[0]) mv[0].innerHTML = moneyHtml(o.agreed_price || o.suggested_price || 0);
     if (mv[1]) mv[1].innerHTML = moneyHtml(o.cod_amount || 0);
     // بند ١٠٨: نفس قيمة نافذة العروض اللي على الكارت، من نفس الدالة
-    if (typeof offerWindowLabel === 'function' && !root.querySelector('.tw-offer-window')) {
-      var wl41 = offerWindowLabel(o);
-      if (wl41) {
+    if (typeof offerWindowLeft === 'function' && !root.querySelector('.tw-offer-window')) {
+      var wl41 = offerWindowLeft(o);
+      if (wl41 && wl41 !== '—') {
+        if (wl41 === 'انتهت') wl41 = 'نافذة العروض قفلت';
         var dw = document.createElement('div');
         dw.className = 'tw-offer-window';
         dw.style.cssText = 'font-size:11px;font-weight:700;color:#8a7434;margin:4px 0 0';
