@@ -707,6 +707,9 @@ function merchantList() {
     </div>
     <div class="order-main">
       <div class="order-id"><bdi><span dir="ltr">#${o.number}</span></bdi></div>
+      <div class="merchant-line" style="display:flex;align-items:center;gap:6px;margin-top:2px;font-size:11px;color:#6b6b6b">
+        <span>${o.merchant_name || o.pickup_name || 'التاجر'}</span>${o.merchant_verified ? '<span class="verified-badge" style="padding:1px 7px;border-radius:999px;background:#E8F5E9;color:#1B7F3B;font-size:10px;font-weight:700">موثّق</span>' : ''}
+      </div>
       ${dateBit(o)}
       <div class="meta-row">
         <svg viewBox="0 0 24 24" fill="#CB8E02" stroke="#CB8E02" stroke-width="1.5">
