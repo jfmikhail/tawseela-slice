@@ -4974,13 +4974,54 @@ function renderSupportTickets(root, tabs) {
         )
         .join('')
     : `<div class="empty">${ICON.empty}<div>مفيش تذاكر مفتوحة.<br>«مش قادر أوصل» من المندوب بيفتح تذكرة هنا تلقائيًا.</div></div>`;
+  // بند ١١٨: شكاوى المندوب/التاجر — لازم الدعم يرد في نافذة ٢٤ ساعة
+  const comps = S.data.openComplaints || [];
+  const compRows = comps.length
+    ? comps
+        .map((c) => {
+          const hrs = Math.floor((c.age_minutes || 0) / 60);
+          const mins = (c.age_minutes || 0) % 60;
+          const age = hrs > 0 ? `${ar(hrs)} س ${ar(mins)} د` : `${ar(mins)} د`;
+          return `<div class="card" data-complaint="${c.id}">
+        <div class="card-head"><b style="font-size:12px">شكوى #${ar(c.id)} · ${c.order_number}</b>
+          <span class="chip ${c.late ? 'red' : 'warn'}">${c.late ? 'فاتت الـ٢٤ ساعة' : 'فاضل ' + (hrs >= 0 ? ar(Math.max(0, 24 - hrs)) + ' س' : '')}</span></div>
+        <div class="kv"><span>مقدّمها</span><b>${c.role === 'courier' ? 'المندوب' : 'التاجر'}</b></div>
+        <div class="kv"><span>من</span><b>${age}</b></div>
+        <div class="kv"><span>الشكوى</span><b style="max-width:190px;text-align:left">${escText(c.body)}</b></div>
+        <div class="field" style="margin-top:8px">
+          <label>رد الدعم <span class="req">*</span></label>
+          <textarea class="cnote" id="cnote-${c.id}" maxlength="300" placeholder="اتكلمت مع الطرفين و…"></textarea>
+        </div>
+        <button class="btn small" style="width:100%;margin-top:6px" data-chandle="${c.id}">تم الرد — اقفل الشكوى</button>
+      </div>`;
+        })
+        .join('')
+    : '<div class="empty">مفيش شكاوى مفتوحة.</div>';
   root.innerHTML = adminShell(
     `<h2 class="page-title">التذاكر</h2>
      <p class="page-sub">مفيش خطوة رد من التاجر — الدعم بيحسم بمكالمة للطرفين (قرار ٥٨/٥٩).</p>
-     ${rows}`,
+     ${rows}
+     <h2 class="page-title" style="margin-top:14px">الشكاوى</h2>
+     <p class="page-sub">شكاوى المندوب أو التاجر — الرد مطلوب في ٢٤ ساعة (بند ١١٨).</p>
+     ${compRows}`,
     tabs
   );
   bindSupportTabs(root);
+  root.querySelectorAll('[data-chandle]').forEach((n) =>
+    n.addEventListener('click', async () => {
+      const id = n.dataset.chandle;
+      const note = (root.querySelector('#cnote-' + id) || {}).value || '';
+      if (!note.trim()) return toast('اكتب رد الدعم الأول', true);
+      try {
+        await api(`/api/support/complaints/${id}/handle`, { note });
+        await refresh();
+        renderSupport();
+        toast('الشكوى اتقفلت والرد اتبعت لصاحبها');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    })
+  );
   root.querySelectorAll('[data-tdecide]').forEach((n) =>
     n.addEventListener('click', async () => {
       const id = n.dataset.tid;

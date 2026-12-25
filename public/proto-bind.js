@@ -1623,6 +1623,31 @@
           .catch(function (e) { if (typeof toast === 'function') toast(e.message, true); });
       });
     }
+    // بند ١١٨: مكان للشكوى — مندوب الأوردر اللي رجع أو اتلغى بسبب مش منه
+    if (['returned', 'cancelled'].indexOf(o.status) >= 0 && !root.querySelector('[data-tw-complaint]')) {
+      var cw = document.createElement('div');
+      cw.className = 'card';
+      cw.setAttribute('data-tw-complaint', '1');
+      cw.innerHTML = '<div class="card-head"><span class="card-title">شكوى</span><span class="chip gray">رد الدعم في ٢٤ ساعة</span></div>' +
+        '<div class="hint" style="margin-bottom:6px">لو الأوردر رجع أو اتلغى بسبب مش منك، سجّل شكوى والدعم يرد عليك في ٢٤ ساعة.</div>' +
+        '<textarea data-tw-cbody="1" maxlength="600" placeholder="اكتب اللي حصل…" style="width:100%;min-height:64px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit"></textarea>' +
+        '<button class="btn small" type="button" style="width:100%;margin-top:6px" data-tw-cgo="1">ابعت الشكوى</button>';
+      root.appendChild(cw);
+      var cgo = cw.querySelector('[data-tw-cgo]');
+      if (cgo) cgo.addEventListener('click', function () {
+        var ta = cw.querySelector('[data-tw-cbody]');
+        var txt = ta ? String(ta.value || '').trim() : '';
+        if (txt.length < 10) { if (typeof toast === 'function') toast('اكتب الشكوى بالتفصيل — ١٠ حروف على الأقل', true); return; }
+        cgo.disabled = true;
+        fetch('/api/orders/' + o.id + '/complaint', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: txt }) })
+          .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'fail'); return j; }); })
+          .then(function () {
+            if (typeof toast === 'function') toast('الشكوى اتسجلت — الدعم بيرد في ٢٤ ساعة');
+            if (typeof refresh === 'function') refresh().then(function () { if (typeof renderCourier === 'function') renderCourier(); });
+          })
+          .catch(function (e) { cgo.disabled = false; if (typeof toast === 'function') toast(e.message, true); });
+      });
+    }
   };
 
   /* ---------- 42: كود الاستلام / QR ---------- */

@@ -416,6 +416,27 @@ function ensureStuckColumn() {
 }
 ensureStuckColumn();
 
+// بند ١١٨: مكان للشكوى — المندوب أو التاجر بيسجّل شكوى على أوردر، والأدمن بيشوفها
+// في نافذة ٢٤ ساعة (عدّاد من وقت التسجيل).
+function ensureComplaintsTable() {
+  db.prepare(
+    `CREATE TABLE IF NOT EXISTS complaints (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       order_id INTEGER NOT NULL,
+       user_id INTEGER,
+       role TEXT,
+       body TEXT NOT NULL,
+       at TEXT NOT NULL,
+       status TEXT NOT NULL DEFAULT 'open',
+       handled_by INTEGER,
+       handled_at TEXT,
+       note TEXT
+     )`
+  ).run();
+}
+ensureComplaintsTable();
+const COMPLAINT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 function markStuckOrders() {
   const rows = db
     .prepare(
@@ -811,6 +832,18 @@ function bootstrap(user, courierPos) {
   const openDisputes = db
     .prepare(`SELECT d.*, o.number FROM disputes d JOIN orders o ON o.id = d.order_id WHERE d.status = 'open' ORDER BY d.id DESC`)
     .all();
+  // بند ١١٨: الشكاوى المفتوحة وعدّاد الـ٢٤ ساعة
+  const openComplaints = db
+    .prepare(
+      `SELECT c.*, o.number AS order_number, o.status AS order_status
+         FROM complaints c JOIN orders o ON o.id = c.order_id
+        WHERE c.status = 'open' ORDER BY c.at ASC`
+    )
+    .all()
+    .map((c) => {
+      const age = Date.now() - new Date(c.at).getTime();
+      return { ...c, age_minutes: Math.floor(age / 60000), late: age > COMPLAINT_WINDOW_MS };
+    });
   const myOffers = db
     .prepare(
       `SELECT f.*, o.number AS order_number, o.status AS order_status, o.pickup_name, o.drop_address,
@@ -884,6 +917,7 @@ function bootstrap(user, courierPos) {
     reviewQueue,
     pendingReturns,
     openDisputes,
+    openComplaints,
     liveOrders,
     adminOverview,
     myOffers,
@@ -1578,6 +1612,54 @@ async function handleApi(req, res, url) {
     db.prepare(`UPDATE orders SET admin_evidence = ? WHERE id = ?`).run(JSON.stringify(list), oid);
     logEvent(oid, 'evidence', 'support', 'الدعم رفع دليل على الأوردر');
     return sendJson(res, 201, { ok: true, count: list.length });
+  }
+
+  // بند ١١٨: مكان للشكوى — المندوب أو التاجر يسجّل شكوى على الأوردر، والأدمن يشوفها في نافذة ٢٤ ساعة
+  if (req.method === 'POST' && /^\/api\/orders\/\d+\/complaint$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me) return sendJson(res, 401, { error: 'لازم تسجيل دخول' });
+    const oid = Number(url.pathname.split('/')[3]);
+    const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(oid);
+    if (!order) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const body = String(b.body || '').trim();
+    if (body.length < 10) return sendJson(res, 400, { error: 'اكتب الشكوى بالتفصيل — ١٠ حروف على الأقل' });
+    if (body.length > 600) return sendJson(res, 400, { error: 'الحد الأقصى ٦٠٠ حرف' });
+    const courier = me.role === 'courier' ? auth.courierOf(me.id) : null;
+    const isCourier = !!(courier && order.courier_id && courier.id === order.courier_id);
+    const isMerchant = me.role === 'merchant' && notifications.merchantUserId(order) === me.id;
+    if (!isCourier && !isMerchant) return sendJson(res, 403, { error: 'الشكوى من صاحب الأوردر بس' });
+    const open = db
+      .prepare(`SELECT id FROM complaints WHERE order_id = ? AND user_id = ? AND status = 'open'`)
+      .get(oid, me.id);
+    if (open) return sendJson(res, 409, { error: 'فيه شكوى مفتوحة ليك على الأوردر ده — استنى رد الدعم' });
+    const at = nowIso();
+    const info = db
+      .prepare(`INSERT INTO complaints (order_id, user_id, role, body, at, status) VALUES (?, ?, ?, ?, ?, 'open')`)
+      .run(oid, me.id, me.role, body, at);
+    logEvent(oid, 'complaint', me.role, `${me.role === 'courier' ? 'المندوب' : 'التاجر'} سجّل شكوى: ${body}`);
+    notifyAdmins(oid, 'complaint', 'شكوى جديدة', `الأوردر ${order.number}: ${body.slice(0, 120)} — النافذة ٢٤ ساعة`);
+    return sendJson(res, 201, { ok: true, id: info.lastInsertRowid, at });
+  }
+
+  // الدعم يقفل الشكوى بملاحظة
+  if (req.method === 'POST' && /^\/api\/support\/complaints\/\d+\/handle$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me || (me.role !== 'support' && me.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+    const cid = Number(url.pathname.split('/')[4]);
+    const c = db.prepare(`SELECT * FROM complaints WHERE id = ?`).get(cid);
+    if (!c) return sendJson(res, 404, { error: 'الشكوى مش موجودة' });
+    if (c.status !== 'open') return sendJson(res, 409, { error: 'الشكوى اتقفلت خلاص' });
+    const note = String(b.note || '').trim();
+    if (!note) return sendJson(res, 400, { error: 'اكتب ملاحظة الرد — إجبارية' });
+    db.prepare(`UPDATE complaints SET status = 'handled', handled_by = ?, handled_at = ?, note = ? WHERE id = ?`).run(
+      me.id,
+      nowIso(),
+      note,
+      cid
+    );
+    logEvent(c.order_id, 'complaint', 'support', `الدعم رد على الشكوى: ${note}`);
+    notifications.notify(c.user_id, c.order_id, 'news', 'الدعم رد على شكوتك', note);
+    return sendJson(res, 200, { ok: true });
   }
 
   // حذف دليل غلط أو تجريبي من توثيق الدعم — الدعم والمدير بس
