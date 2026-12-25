@@ -764,7 +764,7 @@ function merchantList() {
   <div class="create-order" data-create="1"><span class="plus">+</span>إنشاء أوردر</div>
 </div>
 <p class="subtitle">إدارة كل طلباتك وعروض المناديب وحالة التسليم</p>
-${S.me && S.me.penalty && S.me.penalty.type ? `<div class="account-hold">
+${(S.data && S.data.penalty && S.data.penalty.penalty_type) || (S.me && S.me.penalty && (S.me.penalty.penalty_type || S.me.penalty.type)) ? `<div class="account-hold">
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#8A5A00" stroke-width="2" stroke-linecap="round"><path d="M12 3 2.6 20h18.8z"/><path d="M12 9.5v4.5M12 17h.01"/></svg>
   <span>حسابك موقوف — الأوردرات المنشورة لسه ظاهرة للمناديب</span>
 </div>` : ''}
