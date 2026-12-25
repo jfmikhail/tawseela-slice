@@ -332,6 +332,22 @@ function shipmentLabel(o) {
 
 function isDeposit(ps) { return ps === 'deposit' || ps === 'partial'; }
 
+// قرار ٦٧: الأوردر مفتوح للعروض أسبوع من وقت النشر. الحساب في مكان واحد
+// عشان كارت الأوردر وشاشة الأوردر ما يختلفوش أبدًا
+const OFFER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+function offerWindowEnd(o) {
+  return o && o.created_at ? new Date(new Date(o.created_at).getTime() + OFFER_WINDOW_MS) : null;
+}
+function offerWindowLabel(o) {
+  const end = offerWindowEnd(o);
+  if (!end) return '';
+  const left = end.getTime() - Date.now();
+  if (left <= 0) return 'نافذة العروض قفلت';
+  const hrs = Math.floor(left / 3600000);
+  if (hrs >= 24) return `باقي ${ar(Math.floor(hrs / 24))} يوم على نافذة العروض`;
+  return `باقي ${ar(Math.max(1, hrs))} ساعة على نافذة العروض`;
+}
+
 function paymentLabel(o) {
   if (o.payment_status === 'paid') return 'مدفوع بالكامل مقدمًا';
   if (isDeposit(o.payment_status)) return `عربون مدفوع — باقي ${money(o.cod_amount)}`;
