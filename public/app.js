@@ -5787,7 +5787,8 @@ function renderSupportOrder(root, tabs) {
             ev
               .map(
                 (x, i) =>
-                  `<div class="kv"><span>${ar(i + 1)} · ${timeOf(x.at)}</span><b style="max-width:190px;text-align:left">${escText(x.note || 'بدون وصف')}</b></div>` +
+                  `<div class="kv"><span>${ar(i + 1)} · ${timeOf(x.at)}</span><b style="max-width:150px;text-align:left">${escText(x.note || 'بدون وصف')}</b></div>` +
+                  `<button class="btn ghost small" style="width:100%;margin:2px 0 4px" data-del-ev="${i}">حذف الدليل</button>` +
                   `<img src="${x.path}" style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin:4px 0 6px;cursor:zoom-in" data-zoom="${x.path}" />`
               )
               .join('') +
@@ -5798,6 +5799,18 @@ function renderSupportOrder(root, tabs) {
       if (cnt) cnt.textContent = `${ar(locs.length)} نقطة · ${ar(ev.length)} توثيق`;
       box.innerHTML = bits.join('');
       bindPhotoZoom();
+      box.querySelectorAll('[data-del-ev]').forEach((n) =>
+        n.addEventListener('click', async () => {
+          if (!confirm('حذف الدليل ده من توثيق الأوردر؟')) return;
+          try {
+            await api(`/api/support/orders/${o.id}/evidence/${n.dataset.delEv}`, { method: 'DELETE' });
+            toast('الدليل اتحذف');
+            renderSupport();
+          } catch (e) {
+            toast(e.message, true);
+          }
+        })
+      );
     } catch (e) {
       box.innerHTML = '<span class="hint">مش قادرين نجيب الأدلة دلوقتي.</span>';
     }

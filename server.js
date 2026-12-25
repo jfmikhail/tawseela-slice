@@ -1580,6 +1580,23 @@ async function handleApi(req, res, url) {
     return sendJson(res, 201, { ok: true, count: list.length });
   }
 
+  // حذف دليل غلط أو تجريبي من توثيق الدعم — الدعم والمدير بس
+  if (req.method === 'DELETE' && /^\/api\/support\/orders\/\d+\/evidence\/\d+$/.test(url.pathname)) {
+    const me = auth.currentUser(req);
+    if (!me || (me.role !== 'support' && me.role !== 'manager')) return sendJson(res, 403, { error: 'الدعم بس' });
+    const parts = url.pathname.split('/');
+    const oid = Number(parts[4]);
+    const idx = Number(parts[6]);
+    const o = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(oid);
+    if (!o) return sendJson(res, 404, { error: 'الأوردر مش موجود' });
+    const list = o.admin_evidence ? JSON.parse(o.admin_evidence) : [];
+    if (!Number.isInteger(idx) || idx < 0 || idx >= list.length) return sendJson(res, 404, { error: 'الدليل مش موجود' });
+    const removed = list.splice(idx, 1)[0];
+    db.prepare(`UPDATE orders SET admin_evidence = ? WHERE id = ?`).run(JSON.stringify(list), oid);
+    logEvent(oid, 'evidence', 'support', `الدعم حذف دليل — ${removed.note || 'بدون وصف'}`);
+    return sendJson(res, 200, { ok: true, count: list.length });
+  }
+
   // ---------------------------------------------------------------- A9 السجل المالي + A10 ملف المندوب
   if (req.method === 'GET' && url.pathname === '/api/support/finance') {
     const scope = String(url.searchParams.get('scope') || 'all');
