@@ -766,7 +766,7 @@ function merchantList() {
 <p class="subtitle">إدارة كل طلباتك وعروض المناديب وحالة التسليم</p>
 ${S.me && S.me.penalty && S.me.penalty.type ? `<div class="account-hold">
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#8A5A00" stroke-width="2" stroke-linecap="round"><path d="M12 3 2.6 20h18.8z"/><path d="M12 9.5v4.5M12 17h.01"/></svg>
-  <span>حسابك موقوف: الأوردر مش ظاهر للمناديب</span>
+  <span>حسابك موقوف — الأوردرات المنشورة لسه ظاهرة للمناديب</span>
 </div>` : ''}
 <div class="tabs" style="display:flex;flex-wrap:nowrap;gap:6px">
   <div class="tab ${tab === 'active' ? 'active' : ''}" style="flex:1 1 0;font-size:12.5px;padding:9px 4px;white-space:nowrap" data-mtab="active">شغالة (<bdi><span dir="ltr">${ar(nActive)}</span></bdi>)</div>
