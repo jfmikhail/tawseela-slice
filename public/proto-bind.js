@@ -1510,6 +1510,7 @@
   function paintMerchantRatings(root) {
     var prof = (S.data && S.data.profiles && S.data.profiles.merchant) || null;
     var rows = qa(root, '.rating-row');
+    if (!rows.length) rows = qa(document, '.rating-row');
     if (!rows.length) return;
     function paint(row, cell) {
       if (!row) return;
