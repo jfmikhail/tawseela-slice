@@ -141,6 +141,19 @@
     if (mapBtn && o.pickup_lat != null && o.drop_lat != null) {
       mapBtn.setAttribute('data-maps', o.pickup_lat + ',' + o.pickup_lng + ';' + o.drop_lat + ',' + o.drop_lng);
     }
+
+    // بند ١٤٢: التاجر يقيّم المندوب بعد إغلاق الأوردر — الشاشة ٢٦ proto-bound،
+    // فكارت التقييم اللي في merchantDetail() مش بيوصل، وبيتضاف هنا
+    if (o.status === 'completed' && !root.querySelector('[data-tw-rating]') && typeof ratingCard === 'function') {
+      var rh = ratingCard(o.rating_state, 'merchant');
+      if (rh) {
+        var rw = document.createElement('div');
+        rw.setAttribute('data-tw-rating', '1');
+        rw.innerHTML = rh;
+        root.appendChild(rw);
+        if (typeof bindShared === 'function') bindShared(rw, 'merchant');
+      }
+    }
   };
 
 
