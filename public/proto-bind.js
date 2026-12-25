@@ -1534,8 +1534,18 @@
           set(mRate, 'bdi', '<bdi><span dir="ltr">' + String(mAvg) + ' ★</span></bdi>');
         }
       }
-      // بند ١٤: بادج «موثّق» حسب توثيق التاجر الحقيقي
+      // بند ١٤: بادج «موثّق» حسب توثيق التاجر الحقيقي — والكارت في البروتوتايب مفيهوش عنصر للبادج،
+      // فبنعمله هنا جنب اسم التاجر بدل ما الكود يدوّر على عنصر مش موجود
       var ver = q(n, '.verified-badge') || q(n, '.merchant-verified');
+      if (!ver && o.merchant_verified) {
+        var nameEl = q(n, '.merchant-name');
+        ver = document.createElement('span');
+        ver.className = 'verified-badge';
+        ver.textContent = 'موثّق';
+        ver.style.cssText = 'display:inline-block;margin-inline-start:6px;padding:1px 7px;border-radius:999px;background:#E8F5E9;color:#1B7F3B;font-size:10px;font-weight:700';
+        if (nameEl && nameEl.parentNode) nameEl.parentNode.insertBefore(ver, nameEl.nextSibling);
+        else return;
+      }
       if (ver) {
         if (o.merchant_verified === false) ver.style.setProperty('display', 'none', 'important');
         else ver.style.removeProperty('display');
