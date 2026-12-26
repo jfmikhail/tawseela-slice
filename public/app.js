@@ -497,13 +497,41 @@ function renderMerchant() {
   else stopDetailPoll();
 }
 
+// خريطة الرجوع: سهم الهيدر كان ميت في كل الشاشات (data-nav-back من غير أي هاندلر).
+// الرجوع بيروح خطوة واحدة لورا في نفس المسار، والجذر مابيعرضش سهم أصلاً.
+const TW_BACK = {
+  merchant: { addr: 'create', review: 'addr', detail: 'list', offers: 'detail', codes: 'detail', addAddress: 'account', addCustomer: 'customers', customer: 'customers', customers: 'account', wallet: 'account' },
+  courier: { detail: 'available', offer: 'detail', negotiation: 'detail', accepted: 'mine', trip: 'mine', pickup: 'trip', deliverAddr: 'trip', codes: 'detail', return: 'trip', wallet: 'available', account: 'available', notifications: 'available' },
+  support: {},
+};
+function twBackTarget() {
+  const role = (typeof S !== 'undefined' && S.role) || 'merchant';
+  const view = role === 'merchant' ? S.merchant && S.merchant.view : role === 'courier' ? S.courier && S.courier.view : null;
+  const map = TW_BACK[role] || {};
+  return view && map[view] ? map[view] : null;
+}
+function twGoBack() {
+  const role = (typeof S !== 'undefined' && S.role) || 'merchant';
+  const target = twBackTarget();
+  if (!target) return false;
+  if (role === 'merchant') { S.merchant.view = target; renderMerchant(); return true; }
+  if (role === 'courier') { S.courier.view = target; renderCourier(); return true; }
+  return false;
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target && ev.target.closest && ev.target.closest('.header-back, [data-nav-back], [data-back-m]');
+  if (!b) return;
+  ev.preventDefault();
+  twGoBack();
+});
+
 function shell(inner, activeTab, sid) {
   sid = sid || S._sid || '22';
   return `<div class="tw-s${sid || '22'}" data-proto="${sid || '22'}"><div class="phone"><div class="screen">
     <div class="statusbar"><span class="time"><bdi><span dir="ltr">٩:٤١</span></bdi></span><span class="island"></span><div class="system-icons"><i class="signal"></i><i class="wifi"></i><i class="battery"></i></div></div>
     <div class="page-content">
       <header class="app-header">
-        <div class="header-back" data-nav-back="1"><span class="back-arrow"></span></div>
+        ${twBackTarget() ? '<div class="header-back" data-nav-back="1"><span class="back-arrow"></span></div>' : ''}
         <div class="brand"><span class="logo-mark"><span class="logo-lines"></span></span><span class="brand-name">توصيلة</span></div>
         <div class="language-switch"><span class="language-active">عربي</span><span class="language-inactive"><bdi><span dir="ltr">EN</span></bdi></span></div>
         <button class="bell-btn" type="button" id="bell" aria-label="مركز الإشعارات"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>${S.notif && S.notif.bell ? `<span class="bell-count">${ar(S.notif.bell)}</span>` : ''}</button>
@@ -5029,6 +5057,14 @@ async function loadDocs() {
 }
 
 function bindSupportTabs(root) {
+  // كروت «الطلبات الحية» عندها data-open بس مفيش هاندلر على شاشة الدعم،
+  // فالدعم ما كانش يقدر يفتح أي أوردر منها.
+  root.querySelectorAll('[data-open]').forEach((n) =>
+    n.addEventListener('click', () => {
+      supportOrder = Number(n.dataset.open);
+      renderSupport();
+    })
+  );
   root.querySelectorAll('[data-stab]').forEach((n) =>
     n.addEventListener('click', () => {
       supportTab = n.dataset.stab;
