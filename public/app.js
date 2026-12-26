@@ -162,7 +162,16 @@ function fixCourierCards() {
       var card = pair[1];
       var o = pair[0];
       var fromYou = o.courier_distance_km != null ? o.courier_distance_km : o.distance_from_you_km;
-      if (fromYou == null) return;
+      if (fromYou == null) {
+        // بند ٢٥٣: من غير موقع مفيش «مسافة منك» — منسيبش مسافة المسار مكانها
+        card.querySelectorAll('.meta-item').forEach(function (m) {
+          if (!/كم/.test(m.textContent || '')) return;
+          var n = m.querySelector('.num');
+          if (n) n.textContent = '—';
+          m.setAttribute('title', 'فعّل الموقع عشان تشوف المسافة منك لنقطة الاستلام');
+        });
+        return;
+      }
       var meta = card.querySelectorAll('.meta-item .num');
       if (meta[0]) {
         meta[0].innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi>';
