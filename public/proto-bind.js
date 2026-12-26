@@ -252,11 +252,12 @@
   function twMountArt(root, id, o) {
     var art = q(root, '.map-art');
     if (!art || q(root, '#' + id) || typeof twRealMap !== 'function') return;
-    art.innerHTML = '';
     var el = document.createElement('div');
     el.id = id;
     el.style.cssText = 'height:133px;width:100%;border-radius:12px;overflow:hidden;background:#F2EEDC';
-    art.appendChild(el);
+    // بنستبدل العنصر نفسه مش محتواه: فن البروتوتايب مرسوم بـ :before/:after على .map-art،
+    // فتفريغ المحتوى كان بيسيب البلوكات الملونة جنب الخريطة.
+    if (art.parentNode) art.parentNode.replaceChild(el, art); else return;
     var mount = function () {
       twRealMap(el, {
         pickup: o && o.pickup_lat != null ? { lat: o.pickup_lat, lng: o.pickup_lng } : null,
@@ -904,11 +905,10 @@
     // بنقطتين الأوردر نفسه، ومن غير أي خط لو مفيش نقطتين.
     var art = q(root, '.map-art');
     if (art && !q(root, '#twReviewMap')) {
-      art.innerHTML = '';
       var md = document.createElement('div');
       md.id = 'twReviewMap';
       md.style.cssText = 'height:133px;width:100%;border-radius:12px;overflow:hidden;background:#F2EEDC';
-      art.appendChild(md);
+      if (art.parentNode) art.parentNode.replaceChild(md, art);
       var mount = function () { if (typeof twRealMap === 'function') twRealMap(md, { pickup: d.pickup, drop: d.drop }); };
       if (window.requestAnimationFrame) window.requestAnimationFrame(mount); else setTimeout(mount, 60);
     }
