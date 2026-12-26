@@ -1166,7 +1166,7 @@
     // زرار المايك في البروتوتايب بيتحوّل هنا لزرار إرسال، فسطر «الحد الأقصى ٦٠ ثانية»
     // بيبقى وعد بحاجة الشاشة مش بتعملها. بيتشال لحد ما التفاوض يسجّل صوت فعلاً.
     var md = q(root, '.max-duration');
-    if (md && q(root, '.mic-button.send-button')) md.style.display = 'none';
+    if (md) md.style.display = 'none';
     var comp = q(root, '.composer');
     if (comp && !q(comp, '#chatSend')) {
       // البروتوتايب فيه مايك بس (تسجيل صوتي مش مبني). لازم زرار إرسال للنص،
