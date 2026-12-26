@@ -731,9 +731,17 @@
         '<input type="hidden" id="paLat" /><input type="hidden" id="paLng" />' +
         '<div class="hint" style="margin-top:6px" id="paCoords">لسه مفيش موقع — اضغط على الخريطة أو الصق رابط الخرائط</div>' +
         '<button class="btn ghost small" style="width:100%;margin-top:6px" type="button" id="paGeocode">ظبّط الموقع من الرابط</button>';
-      var anchor = save || q(root, '.notes-box') || root.lastElementChild;
-      if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(mapCard, anchor);
-      else root.appendChild(mapCard);
+      // البروتوتايب بيرسم بلوك خريطة ثابت (.map-card) تحت صف لصق الرابط، والمستند عنده بلوك
+      // خريطة واحد بس: بنحط الخريطة التفاعلية مكان البلوك الثابت ونشيله، فمافيش خريطتين.
+      var protoMapCard = q(root, '.map-card');
+      if (protoMapCard && protoMapCard.parentNode) {
+        protoMapCard.parentNode.insertBefore(mapCard, protoMapCard);
+        protoMapCard.remove();
+      } else {
+        var anchor = save || q(root, '.notes-box') || root.lastElementChild;
+        if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(mapCard, anchor);
+        else root.appendChild(mapCard);
+      }
       var mapEl = q(root, '#paMap');
       var start = { lat: 30.0444, lng: 31.2357 };
       var coordText = q(root, '#paCoords');
