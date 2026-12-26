@@ -42,9 +42,15 @@
     return { id: f.order_id, number: f.order_number, pickup_name: f.pickup_name, drop_address: f.drop_address, suggested_price: f.suggested_price, agreed_price: f.agreed_price, status: f.order_status };
   }
   function cOffers() { return (S.courier && S.courier.offers) || []; }
-  function mySideOffers() { return cOffers().filter(function (f) { return f.side === 'courier'; }); }
+  function myCourierId() { return (S.me && S.me.id != null) ? Number(S.me.id) : null; }
+  function isMyOffer(f) {
+    if (!f || f.side !== 'courier') return false;
+    var me = myCourierId();
+    return me == null || f.courier_id == null || Number(f.courier_id) === me;
+  }
+  function mySideOffers() { return cOffers().filter(isMyOffer); }
   function theirPending() { return cOffers().filter(function (f) { return f.side === 'merchant' && f.status === 'pending'; })[0] || null; }
-  function myPending() { return cOffers().filter(function (f) { return f.side === 'courier' && f.status === 'pending'; })[0] || null; }
+  function myPending() { return cOffers().filter(function (f) { return isMyOffer(f) && f.status === 'pending'; })[0] || null; }
   function leftText(iso) {
     var ms = new Date(iso).getTime() - Date.now();
     if (!(ms > 0)) return 'انتهى وقت الرد';
@@ -1646,7 +1652,8 @@
     if (!o) return;
     set(root, '.subtitle', (o.shipment_type || '—') + ' · ' + statusLabel(o.status));
     set(root, '.merchant-name', o.pickup_name || 'التاجر');
-    set(root, '.merchant-rating bdi', '<bdi><span dir="ltr">' + (o.merchant_rating ? ar(o.merchant_rating) : '—') + '</span></bdi>');
+    var mrAvg = o.merchant_rating && typeof o.merchant_rating === 'object' ? o.merchant_rating.avg : o.merchant_rating;
+    set(root, '.merchant-rating bdi', '<bdi><span dir="ltr">' + (mrAvg ? ar(Math.round(Number(mrAvg) * 10) / 10) : '—') + '</span></bdi>');
     qa(root, '.data-row').forEach(function (row) {
       var label = ((q(row, '.data-label') || {}).textContent || '').trim();
       var val = q(row, '.data-value');
@@ -1763,6 +1770,8 @@
       qa(thread, '.message').forEach(function (n) { n.remove(); });
       var items = [];
       cOffers().forEach(function (f) {
+        // عرض مندوب تاني على نفس الأوردر مكانه مش هنا، وكان بيطلع في التفاوض مكتوب «عرضك»
+        if (f.side === 'courier' && !isMyOffer(f)) return;
         items.push({ t: new Date(f.created_at).getTime(), side: f.side, price: f.price, eta: f.eta_min });
       });
       ((S.chat && S.chat.items) || []).forEach(function (m) {
