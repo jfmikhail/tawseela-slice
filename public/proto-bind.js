@@ -864,6 +864,58 @@
         if (typeof renderMerchant === 'function') renderMerchant();
       };
     });
+    // اختيار العميل على خطوة العناوين: البحث كان صندوق بروتوتايب ميت، و«سجل العملاء»
+    // ما بيفتحش حاجة، والقوايم كانت ٣ عملاء بس. دلوقتي البحث بيشتغل والقايمة الكاملة بتظهر.
+    try { (function customerPicker() {
+      var sbox = q(root, '.search-box');
+      var list = (S.data && S.data.customers) || [];
+      if (!sbox || !list.length) return;
+      sbox.innerHTML = '<svg><use href="#search"></use></svg><input class="pb-search" id="addrCustSearch" placeholder="بحث بالاسم أو رقم الموبايل" />';
+      var inp = q(root, '#addrCustSearch');
+      var box = root.querySelector('#addrCustList');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'addrCustList';
+        box.style.cssText = 'display:none;margin-top:8px;max-height:260px;overflow:auto';
+        sbox.parentNode.insertBefore(box, sbox.nextSibling);
+      }
+      var choose = function (id) {
+        var c = list.filter(function (x) { return String(x.id) === String(id); })[0];
+        if (!c) return;
+        d.customer = c;
+        d.drop = {
+          name: c.name, phone: c.phone, address: c.address_text || c.address,
+          building: c.building || '', landmark: c.landmark || '', note: c.note || '',
+          lat: c.lat != null ? Number(c.lat) : null, lng: c.lng != null ? Number(c.lng) : null,
+        };
+        if (typeof renderMerchant === 'function') renderMerchant();
+      };
+      var draw = function (term) {
+        var t = String(term || '').trim();
+        var hits = list.filter(function (c) {
+          return !t || (c.name || '').indexOf(t) >= 0 || (c.phone || '').indexOf(t) >= 0;
+        });
+        box.innerHTML = hits.length
+          ? hits.map(function (c) {
+              return '<button type="button" data-pick-cust="' + c.id + '" style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid #e6dcc8;border-radius:12px;padding:10px 12px;margin-bottom:6px;font-family:inherit;font-size:13px;color:#16233c">' +
+                '<b style="font-weight:800">' + esc(c.name || '—') + '</b>' +
+                '<span style="color:#8a8578;font-size:12px" dir="ltr">' + esc(c.phone || '') + '</span></button>';
+            }).join('')
+          : '<div class="hint">مفيش عميل بالاسم أو الرقم ده</div>';
+        box.style.display = 'block';
+        qa(box, '[data-pick-cust]').forEach(function (b) {
+          b.addEventListener('click', function () { choose(b.getAttribute('data-pick-cust')); });
+        });
+      };
+      if (inp) {
+        inp.addEventListener('input', function () { draw(inp.value); });
+        inp.addEventListener('focus', function () { draw(inp.value); });
+      }
+      qa(root, '.route-tab, button').forEach(function (b) {
+        if (!/سجل العملاء/.test(b.textContent || '')) return;
+        b.addEventListener('click', function () { draw(''); if (inp) inp.focus(); });
+      });
+    })(); } catch (e) { if (window.twReport) window.twReport('customerPicker', e); }
     // مفيش عميل مختار = «—» مش بيانات أول عميل في القايمة: الكارت كان بيعرض اسم
     // سارة ورقمها كأنهم مختارين قبل ما التاجر يختار أي حد.
     if (infos[1]) fillInfo(infos[1], d.drop && d.drop.name, d.drop && d.drop.phone, d.drop && d.drop.address);
