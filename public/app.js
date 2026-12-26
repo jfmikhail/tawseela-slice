@@ -1532,7 +1532,7 @@ function twAddressMap(root, prefix) {
   // الشاشة نفسها بتحط كارت خريطة من الـ binder (#paMapCard)، والنداء التاني كان بيضيف
   // كارت تاني تحت زرار الحفظ وبيطلع برة فريم الموبايل — فبنقف عند أول كارت خريطة موجود.
   if (root.querySelector('#' + prefix + 'MapCard')) return;
-  if (root.querySelector('[id$="MapCard"]')) return;
+  if (document.querySelector('[id$="MapCard"]')) return;
   var holder = root.querySelector('.body') || root;
   var card = document.createElement('div');
   card.className = 'card';
