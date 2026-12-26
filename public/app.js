@@ -3599,7 +3599,7 @@ function courierWallet() {
   if (!w) return shell(`<h1 class="page-title">محفظتي</h1><div class="card rows-card"><div class="data-row"><div class="row-main"><div class="row-title">مفيش محفظة لسه</div></div></div></div>`, 'account', '15');
   const cash = w.cash_collected;
   const txs = (w.txs || []).slice(0, 8).map((t) =>
-    wRow(t.direction === 'in' ? 'check' : 'clock', t.note || (t.type === 'topup' ? 'شحن رصيد' : t.type === 'withdraw' ? 'طلب سحب' : t.type), wTime(t.created_at || t.at), `<bdi dir="ltr">${t.direction === 'in' ? '+' : '−'}${arGroup(t.amount)}</bdi> جنيه`, t.direction === 'in' ? 'in' : 'out')
+    wRow(t.direction === 'in' ? 'check' : 'clock', t.note || (t.type === 'topup' ? 'شحن رصيد' : t.type === 'withdraw' ? 'طلب سحب' : t.type), wTime(t.created_at || t.at), `${t.direction === 'in' ? '+' : '−'}<bdi dir="ltr">${arGroup(t.amount)}</bdi> جنيه`, t.direction === 'in' ? 'in' : 'out')
   ).join('');
   const wds = (S.data.myWithdrawals || []).map((x) =>
     wRow(x.status === 'approved' ? 'check' : x.status === 'rejected' ? 'info' : 'clock', wMoney(x.amount), x.status === 'approved' ? 'اتوافق' : x.status === 'rejected' ? 'اترفض' : 'بانتظار الدعم', x.status === 'approved' ? 'تم' : '—', x.status === 'approved' ? 'in' : '')
