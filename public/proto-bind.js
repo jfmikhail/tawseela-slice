@@ -861,6 +861,19 @@
     });
     if (infos[1]) fillInfo(infos[1], (d.drop && d.drop.name) || (cust0 && cust0.name), (d.drop && d.drop.phone) || (cust0 && cust0.phone), (d.drop && d.drop.address) || (cust0 && cust0.address_text));
     else if (infos[0]) fillInfo(infos[0], (d.drop && d.drop.name) || (d.customer && d.customer.name), (d.drop && d.drop.phone) || (d.customer && d.customer.phone), (d.drop && d.drop.address));
+    // «تعديل» كان زرار ميت: الفورم مخفي ومفيش أي هاندلر بيفتحه، فعميل جديد على الخطوة دي
+    // ما كانش يتكتب له اسم ولا عنوان أصلاً.
+    qa(root, '.edit-btn').forEach(function (btn) {
+      var form = btn.parentNode ? btn.parentNode.querySelector('.info-edit') : null;
+      if (!form) return;
+      btn.addEventListener('click', function () {
+        var open = form.style.display !== 'none' && form.style.display !== '';
+        form.style.display = open ? 'none' : 'block';
+        btn.textContent = open ? 'تعديل' : 'إغلاق';
+        var first = form.querySelector('input');
+        if (!open && first) first.focus();
+      });
+    });
     var editInputs = qa(root, '.edit-form .field-input, .edit-form input');
     var mapIds = ['newName', 'newPhone', 'newAddr', 'newFloor', 'newLandmark', 'newNote'];
     editInputs.forEach(function (inp, i) { if (mapIds[i]) inp.id = mapIds[i]; });
