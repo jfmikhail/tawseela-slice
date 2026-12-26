@@ -1544,7 +1544,11 @@ function twAddressMap(root, prefix) {
     '<svg style="width:15px;height:15px;color:#b98b2a"><use href="#crosshair"></use></svg>موقعي الحالي</button></div>' +
     '<input type="hidden" id="' + prefix + 'Lat" /><input type="hidden" id="' + prefix + 'Lng" />' +
     '<div class="hint" style="margin-top:6px" id="' + prefix + 'Coords">لسه مفيش موقع — اضغط على الخريطة أو الصق رابط الخرائط</div>';
-  holder.appendChild(card);
+  // الكارت كان بيتحط آخر الشاشة بعد شريط التابات فجزءه السفلي كان بيطلع برة فريم الموبايل
+  // ويبان كأنه خريطة تانية — مكانه فوق زرار الحفظ جوه الفورم.
+  var anchor = root.querySelector('.save-button, .primary-button, [data-cust-save], [data-addr-save]');
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor);
+  else holder.appendChild(card);
   var mapEl = document.getElementById(prefix + 'Map');
   var coordText = document.getElementById(prefix + 'Coords');
   var set = function (lat, lng) {
