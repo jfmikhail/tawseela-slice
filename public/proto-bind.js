@@ -1103,10 +1103,17 @@
     var f = mine[0] || null;
     var lastOffer = offers().filter(function (x) { return x.status !== 'withdrawn'; })
       .sort(function (a, b) { return new Date(a.created_at) - new Date(b.created_at); }).pop() || null;
-    var cName = (f && f.courier_name) || o.courier_name || 'المندوب';
+    // هوية المندوب من الأوردر نفسه، مش من العرض المعلّق: المندوب بيفضل مندوب الأوردر
+    // سواء عرضه معلّق أو اترد عليه أو انتهى. order() بيرجّع حقول مختصرة، فبنقرا الأوردر الكامل.
+    var fullOrder = ((S.data && S.data.merchantOrders) || []).filter(function (x) { return x.id === o.id; })[0] || {};
+    var courierOffer = mine[0] || offers().filter(function (x) { return x.side === 'courier' && x.status !== 'withdrawn'; })
+      .sort(function (a, b) { return new Date(a.created_at) - new Date(b.created_at); }).pop() || null;
+    var cName = fullOrder.courier_name || (courierOffer && courierOffer.courier_name) || 'المندوب';
     set(root, '.title-area .avatar', initials(cName));
     set(root, '.title-area .courier-name', cName);
-    set(root, '.title-area .rating-line', ratingLine((f && f.courier_rating) || o.courier_rating, (f && f.courier_rating_count) || o.courier_rating_count));
+    var cRating = fullOrder.courier_rating != null ? fullOrder.courier_rating : (courierOffer && courierOffer.courier_rating);
+    var cCount = fullOrder.courier_rating_count != null ? fullOrder.courier_rating_count : (courierOffer && courierOffer.courier_rating_count);
+    set(root, '.title-area .rating-line', ratingLine(cRating, cCount));
     var ref = q(root, '.reference-line');
     if (ref) ref.innerHTML = '<bdi><span dir="ltr">#' + o.number + '</span></bdi><span class="reference-dot"></span><span>' + shortAddr(o.pickup_address) + ' ← ' + shortAddr(o.drop_address) + '</span>';
     set(root, '.state-label', mine.length ? 'مستني ردك' : 'بانتظار رد المندوب');
