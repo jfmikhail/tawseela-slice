@@ -173,8 +173,9 @@
       var c = tpl.cloneNode(true);
       set(c, '.avatar', initials(f.courier_name));
       set(c, '.courier-name', f.courier_name || 'مندوب');
-      set(c, '.rating-value', '<bdi><span dir="ltr">' + (f.courier_rating ? ar(f.courier_rating) : '—') + '</span></bdi>');
-      set(c, '.rating-count', '(<bdi><span dir="ltr">' + ar(f.courier_rating_count || f.courier_trips || 0) + '</span></bdi>)');
+      set(c, '.rating-value', starRow(f.courier_rating, f.courier_rating_count || f.courier_trips || 0));
+      set(c, '.rating-count', '');
+      dropProtoStar(q(c, '.rating-value'));
       set(c, '.price-value', '<bdi><span dir="ltr">' + ar(f.price) + '</span></bdi> جنيه');
       var meta = qa(c, '.offer-meta .meta-item span');
       if (meta[0]) meta[0].textContent = f.courier_vehicle || 'موتوسيكل';
@@ -219,7 +220,8 @@
     if (stats[1]) stats[1].innerHTML = '<bdi><span dir="ltr">' + ar(o.duration_min || 0) + '</span></bdi> دقيقة';
     set(root, '.courier-card .avatar', initials(o.courier_name));
     set(root, '.courier-card .courier-name', o.courier_name || '—');
-    set(root, '.courier-card .rating-line', '<bdi><span dir="ltr">' + (o.courier_rating ? ar(o.courier_rating) : '—') + '</span></bdi>');
+    set(root, '.courier-card .rating-line', starRow(o.courier_rating, o.courier_rating_count || 0));
+    dropProtoStar(q(root, '.courier-card .rating-line'));
     var info = qa(root, '.courier-card .info-row .info-value');
     if (info[0]) info[0].innerHTML = '<bdi><span dir="ltr">' + ar(o.courier_trips || 0) + '</span></bdi> رحلة';
     if (info[1]) info[1].textContent = o.courier_vehicle || 'موتوسيكل';
@@ -265,6 +267,21 @@
       });
     };
     if (window.requestAnimationFrame) window.requestAnimationFrame(mount); else setTimeout(mount, 60);
+  }
+
+  // تقييم بشكل النجوم الخمسة — ممنوع رقم جنب نجمة واحدة (نفس قاعدة شاشات التقييم)
+  function starRow(avg, count) {
+    var v = Number(avg) || 0;
+    if (!v) return '—';
+    var s = (typeof starsGlyphs === 'function') ? starsGlyphs(v) : '';
+    if (!s) return '—';
+    var n = Number(count) || 0;
+    return s + (n ? ' <span>(<bdi><span dir="ltr">' + ar(n) + '</span></bdi>)</span>' : '');
+  }
+  function dropProtoStar(el) {
+    if (!el || !el.parentNode) return;
+    var st = el.parentNode.querySelector('.star');
+    if (st) st.style.display = 'none';
   }
 
   B['27'] = function (root) {
@@ -1080,7 +1097,8 @@
     var cName = (f && f.courier_name) || o.courier_name || 'المندوب';
     set(root, '.title-area .avatar', initials(cName));
     set(root, '.title-area .courier-name', cName);
-    set(root, '.title-area .rating-line', '<bdi><span dir="ltr">' + ((f && f.courier_rating) ? ar(f.courier_rating) : '—') + '</span></bdi> <span>(<bdi><span dir="ltr">' + ar((f && f.courier_rating_count) || 0) + '</span></bdi>)</span>');
+    set(root, '.title-area .rating-line', starRow(f && f.courier_rating, (f && f.courier_rating_count) || 0));
+    dropProtoStar(q(root, '.title-area .rating-line'));
     var ref = q(root, '.reference-line');
     if (ref) ref.innerHTML = '<bdi><span dir="ltr">#' + o.number + '</span></bdi><span class="reference-dot"></span><span>' + shortAddr(o.pickup_address) + ' ← ' + shortAddr(o.drop_address) + '</span>';
     set(root, '.state-label', mine.length ? 'مستني ردك' : 'بانتظار رد المندوب');
