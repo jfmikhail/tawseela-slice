@@ -100,7 +100,15 @@
     var flags = (S.data && S.data.flags) || {};
     var open = !!flags.guarantee_enabled;
     var cost = d.declared_value ? insuranceCost(d.declared_value) : 0;
-    var fare = Number((d.discount ? d.discount.final_fare : d.price || 0) || 0);
+    // نفس مصدر السعر اللي شاشة المراجعة بتقرأ منه، عشان الصيغة ما تتحسبش على صفر
+    var fare = Number(
+      (d.discount && d.discount.final_fare) ||
+      (d.quote && d.quote.price) ||
+      d.suggested_price ||
+      d.estimated_price ||
+      d.price ||
+      0
+    );
     var card = document.createElement('div');
     card.className = 'card';
     card.id = 'twGuarCard';
@@ -109,10 +117,10 @@
       '<button class="chip-btn ' + (d.guarantee ? 'on' : '') + '" type="button" id="twGuarToggle">' +
       (open ? (d.guarantee ? 'مفعّل' : 'تفعيل') : 'مقفول من الإدارة') + '</button></div>' +
       '<div class="kv"><span>القيمة المعلنة</span><b>' + (d.declared_value ? '<bdi dir="ltr">' + money(d.declared_value) + '</bdi>' : 'مش محددة') + '</b></div>' +
-      '<div class="kv"><span>تكلفة الضمان</span><b>' + (d.guarantee && cost ? '<bdi dir="ltr">' + money(cost) + '</bdi>' : '—') + '</b></div>' +
+      '<div class="kv"><span>تكلفة الضمان</span><b>' + (cost ? '<bdi dir="ltr">' + money(cost) + '</bdi>' : 'مش محددة') + '</b></div>' +
       '<div class="kv"><span>لو الطرد رجع (مرتجع)</span><b>١٫٥ × الأجرة = <bdi dir="ltr">' + money(Math.round(fare * 1.5 * 100) / 100) + '</bdi></b></div>' +
       '<span class="hint">١٫٥٪ من القيمة المعلنة + ١ ج لكل ١٠٠٠ ج، بتتخصم من محفظتك وقت التفعيل، والمندوب بيحجز القيمة من رصيده لحد التسليم.</span>' +
-      (open ? '' : '<div class="notice" style="margin-top:8px">الضمان مقفول من الإدارة دلوقتي — المفتاح بيتفتح من إعدادات المنصة.</div>') +
+      (open ? '' : '<div class="notice" style="margin-top:8px">الضمان مش متاح دلوقتي: الأوردر ده مش هيتأمّن عليه، ومفيش رسوم ضمان بتتخصم منك. لما يتفتح من إعدادات المنصة هتقدر تفعّله قبل النشر.</div>') +
       (d.declared_value ? '' : '<div class="notice" style="margin-top:8px">حدد القيمة المعلنة الأول عشان تقدر تفعّل الضمان.</div>');
     var anchor = q(root, '#publish') || q(root, '.primary-button');
     if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor);
@@ -856,8 +864,16 @@
       else if (label.indexOf('الاستلام') >= 0) val.textContent = (d.pickup && d.pickup.address_text) || '—';
       else if (label.indexOf('التسليم') >= 0) val.textContent = (d.drop && d.drop.address) || '—';
     });
+    // سعر المراجعة وأرقامها كانت نسخة البروتوتايب الثابتة (٨ كم / ٢٢ دقيقة / ٦٥ جنيه)
+    // والكارت كان بيقرأ من حقل فاضي فيطلع ٠ — الاتنين بقوا من نفس عرض السعر اللي اتحسب
+    var qd = d.quote || {};
+    var priceVal = Number(qd.price || d.suggested_price || d.estimated_price || 0);
+    var statVals = qa(root, '.stat-value');
+    if (statVals[0]) statVals[0].innerHTML = '<bdi><span dir="ltr">' + ar(qd.distance_km || 0) + '</span></bdi> كم';
+    if (statVals[1]) statVals[1].innerHTML = '<bdi><span dir="ltr">' + ar(qd.duration_min || 0) + '</span></bdi> دقيقة';
+    if (statVals[2]) statVals[2].innerHTML = '<bdi><span dir="ltr">' + ar(priceVal) + '</span></bdi> جنيه';
     var price = q(root, '.price-amount');
-    if (price) price.innerHTML = '<bdi><span dir="ltr">' + ar(d.suggested_price || d.estimated_price || 0) + '</span></bdi> جنيه';
+    if (price) price.innerHTML = '<bdi><span dir="ltr">' + ar(priceVal) + '</span></bdi> جنيه';
     var pub = q(root, '.primary-button');
     if (pub) pub.id = 'publish';
     twGuaranteeCard(root, d);
