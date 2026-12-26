@@ -243,7 +243,7 @@
 .timeline-step::after {
   content: "";
   position: absolute;
-  inset-inline-end: 9px;
+  inset-inline-start: 9px;
   top: 26px;
   bottom: -13px;
   width: 3px;
