@@ -2472,9 +2472,10 @@ const OFFER_STATUS = {
 };
 
 function tickCountdowns() {
+  // العنصر اللي عليه data-cd بيحتوي الوقت نفسه بس — الكلام حواليه ثابت في الماركب
   document.querySelectorAll('[data-cd]').forEach((el) => {
     const left = offerCountdown(el.getAttribute('data-cd'));
-    el.textContent = left ? 'فاضل ' + left : 'بينسحب';
+    el.textContent = left || 'بينسحب';
   });
 }
 setInterval(tickCountdowns, 1000);
@@ -2500,7 +2501,7 @@ function courierOffers() {
             </div>
             <div class="order-side">
               <span class="chip ${st.cls}">${st.label}</span>
-              ${f.status === 'pending' && offerCountdown(f.expires_at) ? `<span class="chip warn" data-cd="${f.expires_at}">فاضل ${offerCountdown(f.expires_at)}</span>` : ''}
+              ${f.status === 'pending' && offerCountdown(f.expires_at) ? `<span class="chip warn">فاضل <bdi><span dir="ltr" data-cd="${f.expires_at}">${offerCountdown(f.expires_at)}</span></bdi></span>` : ''}
               <span class="order-price">${money(f.price)}</span>
             </div>
           </div>`;
