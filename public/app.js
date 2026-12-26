@@ -2028,6 +2028,11 @@ function bindMerchant(root) {
     const tr = root.querySelector('#toReview');
     if (tr)
       tr.addEventListener('click', async () => {
+        // خطوة العناوين ماتخلصش من غير نقطتين حقيقيتين — والسيرفر بيحرسها كمان
+        const pts = [d.pickup.lat, d.pickup.lng, d.drop.lat, d.drop.lng].map(Number);
+        if (!pts.every((n) => Number.isFinite(n) && n !== 0)) {
+          return toast('ثبّت نقطة الاستلام ونقطة التسليم على الخريطة الأول — من غيرهم مفيش مسافة ولا سعر', true);
+        }
         const q = await api('/api/quote', {
           pickup_lat: d.pickup.lat,
           pickup_lng: d.pickup.lng,
