@@ -1460,7 +1460,7 @@ function merchantDetail() {
          ? `<div class="card">
               <div class="card-head"><span class="card-title">المندوب</span><span class="chip ${o.courier_verified ? 'green' : 'gray'}">${o.courier_verified ? 'موثّق' : 'توثيق قيد المراجعة'}</span></div>
               <div class="kv"><span>الاسم</span><b>${o.courier_name || '—'}</b></div>
-              <div class="kv"><span>التقييم</span><b>${o.courier_rating ? `${starsGlyphs(o.courier_rating)}${o.courier_rating_count ? ` (${ar(o.courier_rating_count)} تقييم)` : ''}` : 'لسه مفيش تقييم'} · ${ar(o.courier_trips || 0)} رحلة</b></div>
+              <div class="kv"><span>التقييم</span><b>${o.courier_rating ? `${starsGlyphs(o.courier_rating)}${o.courier_rating_count ? ` (${ar(o.courier_rating_count)} تقييم)` : ''}` : 'لسه مفيش تقييم'} · رحلات ${ar(o.courier_trips || 0)}</b></div>
               ${o.courier_phone ? `<div class="kv"><span>الموبايل</span><b dir="ltr">${o.courier_phone}</b></div>` : ''}
             </div>`
          : ''
@@ -2429,7 +2429,7 @@ function courierCard(o, withButton) {
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
     ${o.guaranteed ? `<div class="kv"><span>مطلوب حجزه من محفظتك</span><b>${money(o.declared_value)}</b></div>` : ''}
     <div class="kv"><span>الطرد</span><b>${ar(o.weight_kg)} كجم · ${o.size || '—'}</b></div>
-    ${['published', 'offers'].includes(o.status) ? `<div class="kv"><span>الأوردر مفتوح للعروض</span><b>${offerWindowLeft(o)} · ${ar(o.offers_count || 0)} عرض</b></div>
+    ${['published', 'offers'].includes(o.status) ? `<div class="kv"><span>الأوردر مفتوح للعروض</span><b>${offerWindowLeft(o)} · عروض ${ar(o.offers_count || 0)}</b></div>
       <span class="hint">ده وقت فتح الأوردر للعروض. عرضك إنت صالح ساعتين من تقديمه (قرار ٦٧).</span>` : ''}
     ${routeSketch(o)}
     ${
@@ -2526,7 +2526,7 @@ function courierOffers() {
   const pending = list.filter((f) => f.status === 'pending').length;
   return courierShell(
     `<h2 class="page-title">عروضي</h2>
-     <p class="page-sub">${list.length ? `${ar(list.length)} عرض · ${ar(pending)} قيد الانتظار` : 'مفيش عروض'}</p>
+     <p class="page-sub">${list.length ? `${ar(list.length)} عرض${pending ? ` · قيد الانتظار ${ar(pending)}` : ''}` : 'مفيش عروض'}</p>
      ${rows}`,
     'offers'
   );
@@ -5920,7 +5920,7 @@ function renderSupportOrder(root, tabs) {
         );
       }
       const cnt = root.querySelector('#evCount');
-      if (cnt) cnt.textContent = `${ar(locs.length)} نقطة · ${ar(ev.length)} توثيق`;
+      if (cnt) cnt.textContent = `توثيق ${ar(ev.length)} · نقاط ${ar(locs.length)}`;
       box.innerHTML = bits.join('');
       bindPhotoZoom();
       box.querySelectorAll('[data-del-ev]').forEach((n) =>
@@ -6313,7 +6313,7 @@ function renderSupportReports(root, tabs) {
       ${r.couriers
         .map(
           (c) =>
-            `<div class="kv"><span>${c.name}</span><b>${ar(c.completed)} مكتمل · ${ar(c.returned)} مرتجع · ${money(c.earnings)}</b></div>`
+            `<div class="kv"><span>${c.name}</span><b>مكتمل ${ar(c.completed)} · مرتجع ${ar(c.returned)} · ${money(c.earnings)}</b></div>`
         )
         .join('')}
     </div>
