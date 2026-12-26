@@ -1692,7 +1692,12 @@
       var val = q(row, '.detail-value');
       if (!val) return;
       if (label.indexOf('التاجر') >= 0) {
-        val.innerHTML = esc(o.pickup_name || 'التاجر') + (o.merchant_rating ? ' <span class="rating"><svg><use href="#star"></use></svg><bdi><span dir="ltr">' + ar(o.merchant_rating) + '</span></bdi></span>' : '');
+        // merchant_rating كائن {avg, count} — من غير كده السطر بيطبع [object Object]
+        var mr = o.merchant_rating || {};
+        var mAvg = Number(mr.avg) || 0;
+        var mCnt = Number(mr.count) || 0;
+        val.innerHTML = esc(o.pickup_name || 'التاجر') +
+          (mAvg ? ' ' + starsGlyphs(mAvg) + (mCnt ? ' <span>(' + ar(mCnt) + ')</span>' : '') : ' <span class="muted">لسه مفيش تقييم</span>');
       } else if (label.indexOf('الاستلام') >= 0) {
         val.innerHTML = '<bdi><span dir="ltr">' + ar(o.duration_min || 0) + '</span></bdi> دقيقة';
       } else if (label.indexOf('رقم') >= 0) {
