@@ -2374,7 +2374,10 @@
   window.protoBind = function (root) {
     var w = root.querySelector('[data-proto]'); if (!w) return;
     var nn = w.getAttribute('data-proto');
-    if (B[nn]) { try { B[nn](w); } catch (e) { console.warn('proto bind ' + nn, e); } }
+    if (B[nn]) {
+      // الخطأ هنا كان بيتبلع بـ console.warn فالشاشة توقف نصها في صمت
+      try { B[nn](w); } catch (e) { if (window.twReport) window.twReport('binder ' + nn, e); else console.warn('proto bind ' + nn, e); }
+    }
   };
   window.protoScreen = function (nn, activeTab) {
     var body = window.PB_BODY && window.PB_BODY[nn];
