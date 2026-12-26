@@ -1529,7 +1529,10 @@ function merchantDetail() {
 // بند ١٣١/٢٤٣: خريطة تفاعلية للتأكيد قبل الحفظ — بتتنادي بعد الرسم عشان تظهر في كل الحالات
 function twAddressMap(root, prefix) {
   if (!root || !window.L) return;
+  // الشاشة نفسها بتحط كارت خريطة من الـ binder (#paMapCard)، والنداء التاني كان بيضيف
+  // كارت تاني تحت زرار الحفظ وبيطلع برة فريم الموبايل — فبنقف عند أول كارت خريطة موجود.
   if (root.querySelector('#' + prefix + 'MapCard')) return;
+  if (root.querySelector('[id$="MapCard"]')) return;
   var holder = root.querySelector('.body') || root;
   var card = document.createElement('div');
   card.className = 'card';
