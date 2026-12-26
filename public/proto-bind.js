@@ -1098,7 +1098,11 @@
     var o = order(); if (!o) return;
     var pend = offers('pending');
     var mine = pend.filter(function (f) { return f.side === 'courier'; });
-    var f = mine[0] || pend[0] || null;
+    // التاجر بيتعامل مع عرض مندوب معلّق بس. الوقوع على pend[0] كان بيخلي «قبول»
+    // يقبل عرض التاجر نفسه (والعداد يتعبى من رقمه هو) لما مفيش عرض مندوب معلّق.
+    var f = mine[0] || null;
+    var lastOffer = offers().filter(function (x) { return x.status !== 'withdrawn'; })
+      .sort(function (a, b) { return new Date(a.created_at) - new Date(b.created_at); }).pop() || null;
     var cName = (f && f.courier_name) || o.courier_name || 'المندوب';
     set(root, '.title-area .avatar', initials(cName));
     set(root, '.title-area .courier-name', cName);
@@ -1109,7 +1113,9 @@
     var th = q(root, '.timer-heading span');
     if (th) {
       var cdv = f ? cd(f.expires_at) : null;
-      th.innerHTML = cdv
+      th.innerHTML = !f
+        ? 'مفيش عرض من المندوب مستني ردك دلوقتي'
+        : cdv
         ? 'العرض هينسحب — فاضل <bdi><span dir="ltr" data-cd="' + f.expires_at + '">' + cdv + '</span></bdi>'
         : 'وقت الرد شغال — العداد بيظهر في آخر ١٠ دقايق';
     }
@@ -1183,10 +1189,21 @@
     var acts = qa(root, '.actions .action');
     acts.forEach(function (b) {
       var t = (b.textContent || '').trim();
-      if (t.indexOf('قبول') >= 0 && f) b.setAttribute('data-accept-offer', f.id);
-      else if (t.indexOf('رفض') >= 0 && f) b.setAttribute('data-reject-offer', f.id);
-      else if (t.indexOf('تفاوض') >= 0) b.setAttribute('data-focus-counter', '1');
+      if (t.indexOf('قبول') >= 0) { if (f) b.setAttribute('data-accept-offer', f.id); else b.style.display = 'none'; }
+      else if (t.indexOf('رفض') >= 0) { if (f) b.setAttribute('data-reject-offer', f.id); else b.style.display = 'none'; }
+      else if (t.indexOf('تفاوض') >= 0) { if (f) b.setAttribute('data-focus-counter', '1'); else b.style.display = 'none'; }
     });
+    // من غير عرض مندوب معلّق مفيش حاجة يتعمل عليها عرض مضاد، فالكارت بيتشال
+    // بدل ما يتعبى برقم مش في المحادثة.
+    var cardC = q(root, '.counter-card');
+    if (cardC && !f) cardC.style.display = 'none';
+    // سطر التذكير كان كوبي ثابت من البروتوتايب («المندوب مستني ردك») ويفضل غلط بعد ما التاجر يرد
+    var remLine = q(root, '.reminder span');
+    if (remLine) {
+      remLine.textContent = f
+        ? 'المندوب مستني ردك'
+        : (lastOffer && lastOffer.side === 'merchant' ? 'مستني رد المندوب' : 'مفيش عرض مفتوح دلوقتي');
+    }
     var cv = q(root, '.counter-value');
     if (cv && f) {
       var inp = document.createElement('input');
