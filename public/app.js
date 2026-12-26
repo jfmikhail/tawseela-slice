@@ -1699,11 +1699,20 @@ function twPinCards(root, d) {
           if (h) h.innerHTML = 'الموقع: <bdi dir="ltr">' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + '</bdi> — اسحب الدبوس عشان تعدّل المكان';
           var both = twHasPoint(d.pickup) && twHasPoint(d.drop);
           btn.disabled = !(both && d.drop.name && d.drop.phone && d.drop.address);
+          btn.style.opacity = btn.disabled ? '.55' : '';
+          btn.style.pointerEvents = btn.disabled ? 'none' : '';
         },
       });
     }, 0);
   });
-  if (!(twHasPoint(d.pickup) && twHasPoint(d.drop))) btn.disabled = true;
+  // الزرار المقفول لازم يبان مقفول، مش يفضل ذهبي كأنه شغال
+  var lockBtn = function () {
+    var need = !(twHasPoint(d.pickup) && twHasPoint(d.drop));
+    if (need) btn.disabled = true;
+    btn.style.opacity = btn.disabled ? '.55' : '';
+    btn.style.pointerEvents = btn.disabled ? 'none' : '';
+  };
+  lockBtn();
 }
 
 function bindMerchant(root) {

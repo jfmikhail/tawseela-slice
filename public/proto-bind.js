@@ -852,9 +852,14 @@
       chip.style.cursor = 'pointer';
       chip.onclick = function () {
         d.customer = c;
+        // الإحداثيات كانت بتضيع هنا: اختيار العميل كان بيبني المسودة من غير lat/lng
+        // فالنقطة الحقيقية المسجلة على العميل ما كانتش بتوصل للأوردر خالص.
+        var la = c.lat, ln = c.lng;
+        if ((la == null || ln == null) && c.address_lat != null) { la = c.address_lat; ln = c.address_lng; }
         d.drop = {
           name: c.name, phone: c.phone, address: c.address_text || c.address,
           building: c.building || '', landmark: c.landmark || '', note: c.note || '',
+          lat: la != null ? Number(la) : null, lng: ln != null ? Number(ln) : null,
         };
         if (typeof renderMerchant === 'function') renderMerchant();
       };
