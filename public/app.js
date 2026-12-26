@@ -2433,8 +2433,9 @@ function courierCard(o, withButton) {
 function offerCountdown(expiresAt) {
   if (!expiresAt) return null;
   const left = Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000);
+  // بند ٢٦٤: مفيش عداد في أول ١١٠ دقيقة — بيظهر في آخر ١٠ دقايق بس
   if (left <= 0 || left > 10 * 60) return null;
-  return String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+  return ar(String(Math.floor(left / 60)).padStart(2, '0')) + ':' + ar(String(left % 60).padStart(2, '0'));
 }
 
 function myOffersOn(orderId) {

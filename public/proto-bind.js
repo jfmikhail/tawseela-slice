@@ -7,6 +7,15 @@
   function set(root, sel, html) { var e = q(root, sel); if (e) e.innerHTML = html; return e; }
   function qa(root, sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }
   function initials(n) { return (n || '').split(' ').filter(Boolean).map(function (w) { return w[0]; }).slice(0, 2).join(''); }
+  // بند ٢٦٤: عداد العرض في آخر ١٠ دقايق بس، بأرقام عربي-هندي
+  function cd(ts) {
+    if (!ts) return null;
+    var left = Math.floor((new Date(ts).getTime() - Date.now()) / 1000);
+    if (left <= 0 || left > 10 * 60) return null;
+    var mm = String(Math.floor(left / 60)).padStart(2, '0');
+    var ss = String(left % 60).padStart(2, '0');
+    return ar(mm) + ':' + ar(ss);
+  }
   function mins(ts) { if (!ts) return '—'; var d = new Date(ts).getTime() - Date.now(); return Math.max(0, Math.round(d / 60000)); }
   function order() {
     var list = (S.data && S.data.merchantOrders) || [];
@@ -1092,7 +1101,12 @@
     if (ref) ref.innerHTML = '<bdi><span dir="ltr">#' + o.number + '</span></bdi><span class="reference-dot"></span><span>' + shortAddr(o.pickup_address) + ' ← ' + shortAddr(o.drop_address) + '</span>';
     set(root, '.state-label', mine.length ? 'مستني ردك' : 'بانتظار رد المندوب');
     var th = q(root, '.timer-heading span');
-    if (th) th.innerHTML = 'فاضل <bdi><span dir="ltr">' + ar(f ? mins(f.expires_at) : 0) + '</span></bdi> دقيقة على انتهاء وقت الرد';
+    if (th) {
+      var cdv = f ? cd(f.expires_at) : null;
+      th.innerHTML = cdv
+        ? 'العرض هينسحب — فاضل <bdi><span dir="ltr" data-cd="' + f.expires_at + '">' + cdv + '</span></bdi>'
+        : 'وقت الرد شغال — العداد بيظهر في آخر ١٠ دقايق';
+    }
     var thread = q(root, '.thread');
     if (thread) {
       var tC = thread.querySelector('.message.courier');
@@ -1283,6 +1297,14 @@
         if (numEl) numEl.innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi>';
         meta[0].setAttribute('title', 'المسافة منك لنقطة الاستلام');
       }
+      // بند ٢٥٣: من غير موقع مفيش «مسافة منك» — منعرضش مسافة المسار على إنها مسافتك
+      qa(c, '.meta-item').forEach(function (m) {
+        if (!/كم/.test(m.textContent || '')) return;
+        if (fromYou != null) return;
+        var n = q(m, '.num');
+        if (n) n.textContent = '—';
+        m.setAttribute('title', 'فعّل الموقع عشان تشوف المسافة منك لنقطة الاستلام');
+      });
       // الترتيب بيتطبق على قائمة الأوردرات نفسها كمان (بند ٦٦)
       var rt0 = qa(c, '.route-place');
       if (rt0[0]) rt0[0].textContent = shortAddr(o.pickup_address);
@@ -1724,7 +1746,14 @@
     var title = q(root, '.state-title');
     if (title) title.textContent = theirs ? 'دورك' : (mine ? 'مستني ردك' : 'العرض انتهى');
     var timer = q(root, '.timer span');
-    if (timer) timer.innerHTML = act ? leftText(act.expires_at) : 'مفيش عرض مفتوح دلوقتي';
+    if (timer) {
+      var cd2 = act ? cd(act.expires_at) : null;
+      timer.innerHTML = !act
+        ? 'مفيش عرض مفتوح دلوقتي'
+        : cd2
+        ? 'العرض هينسحب — فاضل <bdi><span dir="ltr" data-cd="' + act.expires_at + '">' + cd2 + '</span></bdi>'
+        : leftText(act.expires_at);
+    }
     var rem = q(root, '.remaining span');
     var used = mySideOffers().filter(function (f) { return f.status !== 'withdrawn'; }).length;
     if (rem) rem.innerHTML = 'فاضل <bdi><span dir="ltr">' + ar(Math.max(0, 5 - used)) + '</span></bdi> من <bdi><span dir="ltr">' + ar(5) + '</span></bdi> عروض';
