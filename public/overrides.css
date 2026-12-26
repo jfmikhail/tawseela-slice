@@ -330,3 +330,11 @@
   align-items: center;
   justify-content: center;
 }
+
+/* مفتاح اللغة: قواعده كانت متقفلة على .tw-s03..s07 فالشاشات التانية كانت بتلزق «عربيEN» */
+.language-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  direction: rtl;
+}
