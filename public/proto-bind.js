@@ -1225,17 +1225,20 @@
         who.innerHTML = '<b>' + esc(o.pickup_name || 'التاجر') + '</b>' + rateTxt +
           (o.merchant_verified === false ? '' : '<span class="chip green">موثّق</span>');
         ident0.parentNode.insertBefore(who, ident0);
-        // رقم الأوردر الكامل في سطر لوحده تحت اسم التاجر — المندوب محتاجه ليطابق الكارت مع الرحلة
+        // رقم الأوردر الكامل في سطر مستقل تحت الهيد — المندوب محتاجه ليطابق الكارت مع الرحلة.
+        // بره صندوق الهيد عشان ما يتزاحمش مع اسم التاجر ولا الشرائح على أي عرض شاشة
         var idLine = document.createElement('div');
         idLine.className = 'tw-card-id';
         idLine.setAttribute('dir', 'ltr');
-        idLine.style.setProperty('flex-basis', '100%', 'important');
         idLine.style.setProperty('font-size', '11px', 'important');
         idLine.style.setProperty('font-weight', '700', 'important');
         idLine.style.setProperty('color', '#6b6b6b', 'important');
-        idLine.style.setProperty('text-align', 'right', 'important');
+        idLine.style.setProperty('margin', '2px 0 0 10px', 'important');
+        idLine.style.setProperty('text-align', 'left', 'important');
         idLine.textContent = '#' + String(o.number || '');
-        who.parentNode.insertBefore(idLine, who.nextSibling);
+        var headBox = q(c, '.card-head');
+        if (headBox && headBox.parentNode) headBox.parentNode.insertBefore(idLine, headBox.nextSibling);
+        else who.parentNode.insertBefore(idLine, who.nextSibling);
       }
       // بند ١٠٨ + قرار ٦٧ — خروج متعمد عن البروتوتايب (مسجل في merchant-pass.md):
       // البروتوتايب مفيهوش خانة لعدد العروض ولا لوقت نافذة العروض، والوثيقة بتطلبهم على الكارت
