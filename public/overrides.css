@@ -148,7 +148,7 @@
 .tw-s15 .wallet-label { font-size: 12px; color: #778092; font-weight: 700; }
 .tw-s15 .wallet-amount { font-size: 30px; font-weight: 900; color: #0B1B3A; margin-top: 4px; }
 .tw-s15 .wallet-note { font-size: 11px; color: #778092; margin-top: 6px; line-height: 1.7; }
-.tw-s15 .wallet-value { margin-inline-start: auto; font-size: 13px; font-weight: 900; color: #0B1B3A; white-space: nowrap; }
+.tw-s15 .wallet-value { margin-inline-start: auto; font-size: 15px; font-weight: 900; letter-spacing: .2px; color: #0B1B3A; white-space: nowrap; }
 .tw-s15 .wallet-value.in { color: #1f9d55; }
 .tw-s15 .wallet-value.out { color: #c0392b; }
 .tw-s15 .wallet-value.cash { color: #cb8e02; }
