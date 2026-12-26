@@ -338,3 +338,14 @@
   gap: 10px;
   direction: rtl;
 }
+
+/* التاب بار في شاشات المندوب: قواعد الـ span المقيّدة بالشاشة في البروتوتايب كانت بتكبّر
+   اللابل لـ ١٦px جوه بار ٥٢px، فالنص بيتقص من تحت و«حسابي/رئيسية» بيتقطعوا من الجناب. */
+.screen .bottom-nav .nav-item span {
+  font-size: 9.5px;
+  line-height: 1.15;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.screen .bottom-nav .nav-item { min-width: 0; padding: 0 2px; }
+.screen .bottom-nav .nav-item svg { width: 17px; height: 17px; flex: 0 0 17px; }

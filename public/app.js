@@ -1526,6 +1526,46 @@ function merchantDetail() {
   );
 }
 
+// خريطة واحدة للتطبيق كله: Leaflet + OpenStreetMap، من غير مفتاح.
+// عرض بس على المراجعة (editable:false)، وتثبيت دبوس على شاشات العنوانين (editable:true).
+// مفيش خط مسار غير لما يكون فيه نقطتين حقيقيتين — الخط الوهمي بيعلّم التاجر ما يتأكدش.
+function twRealMap(el, opts) {
+  if (!el || !window.L) return null;
+  opts = opts || {};
+  var pt = function (p) {
+    if (!p || p.lat == null || p.lng == null) return null;
+    var la = Number(p.lat), ln = Number(p.lng);
+    return Number.isFinite(la) && Number.isFinite(ln) && (la !== 0 || ln !== 0) ? [la, ln] : null;
+  };
+  var a = pt(opts.pickup), b2 = pt(opts.drop);
+  var map = window.L.map(el, {
+    zoomControl: false,
+    attributionControl: false,
+    dragging: !!opts.editable,
+    scrollWheelZoom: false,
+    doubleClickZoom: !!opts.editable,
+    touchZoom: !!opts.editable,
+    boxZoom: false,
+    keyboard: false,
+  });
+  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  var dot = function (ll, color) {
+    return window.L.circleMarker(ll, { radius: 6, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }).addTo(map);
+  };
+  if (a && b2) {
+    window.L.polyline([a, b2], { color: '#C28706', weight: 4, opacity: .9 }).addTo(map);
+    dot(a, '#C28706'); dot(b2, '#0B1B3A');
+    map.fitBounds([a, b2], { padding: [26, 26] });
+  } else if (a || b2) {
+    dot(a || b2, '#C28706');
+    map.setView(a || b2, 14);
+  } else {
+    map.setView([30.0444, 31.2357], 10);
+  }
+  setTimeout(function () { map.invalidateSize(); }, 220);
+  return map;
+}
+
 // بند ١٣١/٢٤٣: خريطة تفاعلية للتأكيد قبل الحفظ — بتتنادي بعد الرسم عشان تظهر في كل الحالات
 function twAddressMap(root, prefix) {
   if (!root || !window.L) return;

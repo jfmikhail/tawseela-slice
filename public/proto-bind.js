@@ -118,7 +118,10 @@
       (open ? (d.guarantee ? 'مفعّل' : 'تفعيل') : 'مقفول من الإدارة') + '</button></div>' +
       '<div class="kv"><span>القيمة المعلنة</span><b>' + (d.declared_value ? '<bdi dir="ltr">' + money(d.declared_value) + '</bdi>' : 'مش محددة') + '</b></div>' +
       '<div class="kv"><span>تكلفة الضمان</span><b>' + (!open ? 'غير مطبّق' : (cost ? '<bdi dir="ltr">' + money(cost) + '</bdi>' : 'مش محددة')) + '</b></div>' +
-      '<div class="kv"><span>لو الطرد رجع (مرتجع)</span><b>١٫٥ × الأجرة = <bdi dir="ltr">' + money(Math.round(fare * 1.5 * 100) / 100) + '</bdi></b></div>' +
+      // الضمان مقفول أو مش مفعّل = السطر ده ما بيتكتبش خالص؛ معادلة فيها صفر بتتقري كأنها رسوم مجانية
+      (open && d.guarantee
+        ? '<div class="kv"><span>لو الطرد رجع (مرتجع)</span><b>١٫٥ × الأجرة = <bdi dir="ltr">' + money(Math.round(fare * 1.5 * 100) / 100) + '</bdi></b></div>'
+        : '') +
       '<span class="hint">١٫٥٪ من القيمة المعلنة + ١ ج لكل ١٠٠٠ ج، بتتخصم من محفظتك وقت التفعيل، والمندوب بيحجز القيمة من رصيده لحد التسليم.</span>' +
       (open ? '' : '<div class="notice" style="margin-top:8px">الضمان مش متاح دلوقتي: الأوردر ده مش هيتأمّن عليه، ومفيش رسوم ضمان بتتخصم منك. لما يتفتح من إعدادات المنصة هتقدر تفعّله قبل النشر.</div>') +
       (d.declared_value ? '' : '<div class="notice" style="margin-top:8px">حدد القيمة المعلنة الأول عشان تقدر تفعّل الضمان.</div>');
@@ -246,6 +249,9 @@
   /* ---------- 27: تسليم واستلام المندوب ---------- */
   B['27'] = function (root) {
     var o = order(); if (!o) return;
+    // الكود ثابت للأوردر: بيتعمل مرة واحدة وقت الإنشاء ويفضل زي ما هو (قرار ٢٦ ديسمبر)
+    var note = q(root, '.code-note');
+    if (note) note.textContent = 'الكود ثابت للأوردر ده — ما بيتغيرش، لا لكود الاستلام ولا للإرجاع';
     set(root, '.order-number', '<bdi><span dir="ltr">#' + o.number + '</span></bdi>');
     var tiles = qa(root, '.code-tile .code-digits');
     var code = String(o.pickup_code || '');
@@ -875,6 +881,18 @@
     if (statVals[2]) statVals[2].innerHTML = routable ? '<bdi><span dir="ltr">' + ar(priceVal) + '</span></bdi> جنيه' : '—';
     var price = q(root, '.price-amount');
     if (price) price.innerHTML = routable ? '<bdi><span dir="ltr">' + ar(priceVal) + '</span></bdi> جنيه' : 'مش محسوب';
+    // فن البروتوتايب الثابت (٤ شرايح و٤ دبابيس) كان بيرسم مسار على كل أوردر — بقى خريطة حقيقية
+    // بنقطتين الأوردر نفسه، ومن غير أي خط لو مفيش نقطتين.
+    var art = q(root, '.map-art');
+    if (art && !q(root, '#twReviewMap')) {
+      art.innerHTML = '';
+      var md = document.createElement('div');
+      md.id = 'twReviewMap';
+      md.style.cssText = 'height:133px;width:100%;border-radius:12px;overflow:hidden;background:#F2EEDC';
+      art.appendChild(md);
+      var mount = function () { if (typeof twRealMap === 'function') twRealMap(md, { pickup: d.pickup, drop: d.drop }); };
+      if (window.requestAnimationFrame) window.requestAnimationFrame(mount); else setTimeout(mount, 60);
+    }
     var pub = q(root, '.primary-button');
     if (pub && !routable) {
       // مفيش مسار = مفيش نشر. الزرار بيتقفل والسبب مكتوب عليه ورجوع لخطوة العناوين
@@ -892,6 +910,8 @@
         back.addEventListener('click', function () { S.merchant.view = 'addr'; renderMerchant(); });
         pub.parentNode.insertBefore(back, pub.nextSibling);
       }
+      var pn = q(root, '.price-note');
+      if (pn) pn.textContent = 'السعر مش محسوب — الأوردر محتاج عنوانين متسجلين على الخريطة';
       if (!q(root, '#unroutableNote')) {
         var note = document.createElement('div');
         note.id = 'unroutableNote';
