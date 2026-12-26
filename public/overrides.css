@@ -254,3 +254,16 @@
 .timeline-step.done::after { background: var(--green); }
 .timeline-step:last-child::after { display: none; }
 .timeline-step.cancel-step::after { display: none; }
+
+/* الجرس: styles.css القديم لسه بيحط left:-6px على .bell-count، وده مع inset-inline-start
+   بتاع البروتوتايب بيثبّت الحافتين فالعرض يتمدد على عرض الجرس كله (٣٤px بدل ١٥px)
+   والبادج يغطي الجرس. نحذف الحافة القديمة ونخلي العرض على قد الرقم. */
+.app-header .bell-btn .bell-count {
+  left: auto;
+  right: auto;
+  inset-inline-end: auto;
+  width: auto;
+  display: inline-block;
+  line-height: 15px;
+  text-align: center;
+}
