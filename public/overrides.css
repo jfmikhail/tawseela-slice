@@ -349,3 +349,12 @@
 }
 .screen .bottom-nav .nav-item { min-width: 0; padding: 0 2px; }
 .screen .bottom-nav .nav-item svg { width: 17px; height: 17px; flex: 0 0 17px; }
+
+/* زرار مقفول لازم يبان مقفول: كان بيطلع بلون فعّال وبيتقري كأنه شغال */
+button:disabled,
+.btn:disabled,
+[role="button"]:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+  cursor: default;
+}
