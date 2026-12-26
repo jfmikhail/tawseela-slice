@@ -4742,6 +4742,14 @@ function renderSupport() {
       renderSupport();
     })
   );
+  // كروت «الطلبات الحية» عندها data-open بس مفيش هاندلر، فالدعم ما كانش يقدر يفتح
+  // تفاصيل أي أوردر منها — وده اللي كان بيخلي كارت التأكيد اليدوي ما يظهرش خالص.
+  root.querySelectorAll('[data-open]').forEach((n) =>
+    n.addEventListener('click', () => {
+      supportOrder = Number(n.dataset.open);
+      renderSupport();
+    })
+  );
 }
 
 // حفظ العميل من شاشة الإضافة — مفوّض على مستوى الصفحة عشان مايتأثرش بترتيب الربط
