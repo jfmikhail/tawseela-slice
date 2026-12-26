@@ -2362,6 +2362,9 @@ function offerWindowEnd(o) {
 }
 
 // قرار ١٠٨: الوقت المتبقي من نافذة العروض (مش تاريخ النهاية)
+// قاعدة العدّادات: «رقم + اسم + حالة» من غير فاصل «·» خالص. الفاصل «·» ورقم الصفر «٠»
+// ليهم نفس الشكل في خط Cairo، فأي «· ٠» بيتقري كأنه فاصلين — لو الرقم ممكن يبقى صفر،
+// اكتب الاسم قبل الرقم أو شيل الفاصل، وما تحطش فاصل قبل رقم.
 function offerWindowLeft(o) {
   if (!o || !o.created_at) return '—';
   const end = new Date(o.created_at).getTime() + 7 * 24 * 60 * 60 * 1000;
@@ -2526,7 +2529,7 @@ function courierOffers() {
   const pending = list.filter((f) => f.status === 'pending').length;
   return courierShell(
     `<h2 class="page-title">عروضي</h2>
-     <p class="page-sub">${list.length ? `${ar(list.length)} عرض${pending ? ` · قيد الانتظار ${ar(pending)}` : ''}` : 'مفيش عروض'}</p>
+     <p class="page-sub">${list.length ? `${ar(pending || list.length)} عرض قيد الانتظار` : 'مفيش عروض'}</p>
      ${rows}`,
     'offers'
   );
