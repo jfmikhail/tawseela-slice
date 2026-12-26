@@ -2208,7 +2208,7 @@ async function handleApi(req, res, url) {
       const address = String(b.address_text || '').trim();
       if (!name) return sendJson(res, 400, { error: 'اسم العميل مطلوب' });
       if (!/^01\d{9}$/.test(phone)) return sendJson(res, 400, { error: 'رقم الموبايل لازم يبقى ١١ رقم ويبدأ بـ 01' });
-      if (!address) return sendJson(res, 400, { error: 'العنوان مطلوب' });
+      // العنوان اختياري في سجل العملاء (مستحسن بس) — الأوردر هو اللي محتاج عنوان تسليم
       const dup = db.prepare(`SELECT id FROM customers WHERE merchant_id = ? AND phone = ?`).get(mid, phone);
       if (dup) return sendJson(res, 409, { error: 'الرقم ده متسجل لعميل تاني' });
       const row = db

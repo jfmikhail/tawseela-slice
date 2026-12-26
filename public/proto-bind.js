@@ -797,12 +797,8 @@
 
   /* ---------- 32: إضافة عميل ---------- */
   B['32'] = function (root) {
-    // العنوان شرط على السيرفر (أوردر من غير عنوان مش بيتسلّم، ولينك التتبع ومسار المندوب مبنيين عليه)،
-    // فالنص بيقول كده بدل «والعنوان بيتحفظ كنص» — انحراف متعمد عن جملة المستند.
-    var sub32 = q(root, '.subtitle') || q(root, '.page-subtitle');
-    if (sub32 && /بيتحفظ كنص/.test(sub32.textContent || '')) {
-      sub32.textContent = 'الاسم والموبايل والعنوان مطلوبين';
-    }
+    // المستند بيقول الاسم والموبايل مطلوبين والعنوان اختياري (مستحسن بس)، فالنص زي البروتوتايب
+    // بالظبط، والحفظ بيتقفل على الاسم والموبايل بس.
     var controls = qa(root, '.input-control');
     controls.forEach(function (c, i) {
       if (c.querySelector('.phone-row')) {
@@ -841,7 +837,23 @@
     var err = q(root, '.field-error');
     if (err) err.style.display = 'none';
     var save = q(root, '.save-button, .primary-button, button.action');
-    if (save) { save.id = 'pcSave'; save.setAttribute('data-cust-save', '1'); }
+    if (save) {
+      save.id = 'pcSave';
+      save.setAttribute('data-cust-save', '1');
+      var refreshSave = function () {
+        var nEl = q(root, '#pcName');
+        var pEl = q(root, '#pcPhone');
+        var okName = !!(nEl && (nEl.value || '').trim().length);
+        var okPhone = !!(pEl && /^01\d{9}$/.test((pEl.value || '').replace(/\D/g, '')));
+        var on = okName && okPhone;
+        save.disabled = !on;
+        save.style.opacity = on ? '' : '.55';
+        save.style.pointerEvents = on ? '' : 'none';
+      };
+      var nIn = q(root, '#pcName'); if (nIn) nIn.addEventListener('input', refreshSave);
+      var pIn = q(root, '#pcPhone'); if (pIn) pIn.addEventListener('input', refreshSave);
+      refreshSave();
+    }
   };
 
   /* ---------- 33: كارت العميل ---------- */
@@ -870,6 +882,22 @@
         set(n, '.address-text', a.address_text || '');
         var ed = q(n, '.edit-action'); if (ed) ed.remove();
         body.appendChild(n);
+      });
+      var useBtn = document.createElement('button');
+      useBtn.className = 'primary-button';
+      useBtn.id = 'custUse';
+      useBtn.style.marginTop = '10px';
+      useBtn.textContent = 'استخدم العميل';
+      body.appendChild(useBtn);
+      useBtn.addEventListener('click', function () {
+        var draft = S.merchant.draft || (S.merchant.draft = { drop: {}, pickup: {} });
+        draft.customer = c;
+        draft.drop = {
+          name: c.name, phone: c.phone, address: c.address_text || '',
+          building: c.building || '', landmark: c.landmark || '', note: c.note || ''
+        };
+        S.merchant.view = 'ship';
+        renderMerchant();
       });
       if (segs[1]) {
         segs[1].addEventListener('click', function () {
