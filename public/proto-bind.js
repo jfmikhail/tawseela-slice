@@ -803,11 +803,18 @@
     }
     // بلوكين بيانات: جهة الاستلام (التاجر + العنوان المختار) والمستلم — كان الأول فاضل «—»
     var infos = qa(root, '.info-view');
-    var fillInfo = function (el, name, phone, addr) {
+    var fillInfo = function (el, name, phone, addr, extra) {
       var rows = qa(el, '.info-row .info-v');
       if (rows[0]) rows[0].textContent = name || '—';
       if (rows[1]) rows[1].innerHTML = '<bdi><span dir="ltr">' + (phone || '—') + '</span></bdi>';
       if (rows[2]) rows[2].textContent = addr || '—';
+      // السطر الصغير كان نص البروتوتايب (٥/١١ · أمام مسجد النور · اتصل قبل الوصول) لكل عميل —
+      // بيتكتب من سجل العميل نفسه، ولو مفيش بيانات يتشال بدل ما يفضل نص غلط.
+      var sub = q(el, '.info-sub');
+      if (!sub) return;
+      var parts = [extra.building, extra.landmark, extra.note].filter(function (t) { return t && String(t).trim(); });
+      if (parts.length) { sub.style.display = ''; sub.textContent = parts.join(' · '); }
+      else sub.style.display = 'none';
     };
     var addrs = (S.data && S.data.addresses) || [];
     var chosen = null;
@@ -859,8 +866,9 @@
         if (typeof renderMerchant === 'function') renderMerchant();
       };
     });
-    if (infos[1]) fillInfo(infos[1], (d.drop && d.drop.name) || (cust0 && cust0.name), (d.drop && d.drop.phone) || (cust0 && cust0.phone), (d.drop && d.drop.address) || (cust0 && cust0.address_text));
-    else if (infos[0]) fillInfo(infos[0], (d.drop && d.drop.name) || (d.customer && d.customer.name), (d.drop && d.drop.phone) || (d.customer && d.customer.phone), (d.drop && d.drop.address));
+    var extra17 = { building: (d.drop && d.drop.building) || '', landmark: (d.drop && d.drop.landmark) || '', note: (d.drop && d.drop.note) || '' };
+    if (infos[1]) fillInfo(infos[1], (d.drop && d.drop.name) || (cust0 && cust0.name), (d.drop && d.drop.phone) || (cust0 && cust0.phone), (d.drop && d.drop.address) || (cust0 && cust0.address_text), extra17);
+    else if (infos[0]) fillInfo(infos[0], (d.drop && d.drop.name) || (d.customer && d.customer.name), (d.drop && d.drop.phone) || (d.customer && d.customer.phone), (d.drop && d.drop.address), extra17);
     // «تعديل» كان زرار ميت: الفورم مخفي ومفيش أي هاندلر بيفتحه، فعميل جديد على الخطوة دي
     // ما كانش يتكتب له اسم ولا عنوان أصلاً.
     qa(root, '.edit-btn').forEach(function (btn) {
