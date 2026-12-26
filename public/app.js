@@ -1538,6 +1538,15 @@ function twRealMap(el, opts) {
     return Number.isFinite(la) && Number.isFinite(ln) && (la !== 0 || ln !== 0) ? [la, ln] : null;
   };
   var a = pt(opts.pickup), b2 = pt(opts.drop);
+  var pinPt = opts.pin ? pt(opts.pin) : null;
+  var marker = null;
+  var place = function (lat, lng) {
+    if (!marker) {
+      marker = window.L.marker([lat, lng], { draggable: true, keyboard: false }).addTo(map);
+      marker.on('dragend', function () { var pp = marker.getLatLng(); if (opts.onPick) opts.onPick(pp.lat, pp.lng); });
+    } else marker.setLatLng([lat, lng]);
+    if (opts.onPick) opts.onPick(lat, lng);
+  };
   var map = window.L.map(el, {
     zoomControl: false,
     attributionControl: true,
@@ -1553,6 +1562,14 @@ function twRealMap(el, opts) {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
   }).addTo(map);
+  if (opts.editable) map.on('click', function (e) { place(e.latlng.lat, e.latlng.lng); });
+  if (opts.pin !== undefined) {
+    // وضع التثبيت: دبوس واحد بيتسحب، ومفيش خط ولا مسافة
+    if (pinPt) { place(pinPt[0], pinPt[1]); map.setView(pinPt, 15); }
+    else map.setView([30.0444, 31.2357], 11);
+    setTimeout(function () { map.invalidateSize(); }, 220);
+    return map;
+  }
   var dot = function (ll, color) {
     return window.L.circleMarker(ll, { radius: 6, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }).addTo(map);
   };
@@ -1640,6 +1657,53 @@ function twAddressMap(root, prefix) {
     }, { timeout: 8000, enableHighAccuracy: true });
   });
   setTimeout(function () { map.invalidateSize(); }, 250);
+}
+
+// بند ١٣١/٢٤٣: خريطة تفاعلية على خطوة العناوين لتثبيت أي نقطة ناقصة.
+// نفس كومبوننت الخريطة الواحد (twRealMap) — ومفيش إحداثي بديل لو النقطة مش متثبتة.
+function twHasPoint(p) {
+  return !!p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)) && !(Number(p.lat) === 0 && Number(p.lng) === 0);
+}
+function twPinCards(root, d) {
+  if (!root || !d) return;
+  var btn = root.querySelector('#toReview');
+  if (!btn) return;
+  var host = root.querySelector('#twPinHost');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'twPinHost';
+    btn.parentNode.insertBefore(host, btn);
+  }
+  [['pickup', 'ثبّت موقع الاستلام على الخريطة'], ['drop', 'ثبّت موقع التسليم على الخريطة']].forEach(function (pair) {
+    var kind = pair[0], title = pair[1];
+    var need = !twHasPoint(d[kind]);
+    var existing = host.querySelector('#twPinCard_' + kind);
+    if (!need) { if (existing) existing.remove(); return; }
+    if (existing) return;
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.id = 'twPinCard_' + kind;
+    card.innerHTML = '<div class="card-head"><span class="card-title">' + title + '</span></div>' +
+      '<div id="twPin_' + kind + '" style="height:170px;border-radius:12px;overflow:hidden;background:#F2EEDC"></div>' +
+      '<div class="hint" id="twPinHint_' + kind + '" style="margin-top:6px">اضغط على الخريطة أو اسحب الدبوس عشان تحدد المكان بدقة</div>';
+    host.appendChild(card);
+    var el = card.querySelector('#twPin_' + kind);
+    setTimeout(function () {
+      if (typeof twRealMap !== 'function') return;
+      twRealMap(el, {
+        editable: true,
+        pin: twHasPoint(d[kind]) ? { lat: d[kind].lat, lng: d[kind].lng } : null,
+        onPick: function (lat, lng) {
+          d[kind] = Object.assign({}, d[kind], { lat: lat, lng: lng });
+          var h = document.getElementById('twPinHint_' + kind);
+          if (h) h.innerHTML = 'الموقع: <bdi dir="ltr">' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + '</bdi>';
+          var both = twHasPoint(d.pickup) && twHasPoint(d.drop);
+          btn.disabled = !(both && d.drop.name && d.drop.phone && d.drop.address);
+        },
+      });
+    }, 0);
+  });
+  if (!(twHasPoint(d.pickup) && twHasPoint(d.drop))) btn.disabled = true;
 }
 
 function bindMerchant(root) {
@@ -2063,15 +2127,12 @@ function bindMerchant(root) {
       n.addEventListener('input', () => {
         const map = { newName: 'name', newPhone: 'phone', newAddr: 'address', newBuilding: 'building', newLandmark: 'landmark' };
         d.drop[map[id]] = n.value;
-        if (!d.customer) {
-          // عميل جديد من غير إحداثيات: بنستخدم إحداثيات مركز المنطقة كتقدير
-          d.drop.lat = 30.0444;
-          d.drop.lng = 31.2357;
-        }
+        // عميل جديد من غير إحداثيات: مفيش إحداثي بديل — الخريطة تحت هي اللي بتحدد النقطة
         const btn = root.querySelector('#toReview');
-        btn.disabled = !(d.drop.name && d.drop.phone && d.drop.address && d.pickup);
+        twPinCards(root, d);
       });
     });
+    twPinCards(root, d);
     const tr = root.querySelector('#toReview');
     if (tr)
       tr.addEventListener('click', async () => {
