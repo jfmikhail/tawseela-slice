@@ -226,6 +226,21 @@
     var money = qa(root, '.money-card .money-value');
     if (money[0]) money[0].innerHTML = '<bdi><span dir="ltr">' + ar(o.agreed_price || o.suggested_price || 0) + '</span></bdi> جنيه';
     if (money[1]) money[1].innerHTML = '<bdi><span dir="ltr">' + ar(o.cod_amount || 0) + '</span></bdi> جنيه';
+    var art39 = q(root, '.map-art');
+    if (art39 && !q(root, '#twAcceptedMap')) {
+      art39.innerHTML = '';
+      var md39 = document.createElement('div');
+      md39.id = 'twAcceptedMap';
+      md39.style.cssText = 'height:133px;width:100%;border-radius:12px;overflow:hidden;background:#F2EEDC';
+      art39.appendChild(md39);
+      var m39 = function () {
+        if (typeof twRealMap === 'function') twRealMap(md39, {
+          pickup: o.pickup_lat != null ? { lat: o.pickup_lat, lng: o.pickup_lng } : null,
+          drop: o.drop_lat != null ? { lat: o.drop_lat, lng: o.drop_lng } : null,
+        });
+      };
+      if (window.requestAnimationFrame) window.requestAnimationFrame(m39); else setTimeout(m39, 60);
+    }
     var mapBtn = q(root, '.map-button');
     if (mapBtn && o.pickup_lat != null && o.drop_lat != null) {
       mapBtn.setAttribute('data-maps', o.pickup_lat + ',' + o.pickup_lng + ';' + o.drop_lat + ',' + o.drop_lng);

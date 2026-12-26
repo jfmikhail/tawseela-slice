@@ -1540,7 +1540,7 @@ function twRealMap(el, opts) {
   var a = pt(opts.pickup), b2 = pt(opts.drop);
   var map = window.L.map(el, {
     zoomControl: false,
-    attributionControl: false,
+    attributionControl: true,
     dragging: !!opts.editable,
     scrollWheelZoom: false,
     doubleClickZoom: !!opts.editable,
@@ -1548,7 +1548,11 @@ function twRealMap(el, opts) {
     boxZoom: false,
     keyboard: false,
   });
-  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  // سياسة OpenStreetMap بتحتاج نسبة واضحة على الخريطة نفسها
+  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+  }).addTo(map);
   var dot = function (ll, color) {
     return window.L.circleMarker(ll, { radius: 6, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }).addTo(map);
   };
@@ -1607,7 +1611,10 @@ function twAddressMap(root, prefix) {
     if (coordText) coordText.innerHTML = 'الموقع: <bdi dir="ltr">' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + '</bdi>';
   };
   var map = window.L.map(mapEl, { zoomControl: true }).setView([30.0444, 31.2357], 12);
-  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+  }).addTo(map);
   var marker = window.L.marker([30.0444, 31.2357], { draggable: true });
   var placed = false;
   var place = function (lat, lng) {
@@ -2483,7 +2490,7 @@ function courierCard(o, withButton) {
     <div class="kv"><span>الطرد</span><b>${ar(o.weight_kg)} كجم · ${o.size || '—'}</b></div>
     ${['published', 'offers'].includes(o.status) ? `<div class="kv"><span>الأوردر مفتوح للعروض</span><b>${offerWindowLeft(o)} · عروض ${ar(o.offers_count || 0)}</b></div>
       <span class="hint">ده وقت فتح الأوردر للعروض. عرضك إنت صالح ساعتين من تقديمه (قرار ٦٧).</span>` : ''}
-    ${routeSketch(o)}
+    <div id="twTripMap" style="height:130px;border-radius:12px;overflow:hidden;margin-top:8px;background:#F2EEDC"></div>
     ${
       o.pickup_lat != null && o.drop_lat != null
         ? `<a class="btn ghost small" style="display:block;text-align:center;margin-top:6px;text-decoration:none" target="_blank" rel="noopener"
@@ -4037,6 +4044,21 @@ function courierMine() {
 
 function bindCourier(root) {
   bindShared(root, 'courier');
+  // خريطة المسار على شاشة الرحلة: نفس كومبوننت الخريطة الواحد، ومن غير أي مسافة أو وقت منها
+  (function mountTripMap() {
+    var el = root.querySelector('#twTripMap');
+    if (!el || el.dataset.mounted) return;
+    var id = S.courier && S.courier.orderId;
+    var o = (S.data.courierOrders || []).concat(S.data.available || []).find(function (x) { return x.id === id; });
+    if (!o) return;
+    el.dataset.mounted = '1';
+    setTimeout(function () {
+      twRealMap(el, {
+        pickup: o.pickup_lat != null ? { lat: o.pickup_lat, lng: o.pickup_lng } : null,
+        drop: o.drop_lat != null ? { lat: o.drop_lat, lng: o.drop_lng } : null,
+      });
+    }, 0);
+  })();
   const pos = root.querySelector('#usePos');
   const posD = root.querySelector('#usePosDeliver');
   if (posD)
