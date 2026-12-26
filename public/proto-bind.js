@@ -1178,7 +1178,12 @@
     var so = q(root, '.send-offer');
     if (so && f) so.setAttribute('data-counter-send', f.id);
     var rem = q(root, '.remaining');
-    if (rem) rem.innerHTML = 'فاضل <bdi><span dir="ltr">' + ar(pend.length) + '</span></bdi> من <bdi><span dir="ltr">' + ar(offers().length) + '</span></bdi> عروض';
+    if (rem) {
+      // البروتوتايب بيقصد «فاضل كام عرض من الـ٥» = عدد عروض المناديب المسموح بيها ناقص المستخدم
+      // الحساب القديم كان بيعدّ عرض التاجر نفسه ويعرض إجمالي العروض في المقام
+      var usedC = offers().filter(function (x) { return x.side === 'courier' && x.status !== 'withdrawn'; }).length;
+      rem.innerHTML = 'فاضل <bdi><span dir="ltr">' + ar(Math.max(0, 5 - usedC)) + '</span></bdi> من <bdi><span dir="ltr">' + ar(5) + '</span></bdi> عروض';
+    }
   };
 
 
