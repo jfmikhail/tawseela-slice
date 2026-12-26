@@ -129,33 +129,6 @@ function seedDemo(db, opts = {}) {
   });
   event(o1, 25 * 60 * 1000, 'published', 'merchant', 'التاجر نشر الأوردر TW-1-226');
 
-  // ١ج) بند ٢٤٧: أوردر عدّى عليه أسبوع من غير ما حد يقبل عرض — لازم يتقفل «منتهي» تلقائيًا
-  const o1c = mk({
-    number: 'TW-1-240',
-    status: 'published',
-    shipment_type: 'طرد',
-    size: 'صغير',
-    weight_kg: 1,
-    declared_value: 300,
-    payment_status: 'cod',
-    cod_amount: 200,
-    drop_name: 'عميل أسبوع',
-    drop_phone: '01055550240',
-    drop_address: 'الدقي، شارع التحرير، عمارة ٣',
-    drop_lat: 30.038,
-    drop_lng: 31.212,
-    distance_km: 4.2,
-    duration_min: 18,
-    suggested_price: 45,
-    created_at: at(8 * 24 * 60 * 60 * 1000),
-  });
-  event(o1c, 8 * 24 * 60 * 60 * 1000, 'published', 'merchant', 'التاجر نشر الأوردر TW-1-240');
-  // ١د) بند ٢٤٧: عرض مندوب عدّى عليه ساعتين وهو معلّق — لازم ينسحب تلقائيًا بإشعار للطرفين
-  db.prepare(
-    `INSERT INTO offers (order_id, courier_id, side, price, eta_min, note, status, created_at, expires_at) VALUES (?, 1, 'courier', 55, 30, 'عرض قديم', 'pending', ?, ?)`
-  ).run(o1, at(3 * 60 * 60 * 1000), at(1 * 60 * 60 * 1000));
-  event(o1, 3 * 60 * 60 * 1000, 'offer', 'courier', 'محمد سيد قدّم عرض بسعر ٥٥ ج');
-
   // ١ب) منشور ومضمون — عشان المندوب يشوف «المطلوب حجزه من محفظتك» على الكارت قبل ما يقدّم عرض (قرار ٨٦)
   const o1b = mk({
     number: 'TW-1-235',
