@@ -2074,6 +2074,20 @@
     if (money[1]) money[1].textContent = ar(Math.round(fare * 1.5 * 10) / 10) + ' جنيه';
     var at = q(root, '.approval-time');
     if (at) at.style.display = 'none';
+    // بند ١١٦: المندوب لازم يشوف موافقة التاجر على استلام المرتجع كسطر على الشاشة.
+    // البروتوتايب مافيهوش السطر ده (بيتكلم عن موافقة الدعم بس)، فبيتضاف تحت كارت الموافقة
+    // لحد ما التاجر يوافق، وبعدها بيبقى «التاجر وافق على استلام المرتجع» + الوقت.
+    var approvalCard = q(root, '.approval-card');
+    if (approvalCard && approvalCard.parentNode && !q(root, '#merchantApproval')) {
+      var maLine = document.createElement('div');
+      maLine.className = 'kv';
+      maLine.id = 'merchantApproval';
+      maLine.style.margin = '0 2px 10px';
+      maLine.innerHTML = o.return_approved_at
+        ? '<span>التاجر وافق على استلام المرتجع</span><b>' + timeOf(o.return_approved_at) + '</b>'
+        : '<span>استلام المرتجع</span><b>التاجر لسه ماوافقش</b>';
+      approvalCard.parentNode.insertBefore(maLine, approvalCard.nextSibling);
+    }
     var frame = q(root, '.scan-frame');
     if (frame) {
       frame.style.cursor = 'pointer';
