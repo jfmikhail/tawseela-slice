@@ -1273,9 +1273,15 @@
       if (dr) dr.textContent = shortAddr(o.drop_address);
       var fromYou = o.courier_distance_km != null ? o.courier_distance_km : o.distance_from_you_km;
       var distBox = q(c, '.distance');
-      if (distBox && fromYou != null) {
-        distBox.innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi> كم';
-        distBox.setAttribute('title', 'المسافة منك لنقطة الاستلام');
+      if (distBox) {
+        if (fromYou != null) {
+          distBox.innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi> كم';
+          distBox.setAttribute('title', 'المسافة منك لنقطة الاستلام');
+        } else {
+          // من غير موقع للمندوب مفيش «مسافة منك» — منعرضش رقم المسار على إنه مسافتك
+          distBox.textContent = '—';
+          distBox.setAttribute('title', 'فعّل الموقع عشان تشوف المسافة منك لنقطة الاستلام');
+        }
       }
       var meta = qa(c, '.meta-item');
       if (meta[0] && fromYou != null) {
