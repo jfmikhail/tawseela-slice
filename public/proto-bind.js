@@ -1273,15 +1273,9 @@
       if (dr) dr.textContent = shortAddr(o.drop_address);
       var fromYou = o.courier_distance_km != null ? o.courier_distance_km : o.distance_from_you_km;
       var distBox = q(c, '.distance');
-      if (distBox) {
-        if (fromYou != null) {
-          distBox.innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi> كم';
-          distBox.setAttribute('title', 'المسافة منك لنقطة الاستلام');
-        } else {
-          // من غير موقع للمندوب مفيش «مسافة منك» — منعرضش رقم المسار على إنه مسافتك
-          distBox.textContent = '—';
-          distBox.setAttribute('title', 'فعّل الموقع عشان تشوف المسافة منك لنقطة الاستلام');
-        }
+      if (distBox && fromYou != null) {
+        distBox.innerHTML = '<bdi><span dir="ltr">' + ar(fromYou) + '</span></bdi> كم';
+        distBox.setAttribute('title', 'المسافة منك لنقطة الاستلام');
       }
       var meta = qa(c, '.meta-item');
       if (meta[0] && fromYou != null) {
@@ -1335,7 +1329,8 @@
         });
       }
       var price = q(c, '.merchant-price .num');
-      if (price) price.textContent = ar(o.suggested_price || 0);
+      // الرقم كان عريان تحت «التوصيل» — بقى معاه وحدته عشان ما يتقريش كعداد
+      if (price) price.innerHTML = '<bdi><span dir="ltr">' + ar(o.suggested_price || 0) + '</span></bdi><span style="font-size:12px;font-weight:800"> جنيه</span>';
       // سعر التوصيل أكبر رقم في الكارت، وشيب المناولة بوزن وحجم عاديين
       var priceStrong = q(c, '.merchant-price strong');
       if (priceStrong) { priceStrong.style.setProperty('font-size', '24px', 'important'); priceStrong.style.setProperty('line-height', '1.15', 'important'); }
