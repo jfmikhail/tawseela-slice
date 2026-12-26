@@ -1589,8 +1589,9 @@ function twAddressMap(root, prefix) {
 
 function bindMerchant(root) {
   bindShared(root, 'merchant');
-  if (S.merchant && (S.merchant.view === 'addAddress' || S.merchant.view === 'addCustomer')) {
-    twAddressMap(root, S.merchant.view === 'addAddress' ? 'pa' : 'pc');
+  // شاشة إضافة العميل عندها خريطتها جوه الفورم (.map-card في البروتوتايب)، فمبنضيفلهاش كارت تاني
+  if (S.merchant && S.merchant.view === 'addAddress') {
+    twAddressMap(root, 'pa');
   }
   root.querySelectorAll('[data-raise]').forEach((b) =>
     b.addEventListener('click', async () => {
