@@ -2636,6 +2636,22 @@ async function handleApi(req, res, url) {
       .run(...names.map((n) => cols[n]));
 
     const id = Number(info.lastInsertRowid);
+    // بند ٢٠٧: آخر عنوان استُخدم للعميل يبقى هو الافتراضي بعد كده — بيتسجل في قائمة عناوينه
+    // حتى لو العنوان جه من الأوردر نفسه.
+    try {
+      const cust = db.prepare(`SELECT id FROM customers WHERE merchant_id = ? AND phone = ?`).get(cols.merchant_id, cols.drop_phone);
+      if (cust && cols.drop_address) {
+        const existing = db.prepare(`SELECT id FROM customer_addresses WHERE customer_id = ? AND address_text = ?`).get(cust.id, cols.drop_address);
+        db.prepare(`UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?`).run(cust.id);
+        if (existing) {
+          db.prepare(`UPDATE customer_addresses SET is_default = 1, last_used_at = ? WHERE id = ?`).run(nowIso(), existing.id);
+        } else {
+          db.prepare(`INSERT INTO customer_addresses (customer_id, label, address_text, building, landmark, note, lat, lng, is_default, last_used_at)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`)
+            .run(cust.id, 'آخر عنوان', cols.drop_address, cols.drop_building, cols.drop_landmark, cols.drop_note, dropLat, dropLng, nowIso());
+        }
+      }
+    } catch (e) { /* لو الجدول لسه بيتعمل */ }
     if (discount) {
       // الاستخدام بيزيد مرة واحدة بس، وبنفس اللحظة اللي الأوردر بيتنشر فيها
       db.prepare(`UPDATE discount_codes SET used = used + 1, updated_at = ? WHERE code = ?`).run(nowIso(), discount.code);
