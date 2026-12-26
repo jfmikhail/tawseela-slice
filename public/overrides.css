@@ -236,3 +236,21 @@
 .timeline-step.pending .timeline-label, .timeline-step.pending .step-title, .timeline-step.pending .timeline-time { color: #9BA2AD; }
 .timeline-step.cancel-step .timeline-marker { background: #c0392b; border-color: #c0392b; }
 .timeline-step.cancel-step .step-title { color: #c0392b; font-weight: 900; }
+
+/* بند ٢٥: خط بيوصل نقط المراحل زي البروتوتايب (شاشة ٠٣) — كان مقصور على .tw-s03 */
+.timeline-list { position: relative; }
+.timeline-step { position: relative; }
+.timeline-step::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 9px;
+  top: 26px;
+  bottom: -13px;
+  width: 3px;
+  border-radius: 3px;
+  background: #B8BEC6;
+  z-index: 0;
+}
+.timeline-step.done::after { background: var(--green); }
+.timeline-step:last-child::after { display: none; }
+.timeline-step.cancel-step::after { display: none; }
