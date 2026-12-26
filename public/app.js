@@ -525,6 +525,27 @@ document.addEventListener('click', (ev) => {
   twGoBack();
 });
 
+// «العميل بيقول مجاش» على كارت المندوب كان زرار ميت (data-notdelivered من غير هاندلر).
+// بيفتح شاشة التسليم من غير كود للمندوب عشان يكتب المشكلة، وما بيفتحش تفاصيل الأوردر.
+document.addEventListener('click', (ev) => {
+  const nd = ev.target && ev.target.closest && ev.target.closest('[data-notdelivered]');
+  if (!nd) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  S.courier.orderId = Number(nd.dataset.notdelivered);
+  S.courier.view = 'deliver';
+  renderCourier();
+});
+
+// جرس مركز الإشعارات في الهيدر (data-go) كان زرار ميت كمان
+document.addEventListener('click', (ev) => {
+  const g = ev.target && ev.target.closest && ev.target.closest('[data-go]');
+  if (!g) return;
+  ev.preventDefault();
+  if (S.role === 'courier') { S.courier.view = 'notifications'; renderCourier(); }
+  else { S.merchant.view = 'notifications'; renderMerchant(); }
+});
+
 function shell(inner, activeTab, sid) {
   sid = sid || S._sid || '22';
   return `<div class="tw-s${sid || '22'}" data-proto="${sid || '22'}"><div class="phone"><div class="screen">
@@ -5057,14 +5078,6 @@ async function loadDocs() {
 }
 
 function bindSupportTabs(root) {
-  // كروت «الطلبات الحية» عندها data-open بس مفيش هاندلر على شاشة الدعم،
-  // فالدعم ما كانش يقدر يفتح أي أوردر منها.
-  root.querySelectorAll('[data-open]').forEach((n) =>
-    n.addEventListener('click', () => {
-      supportOrder = Number(n.dataset.open);
-      renderSupport();
-    })
-  );
   root.querySelectorAll('[data-stab]').forEach((n) =>
     n.addEventListener('click', () => {
       supportTab = n.dataset.stab;
