@@ -2614,10 +2614,12 @@ function courierCard(o, withButton) {
     ${o.status === 'cancelled' ? `<div class="cancelled-by">اتلغى بواسطة ${cancelByLabel(o.cancelled_by)}</div>` : ''}
     <div class="kv"><span>من</span><b>${o.pickup_address}</b></div>
     <div class="kv"><span>إلى</span><b>${o.drop_name} — ${o.drop_address}</b></div>
-    <div class="kv"><span>${o.courier_distance_km != null || o.distance_from_you_km != null ? 'المسافة منك للاستلام' : 'المسافة'}</span><b>${(() => {
+    ${(() => {
+      // لو مسافة «منك للاستلام» مش معروفة، السطر ده كان بيكرر مسار التسليم بنفس الأرقام
+      // تحت عنوان تاني. مفيش حاجة صحيحة نقولها هنا، فبنخفيه.
       const fromYou = o.courier_distance_km != null ? o.courier_distance_km : o.distance_from_you_km;
-      return fromYou != null ? `${ar(fromYou)} كم` : `${ar(o.distance_km)} كم · ${ar(o.duration_min)} دقيقة`;
-    })()}</b></div>
+      return fromYou != null ? `<div class="kv"><span>المسافة منك للاستلام</span><b>${ar(fromYou)} كم</b></div>` : '';
+    })()}
     <div class="kv"><span>مسار التسليم</span><b>${ar(o.distance_km)} كم · ${ar(o.duration_min)} دقيقة</b></div>
     <div class="kv"><span>السعر</span><b>${money(o.suggested_price)}</b></div>
     <div class="kv"><span>COD</span><b>${o.cod_amount ? money(o.cod_amount) : 'صفر'}</b></div>
