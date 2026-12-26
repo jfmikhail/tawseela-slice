@@ -864,7 +864,8 @@
     // «تعديل» كان زرار ميت: الفورم مخفي ومفيش أي هاندلر بيفتحه، فعميل جديد على الخطوة دي
     // ما كانش يتكتب له اسم ولا عنوان أصلاً.
     qa(root, '.edit-btn').forEach(function (btn) {
-      var form = btn.parentNode ? btn.parentNode.querySelector('.info-edit') : null;
+      var cardEl = btn.closest ? btn.closest('.info-card') : null;
+      var form = cardEl ? cardEl.querySelector('.info-edit') : null;
       if (!form) return;
       btn.addEventListener('click', function () {
         var open = form.style.display !== 'none' && form.style.display !== '';
@@ -874,9 +875,24 @@
         if (!open && first) first.focus();
       });
     });
-    var editInputs = qa(root, '.edit-form .field-input, .edit-form input');
+    // الفورم اسمه .info-edit مش .edit-form، وكانت الحقول بلا ids فمفيش أي ربط بالمسودة:
+    // كتابة اسم المستلم أو عنوانه على الخطوة دي ما كانتش بتوصل للأوردر خالص.
     var mapIds = ['newName', 'newPhone', 'newAddr', 'newFloor', 'newLandmark', 'newNote'];
-    editInputs.forEach(function (inp, i) { if (mapIds[i]) inp.id = mapIds[i]; });
+    var recCard = qa(root, '.info-card')[1] || null;
+    var recForm = recCard ? recCard.querySelector('.info-edit') : null;
+    if (recForm) {
+      var recKeys = ['name', 'phone', 'address', 'building', 'landmark', 'note'];
+      qa(recForm, 'input').forEach(function (inp, i) {
+        if (!inp.id && mapIds[i]) inp.id = mapIds[i];
+        if (!recKeys[i]) return;
+        inp.addEventListener('input', function () {
+          if (!d.drop) d.drop = {};
+          d.drop[recKeys[i]] = inp.value;
+        });
+      });
+    }
+    var editInputs = qa(root, '.info-edit .field-input, .info-edit input');
+    editInputs.forEach(function (inp, i) { if (!inp.id && mapIds[i]) inp.id = mapIds[i]; });
     if (editInputs[0] && !editInputs[0].value) editInputs[0].value = (d.drop && d.drop.name) || '';
     if (editInputs[1] && !editInputs[1].value) editInputs[1].value = (d.drop && d.drop.phone) || '';
     if (editInputs[2] && !editInputs[2].value) editInputs[2].value = (d.drop && d.drop.address) || '';
