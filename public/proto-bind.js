@@ -1213,18 +1213,26 @@
         who.style.setProperty('font-size', '12px', 'important');
         who.style.setProperty('margin-bottom', '2px', 'important');
         who.style.setProperty('white-space', 'nowrap', 'important');
+        who.style.setProperty('flex', '0 0 auto', 'important');
         // سطر التاجر والرقم بياخد سطره لوحده فوق باقي الهيد، والشرائح تفضل في صفها
-        who.style.setProperty('flex-basis', '100%', 'important');
-        who.style.setProperty('order', '-1', 'important');
-        var headEl = q(c, '.card-head');
-        if (headEl) { headEl.style.setProperty('flex-wrap', 'wrap', 'important'); headEl.style.setProperty('row-gap', '4px', 'important'); }
+
         var rate = o.merchant_rating && o.merchant_rating.avg ? Math.round(Number(o.merchant_rating.avg) * 10) / 10 : null;
         var rateTxt = rate == null ? '' : '<span class="star-inline" dir="ltr">' + String(rate) + ' ★</span>';
         // رقم الأوردر الكامل جنب اسم التاجر: المندوب محتاجه ليطابق الكارت مع الرحلة،
         // ووصف الشحنة اللي طلبه المستخدم فضل في مكانه تحت
         who.innerHTML = '<b>' + esc(o.pickup_name || 'التاجر') + '</b>' + rateTxt +
           (o.merchant_verified === false ? '' : '<span class="chip green">موثّق</span>');
-        ident0.parentNode.insertBefore(who, ident0);
+        // اسم التاجر ورقم الأوردر في بلوك فوق الهيد — بره صندوق الهيد عشان ما يتزاحموش مع الشرائح
+        var topBox = document.createElement('div');
+        topBox.className = 'tw-card-top';
+        topBox.style.setProperty('display', 'flex', 'important');
+        topBox.style.setProperty('flex-wrap', 'wrap', 'important');
+        topBox.style.setProperty('align-items', 'center', 'important');
+        topBox.style.setProperty('column-gap', '6px', 'important');
+        topBox.appendChild(who);
+        var headParent = q(c, '.card-head');
+        if (headParent && headParent.parentNode) headParent.parentNode.insertBefore(topBox, headParent);
+        else ident0.parentNode.insertBefore(topBox, ident0);
         // رقم الأوردر الكامل في سطر مستقل تحت الهيد — المندوب محتاجه ليطابق الكارت مع الرحلة.
         // بره صندوق الهيد عشان ما يتزاحمش مع اسم التاجر ولا الشرائح على أي عرض شاشة
         var idLine = document.createElement('div');
@@ -1236,9 +1244,7 @@
         idLine.style.setProperty('margin', '2px 0 0 10px', 'important');
         idLine.style.setProperty('text-align', 'left', 'important');
         idLine.textContent = '#' + String(o.number || '');
-        var headBox = q(c, '.card-head');
-        if (headBox && headBox.parentNode) headBox.parentNode.insertBefore(idLine, headBox.nextSibling);
-        else who.parentNode.insertBefore(idLine, who.nextSibling);
+        topBox.appendChild(idLine);
       }
       // بند ١٠٨ + قرار ٦٧ — خروج متعمد عن البروتوتايب (مسجل في merchant-pass.md):
       // البروتوتايب مفيهوش خانة لعدد العروض ولا لوقت نافذة العروض، والوثيقة بتطلبهم على الكارت
