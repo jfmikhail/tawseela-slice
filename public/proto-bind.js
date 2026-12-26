@@ -1290,7 +1290,7 @@
       // بند ٣٠١: مين اللي ألغى
       if (o.status === 'cancelled' && o.cancelled_by) {
         var cancelLine = document.createElement('div');
-        cancelLine.className = 'offers-line';
+        cancelLine.className = 'cancelled-by';
         cancelLine.textContent = 'اتلغى بواسطة ' + ({ merchant: 'التاجر', courier: 'المندوب', support: 'الدعم', merchant_absent: 'المندوب (التاجر كان غايب)' }[o.cancelled_by] || '—');
         c.appendChild(cancelLine);
       }
@@ -1935,8 +1935,7 @@
       // بند ٣٠١: «اتلغى بواسطة» على كارت الأوردر الملغي
       if (o.status === 'cancelled') {
         var whoLine = document.createElement('div');
-        whoLine.className = 'offers-line';
-        whoLine.style.setProperty('font-size', '11px', 'important');
+        whoLine.className = 'cancelled-by';
         whoLine.textContent = 'اتلغى بواسطة ' + ({ merchant: 'التاجر', courier: 'المندوب', support: 'الدعم', merchant_absent: 'المندوب (التاجر كان غايب)' }[o.cancelled_by] || '—');
         n.appendChild(whoLine);
       }

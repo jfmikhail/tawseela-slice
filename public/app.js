@@ -711,7 +711,7 @@ function merchantList() {
         <span>${o.merchant_name || o.pickup_name || 'التاجر'}</span>${o.merchant_verified ? '<span class="verified-badge" style="padding:1px 7px;border-radius:999px;background:#E8F5E9;color:#1B7F3B;font-size:10px;font-weight:700">موثّق</span>' : ''}
       </div>
       ${dateBit(o)}
-      ${o.status === 'cancelled' ? `<div class="merchant-line" style="margin-top:2px;font-size:11px;color:#c0392b;font-weight:700">اتلغى بواسطة ${cancelByLabel(o.cancelled_by)}</div>` : ''}
+      ${o.status === 'cancelled' ? `<div class="cancelled-by">اتلغى بواسطة ${cancelByLabel(o.cancelled_by)}</div>` : ''}
       <div class="meta-row">
         <svg viewBox="0 0 24 24" fill="#CB8E02" stroke="#CB8E02" stroke-width="1.5">
           <path d="M12 22s8-8.1 8-13A8 8 0 0 0 4 9c0 4.9 8 13 8 13z"></path>
@@ -2393,7 +2393,7 @@ function courierCard(o, withButton) {
     <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);font-weight:700;margin-bottom:6px">
       <span>${shortType(o)}</span><span>·</span>${statusChip(o.status)}
     </div>
-    ${o.status === 'cancelled' ? `<div style="font-size:11px;color:#c0392b;font-weight:700;margin-bottom:6px">اتلغى بواسطة ${cancelByLabel(o.cancelled_by)}</div>` : ''}
+    ${o.status === 'cancelled' ? `<div class="cancelled-by">اتلغى بواسطة ${cancelByLabel(o.cancelled_by)}</div>` : ''}
     <div class="kv"><span>من</span><b>${o.pickup_address}</b></div>
     <div class="kv"><span>إلى</span><b>${o.drop_name} — ${o.drop_address}</b></div>
     <div class="kv"><span>${o.courier_distance_km != null || o.distance_from_you_km != null ? 'المسافة منك للاستلام' : 'المسافة'}</span><b>${(() => {
@@ -5922,7 +5922,7 @@ function renderSupportOrder(root, tabs) {
         <button class="btn ghost small" style="margin-top:6px" data-new-dispute="${o.id}">افتح نزاع على الأوردر</button>
         ${
           o.status === 'assigned'
-            ? `<div style="border-top:1px dashed #f0e9dd;margin-top:10px;padding-top:10px">
+            ? `<div class="tw-support-cancel" style="border-top:1px dashed #f0e9dd;margin-top:10px;padding-top:10px">
                  <div class="card-label" style="margin-bottom:5px">إلغاء من الدعم (بند ١٩٧)</div>
                  <div class="field"><input id="scReason" placeholder="سبب الإلغاء (إجباري)" /></div>
                  <button class="btn small" style="margin-top:8px" id="supportCancel">إلغاء الأوردر — بدون تعويض وبدون رسوم</button>

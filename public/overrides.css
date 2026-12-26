@@ -215,3 +215,9 @@
 
 /* أيقونة البحث رجعت جوه مربع البحث (البايندر كان بيستبدل المربع كله بإنبوت) */
 .search-field > svg, .search-box > svg{flex:0 0 auto;width:18px;height:18px;color:var(--muted)}
+
+/* بند ٣٠١: سطر «اتلغى بواسطة» واحد على كل الشاشات — نفس اللون والوزن والمكان */
+.cancelled-by { color: #c0392b !important; font-weight: 700 !important; font-size: 11px !important; margin-top: 4px !important; }
+/* بند ١٩٧: بلوك إلغاء الدعم — الزرار مش فوق النص */
+.tw-support-cancel .btn { display: block; width: 100%; margin-top: 8px; }
+.tw-support-cancel .hint { display: block; margin-top: 8px; line-height: 1.6; }
