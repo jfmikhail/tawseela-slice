@@ -864,8 +864,10 @@
         if (typeof renderMerchant === 'function') renderMerchant();
       };
     });
-    if (infos[1]) fillInfo(infos[1], (d.drop && d.drop.name) || (cust0 && cust0.name), (d.drop && d.drop.phone) || (cust0 && cust0.phone), (d.drop && d.drop.address) || (cust0 && cust0.address_text));
-    else if (infos[0]) fillInfo(infos[0], (d.drop && d.drop.name) || (d.customer && d.customer.name), (d.drop && d.drop.phone) || (d.customer && d.customer.phone), (d.drop && d.drop.address));
+    // مفيش عميل مختار = «—» مش بيانات أول عميل في القايمة: الكارت كان بيعرض اسم
+    // سارة ورقمها كأنهم مختارين قبل ما التاجر يختار أي حد.
+    if (infos[1]) fillInfo(infos[1], d.drop && d.drop.name, d.drop && d.drop.phone, d.drop && d.drop.address);
+    else if (infos[0]) fillInfo(infos[0], d.drop && d.drop.name, d.drop && d.drop.phone, d.drop && d.drop.address);
     // «تعديل» كان زرار ميت: الفورم مخفي ومفيش أي هاندلر بيفتحه، فعميل جديد على الخطوة دي
     // ما كانش يتكتب له اسم ولا عنوان أصلاً.
     qa(root, '.edit-btn').forEach(function (btn) {
