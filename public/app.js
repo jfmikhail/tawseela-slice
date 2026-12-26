@@ -1546,9 +1546,17 @@ function twAddressMap(root, prefix) {
     '<div class="hint" style="margin-top:6px" id="' + prefix + 'Coords">لسه مفيش موقع — اضغط على الخريطة أو الصق رابط الخرائط</div>';
   // الكارت كان بيتحط آخر الشاشة بعد شريط التابات فجزءه السفلي كان بيطلع برة فريم الموبايل
   // ويبان كأنه خريطة تانية — مكانه فوق زرار الحفظ جوه الفورم.
-  var anchor = root.querySelector('.save-button, .primary-button, [data-cust-save], [data-addr-save]');
-  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor);
-  else holder.appendChild(card);
+  // المستند عنده بلوك خريطة واحد تحت صف لصق الرابط (البروتوتايب بيرسمه ثابت) — بنحط
+  // الخريطة التفاعلية في نفس المكان ونشيل البلوك الثابت، فمافيش خريطتين ولا خريطة ميتة.
+  var protoMock = root.querySelector('.map-card');
+  if (protoMock && protoMock.parentNode) {
+    protoMock.parentNode.insertBefore(card, protoMock);
+    protoMock.remove();
+  } else {
+    var anchor = root.querySelector('.save-button, .primary-button, [data-cust-save], [data-addr-save]');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor);
+    else holder.appendChild(card);
+  }
   var mapEl = document.getElementById(prefix + 'Map');
   var coordText = document.getElementById(prefix + 'Coords');
   var set = function (lat, lng) {
@@ -1589,9 +1597,8 @@ function twAddressMap(root, prefix) {
 
 function bindMerchant(root) {
   bindShared(root, 'merchant');
-  // شاشة إضافة العميل عندها خريطتها جوه الفورم (.map-card في البروتوتايب)، فمبنضيفلهاش كارت تاني
-  if (S.merchant && S.merchant.view === 'addAddress') {
-    twAddressMap(root, 'pa');
+  if (S.merchant && (S.merchant.view === 'addAddress' || S.merchant.view === 'addCustomer')) {
+    twAddressMap(root, S.merchant.view === 'addAddress' ? 'pa' : 'pc');
   }
   root.querySelectorAll('[data-raise]').forEach((b) =>
     b.addEventListener('click', async () => {
