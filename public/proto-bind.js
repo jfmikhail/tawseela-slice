@@ -1120,13 +1120,38 @@
       var cTpl = tC ? tC.cloneNode(true) : null;
       var mTpl = tM ? tM.cloneNode(true) : null;
       thread.innerHTML = '';
+      // البروتوتايب بيعرض العروض جوه المحادثة نفسها («عرض مبدئي ١٢٠٠ جنيه»)،
+      // وكان التاجر بيشوف رسايل فاضية وهو على وشك يقبل رقم مش شايفه.
+      var items = [];
       ((S.chat && S.chat.items) || []).forEach(function (m) {
         var isMine = m.side === 'merchant' || m.role === 'merchant' || m.from === 'merchant' || m.author === 'merchant' || m.sender === 'merchant';
-        var tpl = isMine ? mTpl : cTpl;
+        items.push({ t: new Date(m.at || m.created_at || 0).getTime(), mine: isMine, text: m.body || m.text || '' });
+      });
+      offers().forEach(function (f) {
+        if (f.status === 'withdrawn') return;
+        items.push({
+          t: new Date(f.created_at || 0).getTime(),
+          mine: f.side === 'merchant',
+          price: f.price,
+          eta: f.eta_min,
+          who: f.courier_name || ''
+        });
+      });
+      items.sort(function (a, b) { return a.t - b.t; });
+      items.forEach(function (it) {
+        var tpl = it.mine ? mTpl : cTpl;
         if (!tpl) return;
         var n = tpl.cloneNode(true);
-        set(n, '.message-text', m.body || m.text || '');
-        set(n, '.message-time', m.at || m.created_at ? timeOf(m.at || m.created_at) + ' م' : '');
+        var body = it.text;
+        if (body === undefined) {
+          var amount = '<bdi><span dir="ltr">' + ar(it.price) + '</span></bdi> جنيه';
+          body = it.mine ? 'عرضك: ' + amount : (it.who ? it.who + ': ' : '') + amount;
+          if (it.eta) body += ' — الوصول للاستلام <bdi><span dir="ltr">' + ar(it.eta) + '</span></bdi> دقيقة';
+        }
+        var txt = q(n, '.message-text');
+        if (txt) { if (it.text === undefined) txt.innerHTML = body; else txt.textContent = body; }
+        var tm = q(n, '.message-time');
+        if (tm && it.t) tm.innerHTML = '<bdi><span dir="ltr">' + timeOf(new Date(it.t).toISOString()) + ' م</span></bdi>';
         thread.appendChild(n);
       });
       if (!thread.children.length) {
