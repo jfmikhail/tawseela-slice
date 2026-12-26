@@ -267,3 +267,66 @@
   line-height: 15px;
   text-align: center;
 }
+
+/* شريط التطبيق العلوي (appbar) في الشاشات اللي برة فريم الموبايل: قواعده كانت متقفلة على
+   .tw-s01/.tw-s02 بس، فكان بيترسم من غير ترتيب، وبيرث خط GT America اللاتيني من body
+   مع letter-spacing سالب — وده بيكسر وصل الحروف العربية في شريحة «مندوب». */
+.appbar {
+  height: 27px;
+  flex: 0 0 27px;
+  margin: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  direction: rtl;
+}
+.appbar,
+.appbar * {
+  font-family: Cairo, "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0;
+}
+.appbar .brand-group,
+.appbar .brand-cluster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  direction: rtl;
+}
+.appbar .brand {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #0B1B3A;
+}
+.appbar .brand-mark,
+.appbar .brand-mark-circle {
+  width: 20px;
+  height: 20px;
+  color: #CB8E02;
+}
+.appbar .menu-icon {
+  width: 17px;
+  height: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #0B1B3A;
+}
+.appbar .role-chip {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #F3EBD5;
+  color: #8A5F00;
+}
+.appbar .bell-btn {
+  position: static;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
