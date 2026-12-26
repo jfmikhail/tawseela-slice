@@ -221,3 +221,18 @@
 /* بند ١٩٧: بلوك إلغاء الدعم — الزرار مش فوق النص */
 .tw-support-cancel .btn { display: block; width: 100%; margin-top: 8px; }
 .tw-support-cancel .hint { display: block; margin-top: 8px; line-height: 1.6; }
+
+/* بند ٢٥: مراحل الأوردر كانت بتترسم كلها رمادي بره شاشة البروتوتايب ٠٣ —
+   القواعد دي بتخلي المرحلة الحالية والمنتهية باينة على أي شاشة بتستخدم نفس الكلاسات */
+.timeline-step.done .timeline-marker { background: var(--green); border-color: var(--green); }
+.timeline-step.current .timeline-marker {
+  width: 20px; height: 20px;
+  background: var(--gold);
+  border: 4px solid #F4E4BC;
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.timeline-step.pending .timeline-marker { background: var(--card); border: 2px solid #B9C0C9; }
+.timeline-step.current .timeline-label, .timeline-step.current .step-title { color: var(--gold); font-weight: 900; }
+.timeline-step.pending .timeline-label, .timeline-step.pending .step-title, .timeline-step.pending .timeline-time { color: #9BA2AD; }
+.timeline-step.cancel-step .timeline-marker { background: #c0392b; border-color: #c0392b; }
+.timeline-step.cancel-step .step-title { color: #c0392b; font-weight: 900; }
