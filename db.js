@@ -46,6 +46,20 @@ CREATE TABLE IF NOT EXISTS customers (
   lng REAL
 );
 
+CREATE TABLE IF NOT EXISTS customer_addresses (
+  id INTEGER PRIMARY KEY,
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  label TEXT,
+  address_text TEXT NOT NULL,
+  building TEXT,
+  landmark TEXT,
+  note TEXT,
+  lat REAL,
+  lng REAL,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  last_used_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS pickup_addresses (
   id INTEGER PRIMARY KEY,
   merchant_id INTEGER NOT NULL REFERENCES merchants(id),
@@ -300,6 +314,17 @@ CREATE TABLE IF NOT EXISTS tickets (
   if (!cols.includes('arrived_at')) db.exec('ALTER TABLE orders ADD COLUMN arrived_at TEXT');
   if (!cols.includes('call_attempts')) db.exec('ALTER TABLE orders ADD COLUMN call_attempts INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('no_code_near')) db.exec('ALTER TABLE orders ADD COLUMN no_code_near INTEGER NOT NULL DEFAULT 0');
+  // بند ١٢٧/٢٠٧: كل عميل عنده قائمة عناوين مش عنوان واحد — بنزرع العنوان المحفوظ مرة واحدة
+  // لأي عميل لسه ملهوش صفوف، عشان الشاشة تبقى قائمة حقيقية من غير ما نضيّع بيانات قديمة.
+  try {
+    const seeded = db.prepare(`SELECT c.id, c.address_text, c.building, c.landmark, c.note, c.lat, c.lng
+                                 FROM customers c
+                                WHERE c.address_text IS NOT NULL AND TRIM(c.address_text) <> ''
+                                  AND NOT EXISTS (SELECT 1 FROM customer_addresses a WHERE a.customer_id = c.id)`).all();
+    const ins = db.prepare(`INSERT INTO customer_addresses (customer_id, label, address_text, building, landmark, note, lat, lng, is_default)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`);
+    seeded.forEach((c) => ins.run(c.id, 'العنوان المحفوظ', c.address_text, c.building || null, c.landmark || null, c.note || null, c.lat || null, c.lng || null));
+  } catch (e) { /* الجدول بيتعمل فوق، والزرع بيتنفذ مرة واحدة */ }
   const mcols = db.prepare('PRAGMA table_info(merchants)').all().map((c) => c.name);
   if (!mcols.includes('payout_method')) db.exec('ALTER TABLE merchants ADD COLUMN payout_method TEXT');
   if (!mcols.includes('payout_account')) db.exec('ALTER TABLE merchants ADD COLUMN payout_account TEXT');

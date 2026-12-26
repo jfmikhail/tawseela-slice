@@ -891,6 +891,18 @@
         var ed = q(n, '.edit-action'); if (ed) ed.remove();
         body.appendChild(n);
       });
+      var addAddrBtn = document.createElement('button');
+      addAddrBtn.className = 'btn ghost';
+      addAddrBtn.id = 'custAddAddr';
+      addAddrBtn.style.marginTop = '10px';
+      addAddrBtn.textContent = '+ إضافة عنوان';
+      body.appendChild(addAddrBtn);
+      addAddrBtn.addEventListener('click', function () {
+        // بند ١٢٧: نفس فورم إضافة العنوان (شاشة ٢٩) بس بيحفظ على العميل
+        S.merchant.addrCustomer = c.id;
+        S.merchant.view = 'addAddress';
+        renderMerchant();
+      });
       var useBtn = document.createElement('button');
       useBtn.className = 'primary-button';
       useBtn.id = 'custUse';

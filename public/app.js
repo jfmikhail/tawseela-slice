@@ -3474,24 +3474,22 @@ function bindShared(root, role) {
       // بند ١٣١: الإحداثيات اللي اتأكدت على الخريطة بتتحفظ مع العنوان
       const lat = (document.getElementById('paLat') || {}).value || null;
       const lng = (document.getElementById('paLng') || {}).value || null;
+      // بند ١٢٧: نفس الفورم بيخدم دفتر عناوين التاجر وعناوين العميل
+      const forCustomer = S.merchant.addrCustomer || null;
       try {
-        await api('/api/addresses', { label, address_text: text, lat: lat ? Number(lat) : undefined, lng: lng ? Number(lng) : undefined });
-        await refresh();
-        S.merchant.view = 'addresses';
-        renderMerchant();
-        toast('العنوان اتحفظ');
-      } catch (e) { toast(e.message, true); }
-    })
-  );
-  root.querySelectorAll('[data-addr-save]').forEach((n) =>
-    n.addEventListener('click', async () => {
-      const label = ((document.getElementById('paLabel') || {}).value || '').trim();
-      const text = ((document.getElementById('paText') || {}).value || '').trim();
-      if (!label || !text) return toast('اسم المكان والعنوان مطلوبين', true);
-      // بند ١٣١: الإحداثيات اللي اتأكدت على الخريطة بتتحفظ مع العنوان
-      const lat = (document.getElementById('paLat') || {}).value || null;
-      const lng = (document.getElementById('paLng') || {}).value || null;
-      try {
+        if (forCustomer) {
+          await api('/api/customers/' + forCustomer + '/addresses', {
+            label, address_text: text,
+            lat: lat ? Number(lat) : undefined, lng: lng ? Number(lng) : undefined
+          });
+          S.merchant.addrCustomer = null;
+          S.merchant.customerId = forCustomer;
+          S.merchant.view = 'customer';
+          await refresh();
+          await loadCustomer();
+          toast('العنوان اتضاف للعميل');
+          return;
+        }
         await api('/api/addresses', { label, address_text: text, lat: lat ? Number(lat) : undefined, lng: lng ? Number(lng) : undefined });
         await refresh();
         S.merchant.view = 'addresses';

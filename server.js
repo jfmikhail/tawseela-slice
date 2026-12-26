@@ -2230,13 +2230,50 @@ async function handleApi(req, res, url) {
       .prepare(`SELECT id FROM orders WHERE merchant_id = ? AND drop_phone = ? ORDER BY id DESC`)
       .all(mid, c.phone)
       .map((o) => getOrder(o.id));
-    const seen = [];
-    orders.forEach((o) => {
-      if (o.drop_address && seen.indexOf(o.drop_address) < 0) seen.push(o.drop_address);
-    });
-    if (!seen.length && c.address_text) seen.push(c.address_text);
-    const addresses = seen.map((a, i) => ({ id: i + 1, label: i === 0 ? 'آخر عنوان' : 'عنوان', address_text: a, is_default: i === 0 }));
+    // بند ١٢٧: العناوين من جدول العميل نفسه، مش مستنتجة من الأوردرات — العنوان اللي يتضاف
+    // بإيده لازم يظهر حتى لو العميل لسه معملش أوردر تاني.
+    let addresses = db
+      .prepare(`SELECT id, label, address_text, building, landmark, note, lat, lng, is_default, last_used_at
+                  FROM customer_addresses WHERE customer_id = ?
+                 ORDER BY is_default DESC, COALESCE(last_used_at, '') DESC, id DESC`)
+      .all(c.id);
+    if (!addresses.length) {
+      const seen = [];
+      orders.forEach((o) => { if (o.drop_address && seen.indexOf(o.drop_address) < 0) seen.push(o.drop_address); });
+      if (!seen.length && c.address_text) seen.push(c.address_text);
+      const ins = db.prepare(`INSERT INTO customer_addresses (customer_id, label, address_text, is_default) VALUES (?, ?, ?, ?)`);
+      seen.forEach((a, i) => ins.run(c.id, i === 0 ? 'آخر عنوان' : 'عنوان', a, i === 0 ? 1 : 0));
+      addresses = db
+        .prepare(`SELECT id, label, address_text, building, landmark, note, lat, lng, is_default, last_used_at
+                    FROM customer_addresses WHERE customer_id = ? ORDER BY is_default DESC, id DESC`)
+        .all(c.id);
+    }
     return sendJson(res, 200, { customer: c, orders, addresses });
+  }
+
+  const custAddrMatch = url.pathname.match(/^\/api\/customers\/(\d+)\/addresses$/);
+  if (custAddrMatch && req.method === 'POST') {
+    const me = auth.currentUser(req);
+    if (!me || me.role !== 'merchant') return sendJson(res, 401, { error: 'لازم تدخل كتاجر' });
+    const m = auth.merchantOf(me.id);
+    const mid = m ? m.id : 1;
+    const cid = Number(custAddrMatch[1]);
+    const c = db.prepare(`SELECT * FROM customers WHERE id = ? AND merchant_id = ?`).get(cid, mid);
+    if (!c) return sendJson(res, 404, { error: 'العميل مش موجود' });
+    const b = await readBody(req);
+    const text = String(b.address_text || '').trim();
+    const label = String(b.label || '').trim() || 'عنوان';
+    if (!text) return sendJson(res, 400, { error: 'العنوان مطلوب' });
+    const count = db.prepare(`SELECT COUNT(*) AS n FROM customer_addresses WHERE customer_id = ?`).get(cid).n;
+    const makeDefault = b.is_default === true || count === 0;
+    if (makeDefault) db.prepare(`UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?`).run(cid);
+    const row = db
+      .prepare(`INSERT INTO customer_addresses (customer_id, label, address_text, building, landmark, note, lat, lng, is_default, last_used_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(cid, label, text, b.building || null, b.landmark || null, b.note || null,
+           b.lat != null ? Number(b.lat) : null, b.lng != null ? Number(b.lng) : null,
+           makeDefault ? 1 : 0, makeDefault ? new Date().toISOString() : null);
+    return sendJson(res, 201, { ok: true, id: Number(row.lastInsertRowid), is_default: makeDefault });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/support/disputes') {
