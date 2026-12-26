@@ -304,6 +304,12 @@ function ensureAdminTables() {
       /* موجود */
     }
   }
+  // قرار ١٠ (معدل ١ ديسمبر): رسوم إلغاء الأدمن/الدعم بتتسجل كصفر — مفيش فلوس بتتحرك
+  try {
+    db.prepare(`ALTER TABLE cancels ADD COLUMN fee REAL DEFAULT 0`).run();
+  } catch (e) {
+    /* موجود */
+  }
   // قرار ١٢٠: النزاع بيخسره الطرف اللي الأدمن حكم ضده
   try {
     db.prepare(`ALTER TABLE disputes ADD COLUMN loser TEXT`).run();
@@ -730,6 +736,20 @@ function halfFareDue(order, why) {
     `الأوردر ${order.number}: ${why} — نص الأجرة ${amount} ج مستحق للمندوب عليك.`
   );
   return amount;
+}
+
+// بند ١٩٧: إلغاء من الدعم لأوردر مضمون لازم يفك حجز قيمة الطرد ويرجّعها للمندوب
+function releaseGuaranteeLock(order) {
+  const locked = Number(order.locked_amount || 0);
+  if (!(locked > 0)) return 0;
+  const cw = db.prepare(`SELECT * FROM wallets WHERE user_id = (SELECT user_id FROM couriers WHERE id = ?)`).get(order.courier_id);
+  if (cw) {
+    db.prepare(`UPDATE wallets SET locked = locked - ?, balance = balance + ? WHERE id = ?`).run(locked, locked, cw.id);
+    db.prepare(`INSERT INTO wallet_tx (wallet_id, order_id, type, amount, direction, note, at) VALUES (?, ?, 'unlock', ?, 'in', ?, ?)`)
+      .run(cw.id, order.id, locked, 'فك حجز الضمان بعد إلغاء من الدعم', nowIso());
+  }
+  db.prepare(`UPDATE orders SET locked_amount = 0 WHERE id = ?`).run(order.id);
+  return locked;
 }
 
 function settleGuarantee(order) {
@@ -1496,17 +1516,20 @@ async function handleApi(req, res, url) {
     if (order.status !== 'assigned') {
       return sendJson(res, 409, { error: 'إلغاء الدعم في المرحلة دي متاح بعد قبول المندوب وقبل الاستلام بس' });
     }
-    const atFault = ['merchant', 'courier'].includes(String(b.at_fault)) ? String(b.at_fault) : null;
+    // قرار ١٠ (معدل ١ ديسمبر): مفيش تعويض ومفيش رسوم ١٠ ج في أي إلغاء من الدعم/المدير عند الإطلاق.
+    // الرسوم بتتسجل على الأوردر كصفر (خانة موجودة ومطفية)، ومفيش فلوس بتتحرك، والإلغاء مش بيتحسب
+    // على المندوب في عدّاد الإيقاف. الحجز المعلّق على الأوردر بيتفك ويرجع للمندوب.
+    const released = releaseGuaranteeLock(order);
     db.prepare(`UPDATE orders SET status = 'cancelled', closed_at = ? WHERE id = ?`).run(nowIso(), oid);
     db.prepare(`UPDATE offers SET status = 'withdrawn', decided_at = ? WHERE order_id = ? AND status = 'pending'`).run(nowIso(), oid);
-    db.prepare(`INSERT INTO cancels (order_id, user_id, role, note, at) VALUES (?, ?, 'support', ?, ?)`).run(oid, me.id, reason, nowIso());
-    const fee = chargeSupportCancelFee(order, atFault, `إلغاء من الدعم — ${reason}`);
+    db.prepare(`INSERT INTO cancels (order_id, user_id, role, note, at, fee) VALUES (?, ?, 'support', ?, ?, 0)`).run(oid, me.id, reason, nowIso());
+    const fee = { charged: false, amount: 0, reason: 'قرار ١٠: بدون رسوم أو تعويض' };
     logEvent(
       oid,
       'cancelled_by_support',
       'support',
-      `الدعم ألغى الأوردر بعد القبول وقبل الاستلام — السبب: ${reason} — بدون تعويض للمندوب` +
-        (fee.charged ? ` — رسوم إلغاء ${fee.amount} ج على ${atFault === 'courier' ? 'المندوب' : 'التاجر'}` : '')
+      `الدعم ألغى الأوردر بعد القبول وقبل الاستلام — السبب: ${reason} — بدون تعويض وبدون رسوم (قرار ١٠)` +
+        (released > 0 ? ` — اتحل حجز ${released} ج من محفظة المندوب` : '')
     );
     notifications.notify(
       notifications.merchantUserId(order),

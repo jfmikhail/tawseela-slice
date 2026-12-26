@@ -1262,7 +1262,7 @@ function merchantAssigned25(o) {
     ${showPickupCode(o)}
     <div class="card" data-tw-cancel="1">
       <div class="card-head"><span class="card-title">إلغاء الأوردر</span><span class="chip gray">بعد القبول — عن طريق الدعم</span></div>
-      <p class="page-sub" style="margin:0 0 8px">بعد ما مندوب قبل العرض مفيش إلغاء من عندك. كلّم الدعم، ورسوم الإلغاء الذاتي بعد القبول <bdi><span dir="ltr">١٠</span></bdi> ج.</p>
+      <p class="page-sub" style="margin:0 0 8px">بعد ما مندوب قبل العرض مفيش إلغاء من عندك — كلّم الدعم، والإلغاء من الدعم بدون رسوم ولا تعويض على أي طرف.</p>
       <textarea id="supNote-${o.id}" maxlength="200" placeholder="اكتب المشكلة…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit"></textarea>
       <button class="btn ghost small" style="width:100%;margin-top:6px" data-sup="${o.id}">افتح تذكرة دعم</button>
     </div>
@@ -1500,7 +1500,7 @@ function merchantDetail() {
        ['assigned', 'on_way', 'returning', 'pending_support', 'disputed'].includes(o.status)
          ? `<div class="card">
               <div class="card-head"><span class="card-title">إلغاء الأوردر</span><span class="chip gray">بعد القبول — عن طريق الدعم</span></div>
-              <p class="page-sub" style="margin:0 0 8px">بعد ما مندوب قبل العرض مفيش إلغاء من عندك. كلّم الدعم، ورسوم الإلغاء الذاتي بعد القبول <bdi><span dir="ltr">١٠</span></bdi> ج.</p>
+              <p class="page-sub" style="margin:0 0 8px">بعد ما مندوب قبل العرض مفيش إلغاء من عندك — كلّم الدعم، والإلغاء من الدعم بدون رسوم ولا تعويض على أي طرف.</p>
               <textarea id="supNote-${o.id}" maxlength="200" placeholder="اكتب المشكلة…" style="width:100%;min-height:52px;border:1px solid #e6dcc8;border-radius:10px;padding:8px;font-family:inherit"></textarea>
               <button class="btn ghost small" style="width:100%;margin-top:6px" data-sup="${o.id}">افتح تذكرة دعم</button>
             </div>`
@@ -5924,13 +5924,9 @@ function renderSupportOrder(root, tabs) {
           o.status === 'assigned'
             ? `<div style="border-top:1px dashed #f0e9dd;margin-top:10px;padding-top:10px">
                  <div class="card-label" style="margin-bottom:5px">إلغاء من الدعم (بند ١٩٧)</div>
-                 <div class="field"><input id="scReason" placeholder="سبب الإلغاء" /></div>
-                 <div class="field" style="margin-top:6px">
-                   <label>الطرف الغلطان (عليه رسوم ١٠ ج)</label>
-                   <select id="scFault"><option value="merchant">التاجر</option><option value="courier">المندوب</option></select>
-                 </div>
-                 <button class="btn small" style="margin-top:8px" id="supportCancel">إلغاء الأوردر — بدون تعويض للمندوب</button>
-                 <span class="hint">الإلغاء من الدعم متاح بعد قبول المندوب وقبل الاستلام بس.</span>
+                 <div class="field"><input id="scReason" placeholder="سبب الإلغاء (إجباري)" /></div>
+                 <button class="btn small" style="margin-top:8px" id="supportCancel">إلغاء الأوردر — بدون تعويض وبدون رسوم</button>
+                 <span class="hint">الإلغاء من الدعم متاح بعد قبول المندوب وقبل الاستلام بس. مفيش رسوم ولا تعويض على أي طرف (قرار ١٠).</span>
                </div>`
             : ''
         }
@@ -6056,14 +6052,13 @@ function renderSupportOrder(root, tabs) {
     scBtn.addEventListener('click', async () => {
       const reason = (root.querySelector('#scReason') || {}).value || '';
       if (!reason.trim()) return toast('سبب الإلغاء إجباري', true);
-      const atFault = (root.querySelector('#scFault') || {}).value || 'merchant';
-      if (!confirm('إلغاء الأوردر من الدعم؟ الرسوم ١٠ ج هتتخصم من الطرف الغلطان.')) return;
+      if (!confirm('إلغاء الأوردر من الدعم؟ مفيش تعويض ولا رسوم على أي طرف (قرار ١٠).')) return;
       try {
-        const r = await api(`/api/support/orders/${o.id}/cancel`, { reason, at_fault: atFault });
+        const r = await api(`/api/support/orders/${o.id}/cancel`, { reason });
         await refresh();
         supportOrder = null;
         renderSupport();
-        toast(r && r.fee && r.fee.charged ? 'اتلغى — واتخصم ١٠ ج من الطرف الغلطان' : 'اتلغى');
+        toast('اتلغى — بدون تعويض وبدون رسوم');
       } catch (e) {
         toast(e.message, true);
       }
