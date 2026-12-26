@@ -219,7 +219,7 @@
     if (stats[1]) stats[1].innerHTML = '<bdi><span dir="ltr">' + ar(o.duration_min || 0) + '</span></bdi> دقيقة';
     set(root, '.courier-card .avatar', initials(o.courier_name));
     set(root, '.courier-card .courier-name', o.courier_name || '—');
-    set(root, '.courier-card .rating-line', '<bdi><span dir="ltr">' + (o.courier_rating ? ar(o.courier_rating) : '—') + '</span></bdi>');
+    set(root, '.courier-card .rating-line', ratingLine(o.courier_rating, o.courier_rating_count));
     var info = qa(root, '.courier-card .info-row .info-value');
     if (info[0]) info[0].innerHTML = '<bdi><span dir="ltr">' + ar(o.courier_trips || 0) + '</span></bdi> رحلة';
     if (info[1]) info[1].textContent = o.courier_vehicle || 'موتوسيكل';
@@ -1072,6 +1072,17 @@
 
 
   /* ---------- 24: التفاوض ---------- */
+  // سطر التقييم في شاشة التفاوض وكارت المندوب: النجمة موجودة في البروتوتايب، والكود القديم
+  // كان بيعيد كتابة السطر كله فيمسح النجمة ويسيب رقم لوحده.
+  function ratingLine(value, count) {
+    var v = Number(value) || 0;
+    var star = '<svg class="star"><use href="#star"></use></svg> ';
+    if (!v) return star + '<bdi><span dir="ltr">—</span></bdi>';
+    var n = Number(count) || 0;
+    return star + '<bdi><span dir="ltr">' + ar(v) + '</span></bdi>' +
+      (n ? ' <span>(<bdi><span dir="ltr">' + ar(n) + '</span></bdi>)</span>' : '');
+  }
+
   B['24'] = function (root) {
     var o = order(); if (!o) return;
     var pend = offers('pending');
@@ -1080,7 +1091,7 @@
     var cName = (f && f.courier_name) || o.courier_name || 'المندوب';
     set(root, '.title-area .avatar', initials(cName));
     set(root, '.title-area .courier-name', cName);
-    set(root, '.title-area .rating-line', '<bdi><span dir="ltr">' + ((f && f.courier_rating) ? ar(f.courier_rating) : '—') + '</span></bdi> <span>(<bdi><span dir="ltr">' + ar((f && f.courier_rating_count) || 0) + '</span></bdi>)</span>');
+    set(root, '.title-area .rating-line', ratingLine((f && f.courier_rating) || o.courier_rating, (f && f.courier_rating_count) || o.courier_rating_count));
     var ref = q(root, '.reference-line');
     if (ref) ref.innerHTML = '<bdi><span dir="ltr">#' + o.number + '</span></bdi><span class="reference-dot"></span><span>' + shortAddr(o.pickup_address) + ' ← ' + shortAddr(o.drop_address) + '</span>';
     set(root, '.state-label', mine.length ? 'مستني ردك' : 'بانتظار رد المندوب');
