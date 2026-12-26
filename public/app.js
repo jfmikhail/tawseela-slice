@@ -3590,7 +3590,7 @@ function wRow(icon, title, detail, value, tone) {
   return `<div class="data-row">
       <span class="row-icon"><svg viewBox="0 0 24 24"><use href="#${icon}"></use></svg></span>
       <div class="row-main"><div class="row-title">${title}</div>${detail ? `<div class="row-detail">${detail}</div>` : ''}</div>
-      <span class="wallet-value ${tone || ''}">${value}</span>
+      <span class="wallet-value ${tone || ''}"><bdi dir="ltr">${value}</bdi></span>
     </div>`;
 }
 
