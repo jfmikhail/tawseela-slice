@@ -1676,7 +1676,9 @@ function twPinCards(root, d) {
   }
   [['pickup', 'ثبّت موقع الاستلام على الخريطة'], ['drop', 'ثبّت موقع التسليم على الخريطة']].forEach(function (pair) {
     var kind = pair[0], title = pair[1];
-    var need = !twHasPoint(d[kind]);
+    // خريطة التسليم بتظهر دايمًا — حتى لو العميل عنده نقطة — عشان التاجر يشوفها ويتأكد منها.
+    // خريطة الاستلام بتظهر بس لما النقطة ناقصة.
+    var need = kind === 'drop' ? true : !twHasPoint(d[kind]);
     var existing = host.querySelector('#twPinCard_' + kind);
     if (!need) { if (existing) existing.remove(); return; }
     if (existing) return;
