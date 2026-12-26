@@ -1696,7 +1696,7 @@ function twPinCards(root, d) {
         onPick: function (lat, lng) {
           d[kind] = Object.assign({}, d[kind], { lat: lat, lng: lng });
           var h = document.getElementById('twPinHint_' + kind);
-          if (h) h.innerHTML = 'الموقع: <bdi dir="ltr">' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + '</bdi>';
+          if (h) h.innerHTML = 'الموقع: <bdi dir="ltr">' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + '</bdi> — اسحب الدبوس عشان تعدّل المكان';
           var both = twHasPoint(d.pickup) && twHasPoint(d.drop);
           btn.disabled = !(both && d.drop.name && d.drop.phone && d.drop.address);
         },

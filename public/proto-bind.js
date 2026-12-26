@@ -845,7 +845,7 @@
       }
     }
     qa(root, '.quick-chip').forEach(function (chip, i) {
-      if (chip.className.indexOf('all') >= 0) return;
+      if (chip.className.indexOf('all') >= 0) { chip.textContent = 'كل العملاء'; return; }
       var c = custs17[i];
       if (!c) { chip.style.setProperty('display', 'none', 'important'); return; }
       chip.textContent = c.name || '—';
@@ -891,8 +891,22 @@
         });
       });
     }
-    var editInputs = qa(root, '.info-edit .field-input, .info-edit input');
-    editInputs.forEach(function (inp, i) { if (!inp.id && mapIds[i]) inp.id = mapIds[i]; });
+    // الفورم كان بيفتح على بيانات شخص البروتوتايب (نورا عبد الرحمن) مش على العميل المختار —
+    // بنملأه من المسودة/العميل المختار، وكارت الاستلام من عنوان التاجر.
+    var seedForm17 = function (cardEl, vals, ids) {
+      if (!cardEl) return;
+      var form = cardEl.querySelector('.info-edit');
+      if (!form) return;
+      qa(form, 'input').forEach(function (inp, i) {
+        if (ids && ids[i] && !inp.id) inp.id = ids[i];
+        if (vals && vals[i] != null) inp.value = vals[i];
+      });
+    };
+    var cards17 = qa(root, '.info-card');
+    var pk17 = d.pickup || {};
+    seedForm17(cards17[0], [pk17.name || '', pk17.phone || '', pk17.address_text || pk17.address || '', '', '', ''], null);
+    var rc17 = d.drop || {};
+    seedForm17(cards17[1], [rc17.name || '', rc17.phone || '', rc17.address || '', rc17.building || '', rc17.landmark || '', rc17.note || ''], mapIds);
     if (editInputs[0] && !editInputs[0].value) editInputs[0].value = (d.drop && d.drop.name) || '';
     if (editInputs[1] && !editInputs[1].value) editInputs[1].value = (d.drop && d.drop.phone) || '';
     if (editInputs[2] && !editInputs[2].value) editInputs[2].value = (d.drop && d.drop.address) || '';
