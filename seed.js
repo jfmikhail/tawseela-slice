@@ -6,12 +6,31 @@ const { arabize } = require('./text');
 const H = 3600 * 1000;
 const D = 24 * H;
 
+// سجل العملاء التجريبي — بيتزرع أول مرة، وبيتزرع تاني مع أي إعادة ضبط للبيانات
+function seedCustomers(db) {
+  const addCust = db.prepare(`INSERT INTO customers (merchant_id, name, phone, address_text, building, landmark, note, lat, lng) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  addCust.run('سارة عبد الله', '01011112222', 'المعادي، شارع ٩، عمارة ٤', 'الدور ٢، شقة ٥', 'جنب صيدلية العزبي', 'الاتصال قبل الوصول', 29.9602, 31.2569);
+  addCust.run('كريم منير', '01033334444', 'مدينة نصر، شارع مصطفى النحاس', 'عمارة ٢٢، الدور ٤', 'أمام مسجد النور', '', 30.0588, 31.3530);
+  addCust.run('هدى فتحي', '01055556666', 'التجمع الخامس، شارع التسعين', 'فيلا ١٥', 'بوابة ٣', '', 30.0067, 31.4290);
+  addCust.run('مصطفى الجندي', '01122334455', 'شبرا، شارع شبرا الرئيسي، عمارة ٤١', 'الدور ٣', 'أمام محطة المترو', '', 30.1285, 31.2422);
+  addCust.run('دينا سمير', '01233445566', 'الهرم، شارع فيصل، عمارة ١٢', 'الدور ٢', 'جنب صيدلية النور', 'الاتصال قبل الوصول', 29.9977, 31.1735);
+  addCust.run('عمر خالد', '01066778811', 'مدينتي، الحي الأول، فيلا ٢٢', 'بوابة ٢', '', '', 30.0866, 31.6079);
+  addCust.run('ياسمين فؤاد', '01277889922', 'العبور، الحي الثامن، عمارة ٧', 'الدور ١', 'أمام مسجد الرحمة', '', 30.2134, 31.4719);
+  addCust.run('شريف عادل', '01099887733', 'المقطم، الهضبة الوسطى، عمارة ٩', 'الدور ٥', '', '', 30.0123, 31.2847);
+
+}
+
 function seedDemo(db, opts = {}) {
   const now = Date.now();
   const at = (msAgo) => new Date(now - msAgo).toISOString();
   const code = (n) => String(n);
 
   // ---- مسح كل الحركة (الأوردرات وكل اللي متعلق بيها)
+  // إعادة الضبط بترجّع سجل العملاء التجريبي زي ما كان: العملاء كانوا بيفضلوا
+  // زي ما هما، فأي عميل تجريبي بنعمله بيفضل ظاهر في بيانات التاجر للأبد.
+  db.exec(`DELETE FROM customer_addresses; DELETE FROM customers;`);
+  if (typeof seedCustomers === 'function') seedCustomers(db);
+
   db.exec(`
     DELETE FROM order_events;
     DELETE FROM offers;
@@ -539,4 +558,4 @@ function seedDemo(db, opts = {}) {
   return { orders: 9, at: new Date(now).toISOString() };
 }
 
-module.exports = { seedDemo };
+module.exports = { seedDemo, seedCustomers };
