@@ -907,13 +907,27 @@
     seedForm17(cards17[0], [pk17.name || '', pk17.phone || '', pk17.address_text || pk17.address || '', '', '', ''], null);
     var rc17 = d.drop || {};
     seedForm17(cards17[1], [rc17.name || '', rc17.phone || '', rc17.address || '', rc17.building || '', rc17.landmark || '', rc17.note || ''], mapIds);
-    if (editInputs[0] && !editInputs[0].value) editInputs[0].value = (d.drop && d.drop.name) || '';
-    if (editInputs[1] && !editInputs[1].value) editInputs[1].value = (d.drop && d.drop.phone) || '';
-    if (editInputs[2] && !editInputs[2].value) editInputs[2].value = (d.drop && d.drop.address) || '';
     var acts = qa(root, '.actions .primary');
     if (acts[0]) acts[0].id = 'toReview';
     var back = qa(root, '.actions .secondary');
     if (back[0]) back[0].id = 'backShip';
+    // السطر الصغير تحت العنوان في كارت المستلم كان نص البروتوتايب لكل عميل
+    // («٥ / ١١ · أمام مسجد النور · اتصل قبل الوصول»). بيتكتب هنا، آخر البايندر،
+    // وبداخل try لوحده عشان لو حصل خطأ ما يوقفش أي حاجة قبله.
+    try {
+      var subCards = qa(root, '.info-card');
+      var setSub = function (cardEl, parts) {
+        if (!cardEl) return;
+        var sub = cardEl.querySelector('.info-sub');
+        if (!sub) return;
+        var clean = (parts || []).filter(function (t) { return t && String(t).trim(); });
+        if (clean.length) { sub.style.display = ''; sub.textContent = clean.join(' · '); }
+        else { sub.style.display = 'none'; }
+      };
+      var pkA = chosen || {};
+      setSub(subCards[0], [pkA.building, pkA.landmark, pkA.note]);
+      setSub(subCards[1], [d.drop && d.drop.building, d.drop && d.drop.landmark, d.drop && d.drop.note]);
+    } catch (e) { if (window.twReport) window.twReport('summarySub', e); }
   };
 
   /* ---------- 19: خطوة المراجعة ---------- */
