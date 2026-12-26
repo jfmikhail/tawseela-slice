@@ -150,6 +150,11 @@ function seedDemo(db, opts = {}) {
     created_at: at(8 * 24 * 60 * 60 * 1000),
   });
   event(o1c, 8 * 24 * 60 * 60 * 1000, 'published', 'merchant', 'التاجر نشر الأوردر TW-1-240');
+  // ١د) بند ٢٤٧: عرض مندوب عدّى عليه ساعتين وهو معلّق — لازم ينسحب تلقائيًا بإشعار للطرفين
+  db.prepare(
+    `INSERT INTO offers (order_id, courier_id, side, price, eta_min, note, status, created_at, expires_at) VALUES (?, 1, 'courier', 55, 30, 'عرض قديم', 'pending', ?, ?)`
+  ).run(o1, at(3 * 60 * 60 * 1000), at(1 * 60 * 60 * 1000));
+  event(o1, 3 * 60 * 60 * 1000, 'offer', 'courier', 'محمد سيد قدّم عرض بسعر ٥٥ ج');
 
   // ١ب) منشور ومضمون — عشان المندوب يشوف «المطلوب حجزه من محفظتك» على الكارت قبل ما يقدّم عرض (قرار ٨٦)
   const o1b = mk({
