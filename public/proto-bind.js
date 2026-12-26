@@ -867,17 +867,23 @@
     // اختيار العميل على خطوة العناوين: البحث كان صندوق بروتوتايب ميت، و«سجل العملاء»
     // ما بيفتحش حاجة، والقوايم كانت ٣ عملاء بس. دلوقتي البحث بيشتغل والقايمة الكاملة بتظهر.
     try { (function customerPicker() {
-      var sbox = q(root, '.search-box');
+      // الشاشة فيها تابين: «سجل العملاء» و«بحث أو خريطة»، والبحث جوه .route-panel المخفي
+      var sbox = q(root, '.route-search') || q(root, '.search-box');
       var list = (S.data && S.data.customers) || [];
       if (!sbox || !list.length) return;
-      sbox.innerHTML = '<svg><use href="#search"></use></svg><input class="pb-search" id="addrCustSearch" placeholder="بحث بالاسم أو رقم الموبايل" />';
-      var inp = q(root, '#addrCustSearch');
+      var inp = q(sbox, 'input') || q(root, '.route-input');
+      if (!inp) {
+        sbox.innerHTML = '<input class="route-input" type="text" placeholder="ابحث بالاسم أو رقم الموبايل أو العنوان" />';
+        inp = q(sbox, 'input');
+      }
+      if (inp && !inp.id) inp.id = 'addrCustSearch';
+      var panel = q(root, '.route-panel');
       var box = root.querySelector('#addrCustList');
       if (!box) {
         box = document.createElement('div');
         box.id = 'addrCustList';
         box.style.cssText = 'display:none;margin-top:8px;max-height:260px;overflow:auto';
-        sbox.parentNode.insertBefore(box, sbox.nextSibling);
+        (panel || sbox.parentNode).insertBefore(box, panel ? panel.firstChild : sbox.nextSibling);
       }
       var choose = function (id) {
         var c = list.filter(function (x) { return String(x.id) === String(id); })[0];
@@ -912,8 +918,12 @@
         inp.addEventListener('focus', function () { draw(inp.value); });
       }
       qa(root, '.route-tab, button').forEach(function (b) {
-        if (!/سجل العملاء/.test(b.textContent || '')) return;
-        b.addEventListener('click', function () { draw(''); if (inp) inp.focus(); });
+        if (!/بحث أو خريطة|سجل العملاء/.test(b.textContent || '')) return;
+        b.addEventListener('click', function () {
+          if (panel) panel.style.display = 'block';
+          qa(root, '.route-tab').forEach(function (t) { t.classList.toggle('selected', t === b); });
+          draw(''); if (inp) inp.focus();
+        });
       });
     })(); } catch (e) { if (window.twReport) window.twReport('customerPicker', e); }
     // مفيش عميل مختار = «—» مش بيانات أول عميل في القايمة: الكارت كان بيعرض اسم
