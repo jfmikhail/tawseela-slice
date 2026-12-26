@@ -117,7 +117,7 @@
       '<button class="chip-btn ' + (d.guarantee ? 'on' : '') + '" type="button" id="twGuarToggle">' +
       (open ? (d.guarantee ? 'مفعّل' : 'تفعيل') : 'مقفول من الإدارة') + '</button></div>' +
       '<div class="kv"><span>القيمة المعلنة</span><b>' + (d.declared_value ? '<bdi dir="ltr">' + money(d.declared_value) + '</bdi>' : 'مش محددة') + '</b></div>' +
-      '<div class="kv"><span>تكلفة الضمان</span><b>' + (cost ? '<bdi dir="ltr">' + money(cost) + '</bdi>' : 'مش محددة') + '</b></div>' +
+      '<div class="kv"><span>تكلفة الضمان</span><b>' + (!open ? 'غير مطبّق' : (cost ? '<bdi dir="ltr">' + money(cost) + '</bdi>' : 'مش محددة')) + '</b></div>' +
       '<div class="kv"><span>لو الطرد رجع (مرتجع)</span><b>١٫٥ × الأجرة = <bdi dir="ltr">' + money(Math.round(fare * 1.5 * 100) / 100) + '</bdi></b></div>' +
       '<span class="hint">١٫٥٪ من القيمة المعلنة + ١ ج لكل ١٠٠٠ ج، بتتخصم من محفظتك وقت التفعيل، والمندوب بيحجز القيمة من رصيده لحد التسليم.</span>' +
       (open ? '' : '<div class="notice" style="margin-top:8px">الضمان مش متاح دلوقتي: الأوردر ده مش هيتأمّن عليه، ومفيش رسوم ضمان بتتخصم منك. لما يتفتح من إعدادات المنصة هتقدر تفعّله قبل النشر.</div>') +
@@ -867,14 +867,40 @@
     // سعر المراجعة وأرقامها كانت نسخة البروتوتايب الثابتة (٨ كم / ٢٢ دقيقة / ٦٥ جنيه)
     // والكارت كان بيقرأ من حقل فاضي فيطلع ٠ — الاتنين بقوا من نفس عرض السعر اللي اتحسب
     var qd = d.quote || {};
-    var priceVal = Number(qd.price || d.suggested_price || d.estimated_price || 0);
+    var routable = !!(qd.distance_km && qd.price);
+    var priceVal = Number(qd.price || 0);
     var statVals = qa(root, '.stat-value');
-    if (statVals[0]) statVals[0].innerHTML = '<bdi><span dir="ltr">' + ar(qd.distance_km || 0) + '</span></bdi> كم';
-    if (statVals[1]) statVals[1].innerHTML = '<bdi><span dir="ltr">' + ar(qd.duration_min || 0) + '</span></bdi> دقيقة';
-    if (statVals[2]) statVals[2].innerHTML = '<bdi><span dir="ltr">' + ar(priceVal) + '</span></bdi> جنيه';
+    if (statVals[0]) statVals[0].innerHTML = routable ? '<bdi><span dir="ltr">' + ar(qd.distance_km) + '</span></bdi> كم' : '—';
+    if (statVals[1]) statVals[1].innerHTML = routable ? '<bdi><span dir="ltr">' + ar(qd.duration_min) + '</span></bdi> دقيقة' : '—';
+    if (statVals[2]) statVals[2].innerHTML = routable ? '<bdi><span dir="ltr">' + ar(priceVal) + '</span></bdi> جنيه' : '—';
     var price = q(root, '.price-amount');
-    if (price) price.innerHTML = '<bdi><span dir="ltr">' + ar(priceVal) + '</span></bdi> جنيه';
+    if (price) price.innerHTML = routable ? '<bdi><span dir="ltr">' + ar(priceVal) + '</span></bdi> جنيه' : 'مش محسوب';
     var pub = q(root, '.primary-button');
+    if (pub && !routable) {
+      // مفيش مسار = مفيش نشر. الزرار بيتقفل والسبب مكتوب عليه ورجوع لخطوة العناوين
+      pub.disabled = true;
+      pub.textContent = 'ثبّت العنوانين على الخريطة الأول';
+      pub.style.opacity = '.55';
+      pub.style.pointerEvents = 'none';
+      if (!q(root, '#backToAddr')) {
+        var back = document.createElement('button');
+        back.type = 'button';
+        back.id = 'backToAddr';
+        back.className = 'btn ghost';
+        back.style.cssText = 'width:100%;margin-top:8px';
+        back.textContent = 'ارجع لخطوة العناوين وثبّت الموقع';
+        back.addEventListener('click', function () { S.merchant.view = 'addr'; renderMerchant(); });
+        pub.parentNode.insertBefore(back, pub.nextSibling);
+      }
+      if (!q(root, '#unroutableNote')) {
+        var note = document.createElement('div');
+        note.id = 'unroutableNote';
+        note.className = 'notice';
+        note.style.marginTop = '8px';
+        note.textContent = 'مش قادرين نحسب المسافة والسعر: عنوان الاستلام أو التسليم مش متسجل على الخريطة. ثبّت النقطتين الأول.';
+        pub.parentNode.insertBefore(note, pub);
+      }
+    }
     if (pub) pub.id = 'publish';
     twGuaranteeCard(root, d);
   };

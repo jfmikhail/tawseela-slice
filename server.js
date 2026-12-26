@@ -1292,10 +1292,13 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && url.pathname === '/api/quote') {
     const b = await readBody(req);
-    const km = roadDistanceKm(
-      { lat: Number(b.pickup_lat), lng: Number(b.pickup_lng) },
-      { lat: Number(b.drop_lat), lng: Number(b.drop_lng) }
-    );
+    // نقطة ناقصة = مسار غير قابل للحساب. مفيش إحداثي بديل ومفيش مسافة تقديرية —
+    // وإلا أوردر من غير نقطة يطلع بمسافة وسعر وهميين (شوف ٦٣٥٤ كم / ٤١٣١٥ ج).
+    const pts = [b.pickup_lat, b.pickup_lng, b.drop_lat, b.drop_lng].map(Number);
+    if (!pts.every((n) => Number.isFinite(n) && n !== 0)) {
+      return sendJson(res, 422, { unroutable: true, reason: 'عنوان الاستلام أو التسليم مش متسجل على الخريطة' });
+    }
+    const km = roadDistanceKm({ lat: pts[0], lng: pts[1] }, { lat: pts[2], lng: pts[3] });
     return sendJson(res, 200, { distance_km: km, duration_min: durationMin(km), price: suggestedPrice(km) });
   }
 
@@ -2562,6 +2565,10 @@ async function handleApi(req, res, url) {
     const pickupLng = Number(b.pickup_lng);
     const dropLat = Number(b.drop_lat);
     const dropLng = Number(b.drop_lng);
+    // الأوردر مش موجود من غير نقطتين حقيقيتين — العنوان نص لوحده مش كفاية
+    if (![pickupLat, pickupLng, dropLat, dropLng].every((n) => Number.isFinite(n) && n !== 0)) {
+      return sendJson(res, 400, { error: 'عنوان الاستلام أو التسليم مش متسجل على الخريطة — ثبّت الموقع الأول قبل النشر' });
+    }
     // بند ٢٥١: ضلع التاجر←العميل بيتحسب مرة واحدة وقت الإنشاء (Google Routes لو المفتاح متظبط، وإلا التقديري)
     const leg2 =
       (await geo.merchantToCustomer({ lat: pickupLat, lng: pickupLng }, { lat: dropLat, lng: dropLng })) || null;

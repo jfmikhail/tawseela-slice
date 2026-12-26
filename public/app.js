@@ -2034,6 +2034,10 @@ function bindMerchant(root) {
           drop_lat: d.drop.lat,
           drop_lng: d.drop.lng,
         });
+        if (q && q.unroutable) {
+          d.quote = null;
+          return toast(q.reason + ' — ثبّت الموقع من الخريطة الأول', true);
+        }
         d.quote = q;
         S.merchant.view = 'review';
         renderMerchant();
