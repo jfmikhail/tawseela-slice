@@ -42,7 +42,12 @@
     return { id: f.order_id, number: f.order_number, pickup_name: f.pickup_name, drop_address: f.drop_address, suggested_price: f.suggested_price, agreed_price: f.agreed_price, status: f.order_status };
   }
   function cOffers() { return (S.courier && S.courier.offers) || []; }
-  function myCourierId() { return (S.me && S.me.id != null) ? Number(S.me.id) : null; }
+  // S.me.id هو رقم المستخدم مش رقم المندوب؛ رقم المندوب في S.data.courier.id
+  function myCourierId() {
+    var c = S.data && S.data.courier;
+    if (c && c.id != null) return Number(c.id);
+    return null;
+  }
   function isMyOffer(f) {
     if (!f || f.side !== 'courier') return false;
     var me = myCourierId();
