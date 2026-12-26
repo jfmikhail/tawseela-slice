@@ -1585,6 +1585,15 @@ function merchantDetail() {
 function twRealMap(el, opts) {
   if (!el || !window.L) return null;
   opts = opts || {};
+  // نفس العنصر بيتعاد رسمه (تغيير حالة الأوردر) فـ Leaflet بيرمي
+  // «Map container is already initialized». بنشيل الخريطة القديمة الأول.
+  if (el._leaflet_id) {
+    try {
+      if (el.__twMap && el.__twMap.remove) { el.__twMap.remove(); }
+    } catch (e) { /* الخريطة القديمة راحت مع الـ innerHTML */ }
+    delete el._leaflet_id;
+    el.innerHTML = '';
+  }
   var pt = function (p) {
     if (!p || p.lat == null || p.lng == null) return null;
     var la = Number(p.lat), ln = Number(p.lng);
@@ -1610,6 +1619,7 @@ function twRealMap(el, opts) {
     boxZoom: false,
     keyboard: false,
   });
+  el.__twMap = map;
   // سياسة OpenStreetMap بتحتاج نسبة واضحة على الخريطة نفسها
   window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
