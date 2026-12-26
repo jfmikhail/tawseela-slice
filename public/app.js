@@ -405,6 +405,9 @@ async function loadNegotiation() {
     const r = await api('/api/orders/' + o.id + '/messages');
     S.chat = { items: r.messages || [], locked: r.locked };
   } catch (e) { S.chat = { items: [], locked: false }; }
+  // العروض لازم تتحمّل هنا كمان: الشاشة كانت بتفتح بـ«المندوب» و«—» لو اتفتحت
+  // على طول من غير ما تعدّي على شاشة التفاصيل اللي بتعمل poll للعروض.
+  await loadOffers(o.id, 'merchant');
   if (S.merchant.view === 'negotiation') {
     const root = el('merchantScreen');
     root.innerHTML = protoScreen('24', 'list');
@@ -434,6 +437,7 @@ async function loadCourierThread() {
     const r = await api('/api/orders/' + id + '/messages');
     S.chat = { items: r.messages || [], locked: r.locked };
   } catch (e) { S.chat = { items: [], locked: false }; }
+  await loadOffers(id, 'courier');
   if (S.courier.view === 'negotiation') {
     const root = el('courierScreen');
     root.innerHTML = protoScreen('38', 'offers') || '';
